@@ -52,11 +52,27 @@ class _EditTaskBottomSheetState extends State<EditTaskBottomSheet> {
   }
 
   Future<void> _selectDueDate() async {
+    final today = TimeService.instance.today;
+
+    final lastDate = today.add(const Duration(days: 3650));
+
+    final dueDate = _selectedDueDate;
+
+    final selectedDay = dueDate == null
+        ? today
+        : DateTime(dueDate.year, dueDate.month, dueDate.day);
+
+    final initialDate = selectedDay.isBefore(today)
+        ? today
+        : selectedDay.isAfter(lastDate)
+        ? lastDate
+        : selectedDay;
+
     final selectedDate = await showDatePicker(
       context: context,
-      initialDate: _selectedDueDate ?? TimeService.instance.today,
-      firstDate: TimeService.instance.today,
-      lastDate: TimeService.instance.today.add(const Duration(days: 3650)),
+      initialDate: initialDate,
+      firstDate: today,
+      lastDate: lastDate,
     );
 
     if (selectedDate == null || !mounted) {
@@ -85,12 +101,9 @@ class _EditTaskBottomSheetState extends State<EditTaskBottomSheet> {
     final updatedTask = widget.task.copyWith(
       title: title,
       description: description.isEmpty ? null : description,
+      clearDescription: description.isEmpty,
       priority: _selectedPriority,
-
-      // CHANGED:
-      // Only clear the date when the user removed it.
       clearDueDate: _selectedDueDate == null,
-
       dueDate: _selectedDueDate,
     );
 

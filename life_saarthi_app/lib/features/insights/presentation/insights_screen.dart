@@ -152,18 +152,6 @@ class InsightsScreen extends ConsumerWidget {
                     period: selectedPeriod,
                   ),
                 ],
-                // Insert Testing Data
-                const SizedBox(height: 20),
-
-                OutlinedButton.icon(
-                  onPressed: () {
-                    ref
-                        .read(taskNotifierProvider.notifier)
-                        .loadDebugFilterData();
-                  },
-                  icon: const Icon(Icons.science_outlined),
-                  label: const Text('Load Test Insights Data'),
-                ),
               ],
             ),
     );

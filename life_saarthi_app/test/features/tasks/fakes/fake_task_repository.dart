@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:life_saarthi_app/features/tasks/data/models/task.dart';
 import 'package:life_saarthi_app/features/tasks/data/repositories/task_repository.dart';
 
@@ -7,9 +9,24 @@ class FakeTaskRepository implements TaskRepository {
 
   final List<Task> _tasks;
   bool shouldFailInsert = false;
+  bool shouldFailGetTasks = false;
+
+  Completer<void>? getTasksGate;
   @override
   Future<List<Task>> getTasks() async {
-    return List<Task>.of(_tasks);
+    if (shouldFailGetTasks) {
+      throw Exception('Database read failed');
+    }
+
+    final snapshot = List<Task>.of(_tasks);
+
+    final gate = getTasksGate;
+
+    if (gate != null) {
+      await gate.future;
+    }
+
+    return snapshot;
   }
 
   @override

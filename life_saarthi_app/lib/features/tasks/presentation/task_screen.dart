@@ -311,13 +311,15 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
         },
       ),
 
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          _showAddTaskBottomSheet(context, ref);
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('Add Task'),
-      ),
+      floatingActionButton: taskState.hasValue && !taskState.isLoading
+          ? FloatingActionButton.extended(
+              onPressed: () {
+                _showAddTaskBottomSheet(context, ref);
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Add Task'),
+            )
+          : null,
     );
   }
 

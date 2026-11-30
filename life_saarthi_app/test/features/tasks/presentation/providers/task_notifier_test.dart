@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_saarthi_app/features/tasks/data/models/task.dart';
@@ -296,6 +298,58 @@ void main() {
 
       expect(savedTasks, hasLength(1));
       expect(savedTasks.single.id, 'A');
+    });
+    test('Should preserve new tasks during refresh', () async {
+      // Arrange
+      await repository.insertTask(createTask(id: 'A'));
+
+      await container.read(taskNotifierProvider.future);
+
+      final gate = Completer<void>();
+      repository.getTasksGate = gate;
+
+      // Start refresh with old snapshot
+      final refreshFuture = notifier().refreshTasks();
+
+      try {
+        // Add a new task while refresh is paused
+        await notifier().addTask(createTask(id: 'B'));
+
+        expect(currentTasks(), hasLength(2));
+      } finally {
+        // Allow refresh to finish
+        repository.getTasksGate = null;
+        gate.complete();
+        await refreshFuture;
+      }
+
+      // Verify repository
+      final savedTasks = await repository.getTasks();
+
+      expect(savedTasks.map((task) => task.id), unorderedEquals(['A', 'B']));
+
+      // Verify notifier state
+      expect(
+        currentTasks().map((task) => task.id),
+        unorderedEquals(['A', 'B']),
+      );
+    });
+    test('Should preserve existing tasks when refresh fails', () async {
+      // Arrange
+      await repository.insertTask(createTask(id: 'A'));
+
+      await container.read(taskNotifierProvider.future);
+
+      repository.shouldFailGetTasks = true;
+
+      // Act
+      await expectLater(notifier().refreshTasks(), throwsA(isA<Exception>()));
+
+      // Assert
+      expect(container.read(taskNotifierProvider).hasError, isFalse);
+
+      expect(currentTasks(), hasLength(1));
+      expect(currentTasks().single.id, 'A');
     });
   });
 }

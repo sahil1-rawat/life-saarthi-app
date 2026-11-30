@@ -14,8 +14,37 @@ class TaskDetailsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tasks = ref.watch(taskNotifierProvider).value ?? [];
+    final taskState = ref.watch(taskNotifierProvider);
 
+    if (!taskState.hasValue) {
+      if (taskState.isLoading) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Task Details')),
+          body: const Center(child: CircularProgressIndicator()),
+        );
+      }
+
+      return Scaffold(
+        appBar: AppBar(title: const Text('Task Details')),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text('Unable to load task details.'),
+              const SizedBox(height: 16),
+              OutlinedButton(
+                onPressed: () {
+                  ref.invalidate(taskNotifierProvider);
+                },
+                child: const Text('Try Again'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final tasks = taskState.requireValue;
     // CHANGED:
     // Get the latest version of this task from Riverpod.
     final currentTask = tasks.cast<Task?>().firstWhere(
@@ -23,10 +52,10 @@ class TaskDetailsScreen extends ConsumerWidget {
       orElse: () => null,
     );
 
-    // Task may have been deleted while this screen was open.
     if (currentTask == null) {
-      return const Scaffold(
-        body: Center(child: Text('Task no longer exists.')),
+      return Scaffold(
+        appBar: AppBar(title: const Text('Task Details')),
+        body: const Center(child: Text('Task no longer exists.')),
       );
     }
 
