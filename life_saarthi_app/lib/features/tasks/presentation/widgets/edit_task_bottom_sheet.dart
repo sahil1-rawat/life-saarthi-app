@@ -70,6 +70,7 @@ class _EditTaskBottomSheetState extends State<EditTaskBottomSheet> {
 
     final selectedDate = await showDatePicker(
       context: context,
+      useRootNavigator: false,
       initialDate: initialDate,
       firstDate: today,
       lastDate: lastDate,

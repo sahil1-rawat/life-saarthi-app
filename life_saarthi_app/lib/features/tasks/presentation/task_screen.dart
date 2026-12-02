@@ -92,6 +92,7 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
     final result = await showModalBottomSheet<TaskFilter>(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: false,
       useSafeArea: true,
       showDragHandle: true,
       builder: (_) {
@@ -404,6 +405,7 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: false,
       useSafeArea: true,
       showDragHandle: false,
       builder: (_) {
@@ -419,9 +421,11 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
   Future<bool> _confirmDelete(BuildContext context, Task task) async {
     final result = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (context) {
         return AlertDialog(
           title: const Text('Delete task?'),
+
           content: Text(
             'Are you sure you want to delete '
             '"${task.title}"?',

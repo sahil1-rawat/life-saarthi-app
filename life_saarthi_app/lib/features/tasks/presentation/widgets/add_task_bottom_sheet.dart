@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../../core/services/time_service.dart';
 import '../../data/models/task.dart';
@@ -31,6 +32,7 @@ class _AddTaskBottomSheetState extends State<AddTaskBottomSheet> {
   Future<void> _selectDueDate() async {
     final selectedDate = await showDatePicker(
       context: context,
+      useRootNavigator: false,
       initialDate: _selectedDueDate ?? TimeService.instance.today,
       firstDate: TimeService.instance.today,
       lastDate: TimeService.instance.today.add(const Duration(days: 3650)),
@@ -57,7 +59,7 @@ class _AddTaskBottomSheetState extends State<AddTaskBottomSheet> {
     });
 
     final task = Task(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id: const Uuid().v4(),
       title: _titleController.text.trim(),
       description: _descriptionController.text.trim().isEmpty
           ? null

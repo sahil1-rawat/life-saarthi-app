@@ -251,6 +251,7 @@ class TaskDetailsScreen extends ConsumerWidget {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: false,
       useSafeArea: true,
       builder: (_) {
         return EditTaskBottomSheet(

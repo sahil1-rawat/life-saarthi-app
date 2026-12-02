@@ -1,0 +1,191 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================
+    // Authentication and ownership
+    // =========================================
+
+    function isVerifiedUser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser()
+        && request.auth.uid == userId;
+    }
+
+    // =========================================
+    // Allowed document fields
+    // =========================================
+
+    function metadataFields() {
+      return [
+        'revision',
+        'mutationId',
+        'isDeleted',
+        'updatedAt',
+        'schemaVersion'
+      ];
+    }
+
+    function taskFields() {
+      return [
+        'title',
+        'description',
+        'priority',
+        'status',
+        'createdAt',
+        'dueDate',
+        'completedAt'
+      ];
+    }
+
+    // =========================================
+    // Common metadata validation
+    // =========================================
+
+    function hasValidMetadata(data) {
+      return data.keys().hasAll(metadataFields())
+
+        && data.schemaVersion is int
+        && data.schemaVersion == 1
+
+        && data.revision is int
+        && data.revision >= 1
+
+        && data.mutationId is string
+        && data.mutationId.matches('^[0-9a-f]{32}$')
+
+        && data.isDeleted is bool
+
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isNullableTimestamp(value) {
+      return value == null || value is timestamp;
+    }
+
+    function isNullableString(value) {
+      return value == null || value is string;
+    }
+
+    // =========================================
+    // Active task validation
+    // =========================================
+
+    function isValidActiveTask(data) {
+      let fields = metadataFields().concat(taskFields());
+
+      return data.keys().hasAll(fields)
+        && data.keys().hasOnly(fields)
+
+        && hasValidMetadata(data)
+        && data.isDeleted == false
+
+        && data.title is string
+        && data.title.size() > 0
+
+        && isNullableString(data.description)
+
+        && data.priority in [
+          'low',
+          'medium',
+          'high'
+        ]
+
+        && data.status in [
+          'pending',
+          'completed'
+        ]
+
+        && data.createdAt is timestamp
+
+        && isNullableTimestamp(data.dueDate)
+
+        && isNullableTimestamp(data.completedAt);
+    }
+
+    // =========================================
+    // Deleted task validation (tombstone)
+    // =========================================
+
+    function isValidDeletedTask(data) {
+      return data.keys().hasOnly(metadataFields())
+        && hasValidMetadata(data)
+        && data.isDeleted == true;
+    }
+
+    // =========================================
+    // Create validation
+    // =========================================
+
+    function isValidCreate() {
+      let data = request.resource.data;
+
+      return isValidActiveTask(data)
+        && data.revision == 1;
+    }
+
+    // =========================================
+    // Update validation
+    // =========================================
+
+    function isValidUpdate() {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+
+      return oldData.schemaVersion == 1
+
+        // Prevent deleted tasks from reappearing.
+        && oldData.isDeleted == false
+
+        // Require the next sequential revision.
+        && newData.revision == oldData.revision + 1
+
+        // Require a different mutation identifier.
+        && newData.mutationId != oldData.mutationId
+
+        && (
+          (
+            isValidActiveTask(newData)
+
+            // Original creation date is immutable.
+            && newData.createdAt == oldData.createdAt
+          )
+          ||
+          isValidDeletedTask(newData)
+        );
+    }
+
+    // =========================================
+    // User-specific tasks
+    // =========================================
+
+    match /users/{userId}/tasks/{taskId} {
+
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && isValidCreate();
+
+      allow update: if isOwner(userId)
+        && isValidUpdate();
+
+      // Use tombstones instead of physical deletion.
+      allow delete: if false;
+    }
+
+    // =========================================
+    // Deny everything else
+    // =========================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

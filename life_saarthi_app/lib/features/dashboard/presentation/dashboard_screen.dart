@@ -388,6 +388,7 @@ class DashboardScreen extends ConsumerWidget {
               onTap: () {
                 showModalBottomSheet(
                   context: context,
+                  useRootNavigator: false,
                   isScrollControlled: true,
                   useSafeArea: true,
                   builder: (_) {

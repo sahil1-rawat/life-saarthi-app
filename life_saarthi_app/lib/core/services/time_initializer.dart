@@ -13,9 +13,7 @@ class TimeInitializer {
   Future<void> initialize() async {
     try {
       final serverTime = await _timeApiService.getServerTime();
-
       TimeService.instance.synchronize(serverTime);
-
       debugPrint('SERVER TIME SYNC SUCCESS: $serverTime');
     } catch (e, stackTrace) {
       debugPrint('❌ SERVER TIME SYNC FAILED: $e');

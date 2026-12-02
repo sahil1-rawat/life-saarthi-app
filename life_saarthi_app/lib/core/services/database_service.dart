@@ -1,44 +1,87 @@
+import 'dart:convert';
+
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 class DatabaseService {
-  DatabaseService._();
+  DatabaseService.forUser(String userId)
+    : _fileName = _userDatabaseName(userId);
 
-  static final DatabaseService instance = DatabaseService._();
+  final String _fileName;
 
-  Database? _database;
+  Future<Database>? _databaseFuture;
+  Future<void>? _closeFuture;
+  static const int _databaseVersion = 4;
+  bool _isClosed = false;
 
-  Future<Database> get database async {
-    if (_database != null) {
-      return _database!;
+  static String _userDatabaseName(String userId) {
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(userId)) {
+      throw ArgumentError('Invalid user ID.');
     }
 
-    _database = await _initDatabase();
-    return _database!;
+    return 'life_saarthi_$userId.db';
+  }
+
+  Future<Database> get database async {
+    if (_isClosed) {
+      throw StateError('Database session is closed.');
+    }
+
+    return _databaseFuture ??= _initDatabase();
   }
 
   Future<Database> _initDatabase() async {
-    final databasePath = await getDatabasesPath();
-    final path = join(databasePath, 'life_saarthi.db');
+    try {
+      final databasePath = await getDatabasesPath();
 
-    return openDatabase(
-      path,
+      final path = join(databasePath, _fileName);
 
-      // CHANGED:
-      // Database version increased from 1 to 2
-      // because completed_at was added.
-      version: 2,
+      return await openDatabase(
+        path,
+        version: _databaseVersion,
+        singleInstance: false,
+        onCreate: _onCreate,
+        onUpgrade: _onUpgrade,
+      );
+    } catch (_) {
+      _databaseFuture = null;
+      rethrow;
+    }
+  }
 
-      onCreate: _onCreate,
+  Future<void> close() {
+    return _closeFuture ??= _closeDatabase();
+  }
 
-      // CHANGED:
-      // Handles existing installations that already
-      // have version 1 of the database.
-      onUpgrade: _onUpgrade,
-    );
+  Future<void> _closeDatabase() async {
+    _isClosed = true;
+
+    final databaseFuture = _databaseFuture;
+
+    if (databaseFuture == null) return;
+
+    final Database db;
+
+    try {
+      db = await databaseFuture;
+    } catch (_) {
+      return;
+    }
+
+    await db.close();
+
+    _databaseFuture = null;
   }
 
   Future<void> _onCreate(Database db, int version) async {
+    await _createTasksTable(db);
+
+    // NEW: Create synchronization infrastructure
+    // for fresh installations.
+    await _createSyncTables(db);
+  }
+
+  Future<void> _createTasksTable(Database db) async {
     await db.execute('''
       CREATE TABLE tasks (
         id TEXT PRIMARY KEY,
@@ -53,11 +96,195 @@ class DatabaseService {
     ''');
   }
 
-  // CHANGED:
-  // Migration from database version 1 → 2.
+  // NEW: Local synchronization tables.
+  Future<void> _createSyncTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE task_sync_metadata (
+        task_id TEXT NOT NULL PRIMARY KEY,
+
+        cloud_revision INTEGER NOT NULL DEFAULT 0
+          CHECK (cloud_revision >= 0),
+
+        cloud_updated_at TEXT,
+
+        cloud_mutation_id TEXT,
+
+        is_deleted INTEGER NOT NULL DEFAULT 0
+          CHECK (is_deleted IN (0, 1))
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE task_sync_outbox (
+        sequence_id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+        mutation_id TEXT NOT NULL UNIQUE,
+
+        task_id TEXT NOT NULL,
+
+        operation TEXT NOT NULL
+          CHECK (operation IN ('upsert', 'delete')),
+
+        payload TEXT,
+
+        base_revision INTEGER
+          CHECK (base_revision >= 0),
+
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (
+            status IN ('pending', 'in_flight', 'conflict')
+          ),
+
+        created_at TEXT NOT NULL,
+
+        retry_count INTEGER NOT NULL DEFAULT 0
+          CHECK (retry_count >= 0),
+
+        last_error TEXT,
+
+        CHECK (
+          (operation = 'upsert' AND payload IS NOT NULL)
+          OR
+          (operation = 'delete' AND payload IS NULL)
+        )
+      )
+    ''');
+
+    // Improve pending operation lookup.
+    await db.execute('''
+      CREATE INDEX idx_task_outbox_status_sequence
+      ON task_sync_outbox (status, sequence_id)
+    ''');
+
+    // Improve per-task operation lookup.
+    await db.execute('''
+      CREATE INDEX idx_task_outbox_task_id
+      ON task_sync_outbox (task_id)
+    ''');
+  }
+
+  // NEW: Queue existing tasks for initial cloud upload.
+  Future<void> _queueExistingTasks(Database db) async {
+    final rows = await db.query('tasks');
+
+    if (rows.isEmpty) return;
+
+    final queuedAt = DateTime.now().toUtc().toIso8601String();
+
+    final batch = db.batch();
+
+    for (final row in rows) {
+      final taskId = row['id'] as String;
+
+      batch.insert('task_sync_metadata', {
+        'task_id': taskId,
+        'cloud_revision': 0,
+        'is_deleted': 0,
+      });
+
+      // Generate a unique mutation identifier.
+      final mutationRows = await db.rawQuery(
+        'SELECT lower(hex(randomblob(16))) AS mutation_id',
+      );
+
+      final mutationId = mutationRows.first['mutation_id'] as String;
+
+      batch.insert('task_sync_outbox', {
+        'mutation_id': mutationId,
+        'task_id': taskId,
+        'operation': 'upsert',
+        'payload': jsonEncode(row),
+        'base_revision': 0,
+        'status': 'pending',
+        'created_at': queuedAt,
+        'retry_count': 0,
+      });
+    }
+
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> _reconcileInitialTaskOutbox(Database db) async {
+    // This reconciliation is only safe before the
+    // first cloud synchronization.
+
+    final syncedRows = await db.rawQuery('''
+    SELECT COUNT(*) AS total
+    FROM task_sync_metadata
+    WHERE cloud_revision != 0
+      OR cloud_updated_at IS NOT NULL
+      OR cloud_mutation_id IS NOT NULL
+      OR is_deleted != 0
+  ''');
+
+    final syncedCount = syncedRows.first['total'] as int;
+
+    final unsafeRows = await db.rawQuery('''
+    SELECT COUNT(*) AS total
+    FROM task_sync_outbox
+    WHERE status != 'pending'
+      OR retry_count != 0
+      OR last_error IS NOT NULL
+      OR (
+        base_revision IS NOT NULL
+        AND base_revision != 0
+      )
+  ''');
+
+    final unsafeCount = unsafeRows.first['total'] as int;
+
+    if (syncedCount > 0 || unsafeCount > 0) {
+      throw StateError(
+        'Initial outbox reconciliation is unsafe '
+        'after cloud synchronization has started.',
+      );
+    }
+
+    // Remove outdated initial synchronization entries.
+    await db.delete('task_sync_outbox');
+
+    // Remove unsynchronized metadata.
+    await db.delete('task_sync_metadata');
+
+    // Rebuild the initial queue using current tasks.
+    await _queueExistingTasks(db);
+
+    // Verify reconciliation invariants.
+    final taskRows = await db.rawQuery('SELECT COUNT(*) AS total FROM tasks');
+
+    final metadataRows = await db.rawQuery(
+      'SELECT COUNT(*) AS total FROM task_sync_metadata',
+    );
+
+    final outboxRows = await db.rawQuery(
+      'SELECT COUNT(*) AS total FROM task_sync_outbox',
+    );
+
+    final taskCount = taskRows.first['total'] as int;
+
+    final metadataCount = metadataRows.first['total'] as int;
+
+    final outboxCount = outboxRows.first['total'] as int;
+
+    if (taskCount != metadataCount || taskCount != outboxCount) {
+      throw StateError('Initial task reconciliation failed.');
+    }
+  }
+
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    // Version 1 -> 2
     if (oldVersion < 2) {
       await db.execute('ALTER TABLE tasks ADD COLUMN completed_at TEXT');
+    }
+
+    // Version 2 -> 3
+    if (oldVersion < 3) {
+      await _createSyncTables(db);
+    }
+
+    // Version 3 -> 4
+    if (oldVersion < 4) {
+      await _reconcileInitialTaskOutbox(db);
     }
   }
 }

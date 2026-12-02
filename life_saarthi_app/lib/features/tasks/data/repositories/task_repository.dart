@@ -2,30 +2,37 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/services/database_service.dart';
 import '../models/task.dart';
+import 'task_sync_outbox_repository.dart';
 
 class TaskRepository {
-  TaskRepository({DatabaseService? databaseService})
-    : _databaseService = databaseService ?? DatabaseService.instance;
+  TaskRepository({required DatabaseService databaseService})
+    : _databaseService = databaseService;
 
   final DatabaseService _databaseService;
 
+  final TaskSyncOutboxRepository _outboxRepository =
+      const TaskSyncOutboxRepository();
+
+  // CREATE
   Future<void> insertTask(Task task) async {
     final db = await _databaseService.database;
 
-    await db.insert('tasks', {
-      'id': task.id,
-      'title': task.title,
-      'description': task.description,
-      'priority': task.priority.name,
-      'status': task.status.name,
-      'created_at': task.createdAt.toUtc().toIso8601String(),
-      'due_date': task.dueDate?.toUtc().toIso8601String(),
+    await db.transaction((txn) async {
+      final taskData = _toDatabase(task);
 
-      // CHANGED:
-      'completed_at': task.completedAt?.toUtc().toIso8601String(),
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+      // Save task locally.
+      await txn.insert(
+        'tasks',
+        taskData,
+        conflictAlgorithm: ConflictAlgorithm.abort,
+      );
+
+      // Queue cloud synchronization.
+      await _outboxRepository.enqueueUpsert(txn: txn, taskData: taskData);
+    });
   }
 
+  // READ
   Future<List<Task>> getTasks() async {
     final db = await _databaseService.database;
 
@@ -34,30 +41,74 @@ class TaskRepository {
     return rows.map(_fromDatabase).toList();
   }
 
+  // UPDATE
   Future<void> updateTask(Task task) async {
     final db = await _databaseService.database;
 
-    await db.update(
-      'tasks',
-      {
-        'title': task.title,
-        'description': task.description,
-        'priority': task.priority.name,
-        'status': task.status.name,
-        'due_date': task.dueDate?.toUtc().toIso8601String(),
+    await db.transaction((txn) async {
+      final taskData = _toDatabase(task);
 
-        // CHANGED:
-        'completed_at': task.completedAt?.toUtc().toIso8601String(),
-      },
-      where: 'id = ?',
-      whereArgs: [task.id],
-    );
+      final updateData = Map<String, Object?>.from(taskData)
+        ..remove('id')
+        ..remove('created_at');
+
+      final affectedRows = await txn.update(
+        'tasks',
+        updateData,
+        where: 'id = ?',
+        whereArgs: [task.id],
+      );
+
+      if (affectedRows == 0) {
+        throw StateError('Task does not exist.');
+      }
+
+      // Read the actual saved record.
+      // This preserves the original created_at value.
+      final savedRows = await txn.query(
+        'tasks',
+        where: 'id = ?',
+        whereArgs: [task.id],
+        limit: 1,
+      );
+
+      await _outboxRepository.enqueueUpsert(
+        txn: txn,
+        taskData: savedRows.first,
+      );
+    });
   }
 
+  // DELETE
   Future<void> deleteTask(String id) async {
     final db = await _databaseService.database;
 
-    await db.delete('tasks', where: 'id = ?', whereArgs: [id]);
+    await db.transaction((txn) async {
+      final affectedRows = await txn.delete(
+        'tasks',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+
+      // Nothing changed, so no new mutation is needed.
+      if (affectedRows == 0) return;
+
+      // Preserve deletion operation for cloud sync.
+      await _outboxRepository.enqueueDelete(txn: txn, taskId: id);
+    });
+  }
+
+  Map<String, Object?> _toDatabase(Task task) {
+    return {
+      'id': task.id,
+      'title': task.title,
+      'description': task.description,
+      'priority': task.priority.name,
+      'status': task.status.name,
+      'created_at': task.createdAt.toUtc().toIso8601String(),
+      'due_date': task.dueDate?.toUtc().toIso8601String(),
+      'completed_at': task.completedAt?.toUtc().toIso8601String(),
+    };
   }
 
   Task _fromDatabase(Map<String, dynamic> row) {
@@ -71,8 +122,6 @@ class TaskRepository {
       dueDate: row['due_date'] == null
           ? null
           : DateTime.parse(row['due_date'] as String).toUtc(),
-
-      // CHANGED:
       completedAt: row['completed_at'] == null
           ? null
           : DateTime.parse(row['completed_at'] as String).toUtc(),

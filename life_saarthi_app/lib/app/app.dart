@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:life_saarthi_app/app/app_shell.dart';
 
+import '../features/auth/presentation/widgets/auth_gate.dart';
 import 'theme/app_theme.dart';
 
 class LifeSaarthiApp extends StatelessWidget {
@@ -16,7 +16,7 @@ class LifeSaarthiApp extends StatelessWidget {
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.system,
 
-      home: const AppShell(),
+      home: const AuthGate(),
     );
   }
 }

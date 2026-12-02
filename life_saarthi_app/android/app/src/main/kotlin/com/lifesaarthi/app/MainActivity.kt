@@ -1,4 +1,4 @@
-package com.example.life_saarthi_app
+package com.lifesaarthi.app
 
 import io.flutter.embedding.android.FlutterActivity
 

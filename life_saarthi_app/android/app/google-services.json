@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "904188280157",
+    "project_id": "life-saarthi-app",
+    "storage_bucket": "life-saarthi-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:904188280157:android:0fbefbc65ce0f91ac37cb4",
+        "android_client_info": {
+          "package_name": "com.lifesaarthi.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA7GirO5IyDvLRMmE3o2rBZDMnGXhYoSFE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
