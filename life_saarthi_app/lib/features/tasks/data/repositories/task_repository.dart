@@ -5,15 +5,23 @@ import '../models/task.dart';
 import 'task_sync_outbox_repository.dart';
 
 class TaskRepository {
-  TaskRepository({required DatabaseService databaseService})
-    : _databaseService = databaseService;
+  TaskRepository({
+    required DatabaseService databaseService,
+    void Function()? onLocalMutation,
+  }) : _databaseService = databaseService,
+       _onLocalMutation = onLocalMutation;
 
   final DatabaseService _databaseService;
+
+  final void Function()? _onLocalMutation;
 
   final TaskSyncOutboxRepository _outboxRepository =
       const TaskSyncOutboxRepository();
 
+  // =========================================
   // CREATE
+  // =========================================
+
   Future<void> insertTask(Task task) async {
     final db = await _databaseService.database;
 
@@ -30,9 +38,15 @@ class TaskRepository {
       // Queue cloud synchronization.
       await _outboxRepository.enqueueUpsert(txn: txn, taskData: taskData);
     });
+
+    // Notify only after successful transaction commit.
+    _onLocalMutation?.call();
   }
 
+  // =========================================
   // READ
+  // =========================================
+
   Future<List<Task>> getTasks() async {
     final db = await _databaseService.database;
 
@@ -41,7 +55,10 @@ class TaskRepository {
     return rows.map(_fromDatabase).toList();
   }
 
+  // =========================================
   // UPDATE
+  // =========================================
+
   Future<void> updateTask(Task task) async {
     final db = await _databaseService.database;
 
@@ -77,13 +94,19 @@ class TaskRepository {
         taskData: savedRows.first,
       );
     });
+
+    // Notify only after successful transaction commit.
+    _onLocalMutation?.call();
   }
 
+  // =========================================
   // DELETE
+  // =========================================
+
   Future<void> deleteTask(String id) async {
     final db = await _databaseService.database;
 
-    await db.transaction((txn) async {
+    final wasDeleted = await db.transaction<bool>((txn) async {
       final affectedRows = await txn.delete(
         'tasks',
         where: 'id = ?',
@@ -91,12 +114,25 @@ class TaskRepository {
       );
 
       // Nothing changed, so no new mutation is needed.
-      if (affectedRows == 0) return;
+      if (affectedRows == 0) {
+        return false;
+      }
 
       // Preserve deletion operation for cloud sync.
       await _outboxRepository.enqueueDelete(txn: txn, taskId: id);
+
+      return true;
     });
+
+    // Notify only when a task was actually deleted.
+    if (wasDeleted) {
+      _onLocalMutation?.call();
+    }
   }
+
+  // =========================================
+  // DATABASE SERIALIZATION
+  // =========================================
 
   Map<String, Object?> _toDatabase(Task task) {
     return {
@@ -110,6 +146,10 @@ class TaskRepository {
       'completed_at': task.completedAt?.toUtc().toIso8601String(),
     };
   }
+
+  // =========================================
+  // DATABASE DESERIALIZATION
+  // =========================================
 
   Task _fromDatabase(Map<String, dynamic> row) {
     return Task(

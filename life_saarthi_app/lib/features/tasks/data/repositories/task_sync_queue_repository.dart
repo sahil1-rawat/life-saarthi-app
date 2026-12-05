@@ -74,6 +74,34 @@ class TaskSyncMutation {
   }
 }
 
+class TaskSyncQueueSummary {
+  const TaskSyncQueueSummary({
+    required this.pendingCount,
+    required this.inFlightCount,
+    required this.conflictCount,
+    required this.blockedCount,
+    required this.eligibleCount,
+  });
+
+  final int pendingCount;
+  final int inFlightCount;
+  final int conflictCount;
+  final int blockedCount;
+
+  // Operations that can be claimed immediately.
+  final int eligibleCount;
+
+  int get totalCount => pendingCount + inFlightCount + conflictCount;
+
+  bool get hasPendingChanges => totalCount > 0;
+
+  bool get hasConflicts => conflictCount > 0;
+
+  bool get hasEligibleOperations => eligibleCount > 0;
+
+  bool get isEmpty => totalCount == 0;
+}
+
 class TaskSyncQueueRepository {
   TaskSyncQueueRepository({required DatabaseService databaseService})
     : _databaseService = databaseService;
@@ -293,6 +321,67 @@ class TaskSyncQueueRepository {
         whereArgs: [mutation.sequenceId, mutation.mutationId],
       );
     });
+  }
+
+  Future<TaskSyncQueueSummary> getQueueSummary() async {
+    final db = await _databaseService.database;
+
+    final rows = await db.rawQuery('''
+    SELECT
+
+      COUNT(
+        CASE WHEN current.status = 'pending'
+        THEN 1 END
+      ) AS pending_count,
+
+      COUNT(
+        CASE WHEN current.status = 'in_flight'
+        THEN 1 END
+      ) AS in_flight_count,
+
+      COUNT(
+        CASE WHEN current.status = 'conflict'
+        THEN 1 END
+      ) AS conflict_count,
+
+      COUNT(
+        CASE WHEN current.status = 'pending'
+          AND EXISTS (
+            SELECT 1
+            FROM task_sync_outbox AS previous
+            WHERE previous.task_id = current.task_id
+              AND previous.sequence_id
+                  < current.sequence_id
+              AND previous.status = 'conflict'
+          )
+        THEN 1 END
+      ) AS blocked_count,
+
+      COUNT(
+        CASE WHEN current.status = 'pending'
+          AND current.base_revision IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1
+            FROM task_sync_outbox AS previous
+            WHERE previous.task_id = current.task_id
+              AND previous.sequence_id
+                  < current.sequence_id
+          )
+        THEN 1 END
+      ) AS eligible_count
+
+    FROM task_sync_outbox AS current
+  ''');
+
+    final row = rows.first;
+
+    return TaskSyncQueueSummary(
+      pendingCount: row['pending_count'] as int,
+      inFlightCount: row['in_flight_count'] as int,
+      conflictCount: row['conflict_count'] as int,
+      blockedCount: row['blocked_count'] as int,
+      eligibleCount: row['eligible_count'] as int,
+    );
   }
 
   // =========================================

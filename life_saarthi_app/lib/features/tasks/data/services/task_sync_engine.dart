@@ -15,6 +15,7 @@ class TaskSyncResult {
     this.downloadResult,
     this.errorCode,
     this.retryAfter,
+    this.hasMoreWork = false,
   });
 
   final TaskSyncStatus status;
@@ -27,6 +28,10 @@ class TaskSyncResult {
 
   final String? errorCode;
   final Duration? retryAfter;
+
+  // Whether another eligible upload batch remains
+  // after a successful synchronization cycle.
+  final bool hasMoreWork;
 
   bool get hasLocalChanges => downloadResult?.hasChanges ?? false;
 
@@ -116,15 +121,29 @@ class TaskSyncEngine {
       String? errorCode,
       Duration? retryAfter,
     }) async {
-      final pendingCount = await _queueRepository.getPendingCount();
+      // Read all queue counts from one SQLite snapshot.
+      final summary = await _queueRepository.getQueueSummary();
 
-      final conflictCount = await _queueRepository.getConflictCount();
+      // Maintain the existing meaning of pendingCount:
+      // pending + in-flight operations.
+      final pendingCount = summary.pendingCount + summary.inFlightCount;
+
+      final conflictCount = summary.conflictCount;
+
+      // The session may have stopped while reading SQLite.
+      final effectiveStatus = _canSync ? status : TaskSyncStatus.stopped;
 
       final finalStatus =
-          status == TaskSyncStatus.completed &&
-              (pendingCount > 0 || conflictCount > 0)
+          effectiveStatus == TaskSyncStatus.completed &&
+              summary.hasPendingChanges
           ? TaskSyncStatus.incomplete
-          : status;
+          : effectiveStatus;
+
+      // Only continue automatically after a successful
+      // cycle when immediately eligible work remains.
+      final hasMoreWork =
+          effectiveStatus == TaskSyncStatus.completed &&
+          summary.hasEligibleOperations;
 
       return TaskSyncResult(
         status: finalStatus,
@@ -134,6 +153,7 @@ class TaskSyncEngine {
         downloadResult: downloadResult,
         errorCode: errorCode,
         retryAfter: retryAfter,
+        hasMoreWork: hasMoreWork,
       );
     }
 

@@ -279,6 +279,11 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 if (value.length < 8) {
                   return 'Use at least 8 characters.';
                 }
+                if (!value.contains(RegExp(r'[A-Za-z]')) ||
+                    !value.contains(RegExp(r'[0-9]')) ||
+                    !value.contains(RegExp(r'[!@#\$%\^&\*(),\-.+/]'))) {
+                  return 'Use a mix of letters, numbers & symbols.';
+                }
 
                 return null;
               },
