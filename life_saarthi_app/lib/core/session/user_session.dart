@@ -4,6 +4,7 @@ import 'package:life_saarthi_app/core/services/database_service.dart';
 import 'package:life_saarthi_app/features/tasks/data/services/task_auto_sync_lifecycle.dart';
 import 'package:life_saarthi_app/features/tasks/data/services/task_auto_sync_scheduler.dart';
 import 'package:life_saarthi_app/features/tasks/data/services/task_sync_session.dart';
+import 'package:life_saarthi_app/features/tasks/presentation/providers/task_conflict_controller.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repository_provider.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_sync_controller.dart';
 
@@ -15,44 +16,30 @@ class UserSession {
     required this.taskSyncSession,
     required this.autoSyncScheduler,
     required this.autoSyncLifecycle,
+    required this.conflictController,
   });
-
   final String userId;
-
   final DatabaseService databaseService;
-
   final ProviderContainer container;
-
   final TaskSyncSession taskSyncSession;
-
   final TaskAutoSyncScheduler autoSyncScheduler;
-
   final TaskAutoSyncLifecycle autoSyncLifecycle;
-
+  final TaskConflictController conflictController;
   Future<void>? _closeFuture;
-
   bool _isClosed = false;
-
   bool get isClosed => _isClosed;
-
-  // =========================================
-  // INITIALIZE AUTHENTICATED USER SESSION
-  // =========================================
 
   static Future<UserSession> initialize({required String userId}) async {
     final databaseService = DatabaseService.forUser(userId);
-
     TaskSyncSession? syncSession;
-
     ProviderContainer? container;
-
     TaskAutoSyncScheduler? scheduler;
-
     TaskAutoSyncLifecycle? lifecycle;
+    TaskConflictController? conflictController;
 
-    // Cleanup resources if initialization fails.
     Future<void> disposeResources() async {
       try {
+        await conflictController?.close();
         await scheduler?.waitForIdle();
       } finally {
         try {
@@ -64,118 +51,95 @@ class UserSession {
     }
 
     try {
-      // 1. Initialize the user's SQLite database.
       await databaseService.database;
-
-      // 2. Open the user's synchronization session.
       final createdSyncSession = await TaskSyncSession.open(
         userId: userId,
         databaseService: databaseService,
       );
-
       syncSession = createdSyncSession;
-
-      // 3. Create an independent ProviderContainer.
       final createdContainer = ProviderContainer(
         overrides: [
           databaseProvider.overrideWithValue(databaseService),
-
           taskSyncSessionProvider.overrideWithValue(createdSyncSession),
         ],
       );
-
       container = createdContainer;
-
-      // 4. Initialize the session-specific scheduler.
       final createdScheduler = createdContainer.read(
         taskAutoSyncSchedulerProvider,
       );
-
       scheduler = createdScheduler;
-
-      // 5. Access the local mutation event channel.
-      final localChanges = createdContainer.read(taskLocalChangesProvider);
-
-      // 6. Create the lifecycle bridge.
+      final changes = createdContainer.read(taskLocalChangesProvider);
       final createdLifecycle = TaskAutoSyncLifecycle(
         scheduler: createdScheduler,
-        localChanges: localChanges.stream,
+        localChanges: changes.stream,
       );
-
       lifecycle = createdLifecycle;
-
-      // Automatic synchronization will be activated
-      // separately after session initialization.
-
-      return UserSession._(
+      final createdConflictController = createdContainer.read(
+        taskConflictControllerProvider,
+      );
+      conflictController = createdConflictController;
+      final session = UserSession._(
         userId: userId,
         databaseService: databaseService,
         container: createdContainer,
         taskSyncSession: createdSyncSession,
         autoSyncScheduler: createdScheduler,
         autoSyncLifecycle: createdLifecycle,
+        conflictController: createdConflictController,
       );
+      session.startAutomaticSync();
+      return session;
     } catch (_) {
-      // Prevent new synchronization requests.
       scheduler?.dispose();
-
+      // Mark conflict work closed immediately, before releasing resources.
+      final closingConflicts = conflictController?.close();
       try {
         await lifecycle?.close();
       } finally {
         final activeSession = syncSession;
-
         if (activeSession != null) {
-          await activeSession.close(afterStop: disposeResources);
+          await activeSession.close(
+            afterStop: () async {
+              await closingConflicts;
+              await disposeResources();
+            },
+          );
         } else {
+          await closingConflicts;
           await disposeResources();
         }
       }
-
       rethrow;
     }
   }
 
-  // =========================================
-  // ACTIVATE AUTOMATIC SYNCHRONIZATION
-  // =========================================
-
   void startAutomaticSync() {
-    if (_isClosed) {
-      return;
-    }
-
+    if (_isClosed) return;
     autoSyncLifecycle.start();
   }
 
-  // =========================================
-  // CLOSE USER SESSION
-  // =========================================
-
   Future<void> close() {
     _isClosed = true;
-
     return _closeFuture ??= _close();
   }
 
   Future<void> _close() async {
+    // Reject new conflict requests synchronously before any await.
+    final closingConflicts = conflictController.close();
     try {
-      // 1. Dispose scheduler.
-      // 2. Remove lifecycle observer.
-      // 3. Cancel local mutation subscription.
       await autoSyncLifecycle.close();
     } finally {
-      // 4. Stop the synchronization engine.
       await taskSyncSession.close(
         afterStop: () async {
           try {
-            // 5. Wait for the scheduler's active operation.
+            // Existing sync session waits for its own work. Also wait for
+            // comparison/resolution work and the shared scheduler Future.
+            await closingConflicts;
             await autoSyncScheduler.waitForIdle();
           } finally {
             try {
-              // 6. Dispose the user's providers.
               container.dispose();
             } finally {
-              // 7. Close the user's SQLite database.
               await databaseService.close();
             }
           }
