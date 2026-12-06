@@ -1,7 +1,12 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'profile_name.dart';
 
 abstract final class AuthErrorMapper {
   static String getMessage(Object error) {
+    if (error is RegistrationNameSaveException) {
+      return 'Your account was created, but your name was not saved. '
+          'Continue with email verification and set your name in More > Edit Profile.';
+    }
     if (error is FirebaseAuthException) {
       return switch (error.code) {
         'invalid-email' => 'Please enter a valid email address.',

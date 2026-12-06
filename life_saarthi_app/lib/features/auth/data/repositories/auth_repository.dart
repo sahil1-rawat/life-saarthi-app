@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../utils/profile_name.dart';
 
 class AuthRepository {
   AuthRepository({FirebaseAuth? firebaseAuth})
@@ -16,11 +17,41 @@ class AuthRepository {
   Future<UserCredential> register({
     required String email,
     required String password,
-  }) {
-    return _firebaseAuth.createUserWithEmailAndPassword(
+    required String fullName,
+  }) async {
+    // Validate before creating an account.
+    final name = ProfileName.requireValid(fullName);
+    final credential = await _firebaseAuth.createUserWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
+    // Account creation and profile update are separate Firebase operations.
+    // Never retry account creation just because saving the name failed.
+    try {
+      final user = credential.user;
+      if (user == null) {
+        throw StateError('Registered user is unavailable.');
+      }
+      await updateDisplayName(expectedUid: user.uid, fullName: name);
+    } catch (_) {
+      throw const RegistrationNameSaveException();
+    }
+    return credential;
+  }
+
+  Future<void> updateDisplayName({
+    required String expectedUid,
+    required String fullName,
+  }) async {
+    final name = ProfileName.requireValid(fullName);
+    final user = currentUser;
+    if (user == null || user.uid != expectedUid) {
+      throw StateError('The authenticated account has changed.');
+    }
+    await user.updateDisplayName(name);
+    if (currentUser?.uid != expectedUid) {
+      throw StateError('The authenticated account has changed.');
+    }
   }
 
   // Login

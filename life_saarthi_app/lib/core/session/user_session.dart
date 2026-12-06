@@ -7,6 +7,7 @@ import 'package:life_saarthi_app/features/tasks/data/services/task_sync_session.
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_conflict_controller.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repository_provider.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_sync_controller.dart';
+import 'package:life_saarthi_app/features/auth/presentation/providers/profile_providers.dart';
 
 class UserSession {
   UserSession._({
@@ -60,6 +61,7 @@ class UserSession {
       final createdContainer = ProviderContainer(
         overrides: [
           databaseProvider.overrideWithValue(databaseService),
+          profileSessionUidProvider.overrideWithValue(userId),
           taskSyncSessionProvider.overrideWithValue(createdSyncSession),
         ],
       );

@@ -10,11 +10,15 @@ class AuthController extends AsyncNotifier<void> {
   @override
   void build() {}
 
-  Future<bool> register({required String email, required String password}) {
+  Future<bool> register({
+    required String email,
+    required String password,
+    required String fullName,
+  }) {
     return _execute(() async {
       await ref
           .read(authRepositoryProvider)
-          .register(email: email, password: password);
+          .register(email: email, password: password, fullName: fullName);
     });
   }
 

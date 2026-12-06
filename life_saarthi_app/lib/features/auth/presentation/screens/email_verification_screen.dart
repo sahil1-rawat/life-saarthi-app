@@ -194,7 +194,8 @@ class _EmailVerificationScreenState
 
                           Text(
                             'Verify your email address to continue '
-                            'your Life Saarthi journey.',
+                            'your Life Saarthi journey. '
+                            'You can set or change your name later in More > Edit Profile.',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,

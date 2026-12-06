@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../utils/auth_error_mapper.dart';
 import '../providers/auth_controller.dart';
+import '../../utils/profile_name.dart';
 
 class RegistrationScreen extends ConsumerStatefulWidget {
   const RegistrationScreen({super.key, required this.onSignIn});
@@ -17,6 +18,7 @@ class RegistrationScreen extends ConsumerStatefulWidget {
 class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
 
+  final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -36,6 +38,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     await ref
         .read(authControllerProvider.notifier)
         .register(
+          fullName: _nameController.text,
           email: _emailController.text.trim(),
           password: _passwordController.text,
         );
@@ -43,6 +46,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
 
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -215,6 +219,22 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             ),
 
             const SizedBox(height: 28),
+
+            TextFormField(
+              key: const Key('registration-full-name'),
+              controller: _nameController,
+              enabled: !isLoading,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.name],
+              decoration: _decoration(
+                label: 'Full name',
+                icon: Icons.person_outline,
+              ),
+              validator: ProfileName.validate,
+            ),
+
+            const SizedBox(height: 16),
 
             TextFormField(
               controller: _emailController,

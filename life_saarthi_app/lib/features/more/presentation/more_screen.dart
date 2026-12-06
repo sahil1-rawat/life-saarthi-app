@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/widgets/task_manual_sync_card.dart';
+import 'package:life_saarthi_app/features/auth/presentation/widgets/profile_name_widgets.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({
@@ -150,6 +151,10 @@ class MoreScreen extends StatelessWidget {
               ),
             ),
           ),
+
+          const SizedBox(height: 28),
+
+          ProfileNameCard(enabled: !isSigningOut),
 
           const SizedBox(height: 28),
 

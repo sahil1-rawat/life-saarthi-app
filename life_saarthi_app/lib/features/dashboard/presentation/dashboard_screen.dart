@@ -1,5 +1,6 @@
 // ignore_for_file: unused_element_parameter
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:life_saarthi_app/core/widgets/daily_geeta_card.dart';
@@ -11,6 +12,7 @@ import '../../../core/services/time_service.dart';
 import '../../../core/utils/date_time_utils.dart';
 import '../../tasks/data/models/task.dart';
 import '../../tasks/presentation/providers/task_notifier.dart';
+import 'package:life_saarthi_app/features/auth/presentation/widgets/profile_name_widgets.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -166,10 +168,7 @@ class DashboardScreen extends ConsumerWidget {
 
         const SizedBox(height: 6),
 
-        Text(
-          'Shailendra 👋',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
+        ProfileGreeting(style: Theme.of(context).textTheme.headlineMedium),
 
         const SizedBox(height: 8),
 
@@ -789,4 +788,26 @@ class _TodayFocusCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String _getGreetingName() {
+  final user = FirebaseAuth.instance.currentUser;
+
+  final displayName = user?.displayName?.trim();
+
+  if (displayName != null && displayName.isNotEmpty) {
+    return displayName;
+  }
+
+  final email = user?.email;
+
+  if (email != null && email.isNotEmpty) {
+    final name = email.split('@').first.trim();
+
+    if (name.isNotEmpty) {
+      return name[0].toUpperCase() + name.substring(1);
+    }
+  }
+
+  return 'Friend';
 }
