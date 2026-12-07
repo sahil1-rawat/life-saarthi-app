@@ -126,9 +126,11 @@ class _TaskSyncRetryButtonState extends State<TaskSyncRetryButton>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!busy && waiting) ...[
-          Text(widget.automaticRetry
-              ? 'Automatic retry when the cooldown ends.'
-              : 'Manual sync available when the cooldown ends.'),
+          Text(
+            widget.automaticRetry
+                ? 'Automatic retry when the cooldown ends.'
+                : 'Manual sync available when the cooldown ends.',
+          ),
           const SizedBox(height: 8),
         ],
         FilledButton.icon(

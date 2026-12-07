@@ -83,7 +83,8 @@ class TaskManualSyncCard extends ConsumerWidget {
             const SizedBox(height: 20),
             TaskSyncRetryButton(
               isSyncing: isSyncing,
-              automaticRetry: syncState.asData?.value?.status == TaskSyncStatus.retryLater,
+              automaticRetry:
+                  syncState.asData?.value?.status == TaskSyncStatus.retryLater,
               remainingRetryDelay: () => engine.remainingRetryDelay,
               onSync: () => ref.read(taskAutoSyncSchedulerProvider).syncNow(),
             ),

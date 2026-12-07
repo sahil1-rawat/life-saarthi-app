@@ -7,7 +7,7 @@ import 'package:life_saarthi_app/core/widgets/app_toast.dart';
 import 'package:life_saarthi_app/core/widgets/daily_geeta_card.dart';
 import 'package:life_saarthi_app/features/auth/presentation/widgets/profile_name_widgets.dart';
 import 'package:life_saarthi_app/features/dashboard/data/daily_geeta_shloks.dart';
-import 'package:life_saarthi_app/features/tasks/presentation/widgets/add_task_bottom_sheet.dart';
+import 'package:life_saarthi_app/features/tasks/presentation/widgets/task_bulk_actions.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../core/services/time_service.dart';
@@ -383,23 +383,7 @@ class DashboardScreen extends ConsumerWidget {
             _QuickActionButton(
               icon: Icons.add_task,
               label: 'Task',
-              onTap: () {
-                showModalBottomSheet(
-                  context: context,
-                  useRootNavigator: false,
-                  isScrollControlled: true,
-                  useSafeArea: true,
-                  builder: (_) {
-                    return AddTaskBottomSheet(
-                      onTaskAdded: (task) async {
-                        await ref
-                            .read(taskNotifierProvider.notifier)
-                            .addTask(task);
-                      },
-                    );
-                  },
-                );
-              },
+              onTap: () => showTaskCreationMenu(context, ref),
             ),
 
             _QuickActionButton(

@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:life_saarthi_app/features/tasks/data/repositories/task_bulk_repository.dart';
+import 'package:life_saarthi_app/features/tasks/presentation/providers/task_bulk_repository_provider.dart';
 import 'package:life_saarthi_app/core/providers/database_provider.dart';
 import 'package:life_saarthi_app/core/services/database_service.dart';
 import 'package:life_saarthi_app/features/tasks/data/services/task_auto_sync_lifecycle.dart';
@@ -18,6 +20,7 @@ class UserSession {
     required this.autoSyncScheduler,
     required this.autoSyncLifecycle,
     required this.conflictController,
+    required this.bulkRepository,
   });
   final String userId;
   final DatabaseService databaseService;
@@ -26,6 +29,7 @@ class UserSession {
   final TaskAutoSyncScheduler autoSyncScheduler;
   final TaskAutoSyncLifecycle autoSyncLifecycle;
   final TaskConflictController conflictController;
+  final TaskBulkRepository bulkRepository;
   Future<void>? _closeFuture;
   bool _isClosed = false;
   bool get isClosed => _isClosed;
@@ -37,9 +41,11 @@ class UserSession {
     TaskAutoSyncScheduler? scheduler;
     TaskAutoSyncLifecycle? lifecycle;
     TaskConflictController? conflictController;
+    TaskBulkRepository? bulkRepository;
 
     Future<void> disposeResources() async {
       try {
+        await bulkRepository?.close();
         await conflictController?.close();
         await scheduler?.waitForIdle();
       } finally {
@@ -66,6 +72,10 @@ class UserSession {
         ],
       );
       container = createdContainer;
+      final createdBulkRepository = createdContainer.read(
+        taskBulkRepositoryProvider,
+      );
+      bulkRepository = createdBulkRepository;
       final createdScheduler = createdContainer.read(
         taskAutoSyncSchedulerProvider,
       );
@@ -88,16 +98,19 @@ class UserSession {
         autoSyncScheduler: createdScheduler,
         autoSyncLifecycle: createdLifecycle,
         conflictController: createdConflictController,
+        bulkRepository: createdBulkRepository,
       );
       session.startAutomaticSync();
       return session;
     } catch (_) {
       scheduler?.dispose();
+      final closingBulk = bulkRepository?.close();
       // Mark conflict work closed immediately, before releasing resources.
       final closingConflicts = conflictController?.close();
       try {
         await lifecycle?.close();
       } finally {
+        await closingBulk;
         final activeSession = syncSession;
         if (activeSession != null) {
           await activeSession.close(
@@ -128,6 +141,7 @@ class UserSession {
   Future<void> _close() async {
     // Reject new conflict requests synchronously before any await.
     final closingConflicts = conflictController.close();
+    final closingBulk = bulkRepository.close();
     try {
       await autoSyncLifecycle.close();
     } finally {
@@ -137,6 +151,7 @@ class UserSession {
             // Existing sync session waits for its own work. Also wait for
             // comparison/resolution work and the shared scheduler Future.
             await closingConflicts;
+            await closingBulk;
             await autoSyncScheduler.waitForIdle();
           } finally {
             try {

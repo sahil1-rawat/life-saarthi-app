@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/widgets/task_manual_sync_card.dart';
+import 'package:life_saarthi_app/features/tasks/presentation/widgets/task_bulk_actions.dart';
 import 'package:life_saarthi_app/features/auth/presentation/widgets/profile_name_widgets.dart';
 
 class MoreScreen extends StatelessWidget {
@@ -180,6 +181,8 @@ class MoreScreen extends StatelessWidget {
                 Divider(height: 1, indent: 16, endIndent: 16),
 
                 TaskManualSyncCard(),
+                Divider(height: 1, indent: 16, endIndent: 16),
+                DeleteAllTasksTile(),
               ],
             ),
           ),

@@ -10,7 +10,7 @@ import 'package:life_saarthi_app/features/tasks/utils/task_sort_utils.dart';
 
 import '../data/models/task.dart';
 import 'providers/task_notifier.dart';
-import 'widgets/add_task_bottom_sheet.dart';
+import 'widgets/task_bulk_actions.dart';
 import 'widgets/task_list_skeleton.dart';
 
 class TaskScreen extends ConsumerStatefulWidget {
@@ -141,6 +141,14 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
             : null,
 
         actions: [
+          if (!_isSearching)
+            IconButton(
+              tooltip: 'Select multiple tasks',
+              onPressed: taskState.hasValue && !taskState.isLoading
+                  ? () => openTaskSelection(context)
+                  : null,
+              icon: const Icon(Icons.checklist),
+            ),
           if (!_isSearching)
             // CHANGED:
             // Search button.
@@ -276,6 +284,8 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
                 child: _TaskTile(
                   task: task,
                   isMutating: isMutating,
+                  onLongPress: () =>
+                      openTaskSelection(context, initialId: task.id),
 
                   onTap: () {
                     Navigator.of(context).push(
@@ -314,7 +324,7 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
       floatingActionButton: taskState.hasValue && !taskState.isLoading
           ? FloatingActionButton.extended(
               onPressed: () {
-                _showAddTaskBottomSheet(context, ref);
+                showTaskCreationMenu(context, ref);
               },
               icon: const Icon(Icons.add),
               label: const Text('Add Task'),
@@ -394,26 +404,6 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
           ],
         ),
       ),
-    );
-  }
-
-  Future<void> _showAddTaskBottomSheet(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useRootNavigator: false,
-      useSafeArea: true,
-      showDragHandle: false,
-      builder: (_) {
-        return AddTaskBottomSheet(
-          onTaskAdded: (task) {
-            return ref.read(taskNotifierProvider.notifier).addTask(task);
-          },
-        );
-      },
     );
   }
 
@@ -519,12 +509,14 @@ class _TaskTile extends StatelessWidget {
     required this.isMutating,
     required this.onTap,
     required this.onToggle,
+    required this.onLongPress,
   });
 
   final Task task;
   final bool isMutating;
   final VoidCallback onTap;
   final VoidCallback onToggle;
+  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -533,6 +525,7 @@ class _TaskTile extends StatelessWidget {
     return Card(
       child: ListTile(
         onTap: isMutating ? null : onTap,
+        onLongPress: isMutating ? null : onLongPress,
 
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
 
