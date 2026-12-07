@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
@@ -14,13 +15,39 @@ class DatabaseService {
   Future<void>? _closeFuture;
   static const int _databaseVersion = 6;
   bool _isClosed = false;
+  int _activeOperations = 0;
 
+  Completer<void>? _operationsDrained;
   static String _userDatabaseName(String userId) {
     if (!RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(userId)) {
       throw ArgumentError('Invalid user ID.');
     }
 
     return 'life_saarthi_$userId.db';
+  }
+
+  Future<T> runOperation<T>(Future<T> Function(Database db) operation) async {
+    if (_isClosed) {
+      throw StateError('Database session is closed.');
+    }
+
+    _activeOperations++;
+
+    try {
+      final db = await database;
+
+      return await operation(db);
+    } finally {
+      _activeOperations--;
+
+      if (_activeOperations == 0) {
+        final drained = _operationsDrained;
+
+        _operationsDrained = null;
+
+        drained?.complete();
+      }
+    }
   }
 
   Future<Database> get database async {
@@ -61,6 +88,13 @@ class DatabaseService {
 
   Future<void> _closeDatabase() async {
     _isClosed = true;
+
+    // Wait for accepted operations to finish.
+    if (_activeOperations > 0) {
+      final drained = _operationsDrained ??= Completer<void>();
+
+      await drained.future;
+    }
 
     final databaseFuture = _databaseFuture;
 
