@@ -1,3 +1,5 @@
+import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
+
 import 'finance_enums.dart';
 
 class FinanceAccount {
@@ -15,6 +17,7 @@ class FinanceAccount {
     this.isArchived = false,
   }) : name = name.trim(),
        createdAt = createdAt.toUtc(),
+
        updatedAt = updatedAt.toUtc() {
     if (id.trim().isEmpty) {
       throw ArgumentError('Account ID cannot be empty.');
@@ -30,8 +33,8 @@ class FinanceAccount {
         'Account identifier must contain exactly four digits.',
       );
     }
+    MoneyUtils.validatePaise(openingBalancePaise);
   }
-
   final String id;
   final String name;
 

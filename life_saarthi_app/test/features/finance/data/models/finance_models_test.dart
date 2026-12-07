@@ -3,6 +3,7 @@ import 'package:life_saarthi_app/features/finance/data/models/finance_account.da
 import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_transaction.dart';
+import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
 
 final testDate = DateTime.utc(2026, 12, 7);
 
@@ -79,6 +80,17 @@ void main() {
           throwsArgumentError,
         );
       }
+    });
+    test('rejects opening balance outside supported range', () {
+      expect(
+        () => createAccount(openingBalancePaise: MoneyUtils.maxAbsPaise + 1),
+        throwsRangeError,
+      );
+
+      expect(
+        () => createAccount(openingBalancePaise: -MoneyUtils.maxAbsPaise - 1),
+        throwsRangeError,
+      );
     });
   });
 
@@ -254,6 +266,15 @@ void main() {
           referenceTransactionId: 'original-001',
         ),
         throwsArgumentError,
+      );
+    });
+    test('rejects transaction amount outside supported range', () {
+      expect(
+        () => createTransaction(
+          amountPaise: MoneyUtils.maxAbsPaise + 1,
+          categoryId: 'category-001',
+        ),
+        throwsRangeError,
       );
     });
   });

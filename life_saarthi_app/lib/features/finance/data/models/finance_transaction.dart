@@ -1,3 +1,5 @@
+import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
+
 import 'finance_enums.dart';
 
 class FinanceTransaction {
@@ -54,7 +56,7 @@ class FinanceTransaction {
     if (amountPaise <= 0) {
       throw ArgumentError('Transaction amount must be greater than zero.');
     }
-
+    MoneyUtils.validatePaise(amountPaise);
     if (isTransfer) {
       if (destinationAccountId == null ||
           destinationAccountId!.trim().isEmpty) {
