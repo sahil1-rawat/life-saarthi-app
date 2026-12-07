@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:life_saarthi_app/core/widgets/app_toast.dart';
 
 import '../../../core/utils/date_time_utils.dart';
 import '../../../core/widgets/task/task_priority_badge.dart';
@@ -217,10 +218,10 @@ class TaskDetailsScreen extends ConsumerWidget {
                           return;
                         }
 
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Unable to update task.'),
-                          ),
+                        AppToast.error(
+                          context,
+                          'Unable to update task. Please try again.',
+                          title: 'Task Update Failed',
                         );
                       }
                     },

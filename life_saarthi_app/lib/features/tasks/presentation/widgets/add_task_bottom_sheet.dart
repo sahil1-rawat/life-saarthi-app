@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_saarthi_app/core/widgets/app_toast.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/services/time_service.dart';
@@ -87,8 +88,10 @@ class _AddTaskBottomSheetState extends State<AddTaskBottomSheet> {
         _isSaving = false;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to add task. Please try again.')),
+      AppToast.error(
+        context,
+        'Unable to add task. Please try again.',
+        title: 'Task Creation Failed',
       );
     }
   }

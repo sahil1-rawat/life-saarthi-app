@@ -5,6 +5,7 @@ import '../../data/services/task_sync_engine.dart';
 import '../providers/task_sync_controller.dart';
 import '../providers/task_sync_status_provider.dart';
 import '../screens/task_conflicts_screen.dart';
+import 'task_sync_retry_button.dart';
 
 class TaskManualSyncCard extends ConsumerWidget {
   const TaskManualSyncCard({super.key});
@@ -14,6 +15,7 @@ class TaskManualSyncCard extends ConsumerWidget {
     final syncState = ref.watch(taskSyncControllerProvider);
     final queueState = ref.watch(taskSyncStatusProvider);
     final isSyncing = syncState.isLoading;
+    final engine = ref.read(taskSyncSessionProvider).engine;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -79,23 +81,11 @@ class TaskManualSyncCard extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: isSyncing
-                    ? null
-                    : () async {
-                        await ref.read(taskAutoSyncSchedulerProvider).syncNow();
-                      },
-                icon: isSyncing
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.sync),
-                label: Text(isSyncing ? 'Synchronizing...' : 'Sync Now'),
-              ),
+            TaskSyncRetryButton(
+              isSyncing: isSyncing,
+              automaticRetry: syncState.asData?.value?.status == TaskSyncStatus.retryLater,
+              remainingRetryDelay: () => engine.remainingRetryDelay,
+              onSync: () => ref.read(taskAutoSyncSchedulerProvider).syncNow(),
             ),
             const SizedBox(height: 8),
             SizedBox(
@@ -180,7 +170,9 @@ class TaskManualSyncCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final (message, icon, color) = switch (result.status) {
       TaskSyncStatus.completed => (
-        'Synchronization completed',
+        result.downloadSkipped
+            ? 'Recent cloud check reused'
+            : 'Synchronization completed',
         Icons.cloud_done_outlined,
         Colors.green,
       ),
@@ -211,6 +203,10 @@ class TaskManualSyncCard extends ConsumerWidget {
         _buildStatusMessage(message: message, icon: icon, color: color),
         const SizedBox(height: 12),
         _buildCount('Processed uploads', result.uploadedCount),
+        if (result.downloadSkipped)
+          const Text(
+            'Cloud download skipped within the automatic cooldown. Use Sync Now to check immediately.',
+          ),
         if (result.downloadResult != null)
           _buildCount(
             'Downloaded changes',
@@ -219,13 +215,6 @@ class TaskManualSyncCard extends ConsumerWidget {
         if (result.errorCode != null) ...[
           const SizedBox(height: 8),
           Text('Error: ${result.errorCode}', style: theme.textTheme.bodySmall),
-        ],
-        if (result.retryAfter != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            'Retry delay at last attempt: ${(result.retryAfter!.inMilliseconds / 1000).ceil()} seconds.',
-            style: theme.textTheme.bodySmall,
-          ),
         ],
       ],
     );

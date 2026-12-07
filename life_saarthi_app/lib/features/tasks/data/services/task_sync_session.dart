@@ -8,6 +8,7 @@ import '../repositories/remote_task_repository.dart';
 import '../repositories/task_cloud_apply_repository.dart';
 import '../repositories/task_sync_queue_repository.dart';
 import 'task_sync_engine.dart';
+import 'task_delta_pull_service.dart';
 
 class TaskSyncSession {
   TaskSyncSession._({
@@ -35,6 +36,7 @@ class TaskSyncSession {
 
   Future<TaskSyncResult> syncNow({
     required Future<void> Function() refreshLocalTasks,
+    bool forcePull = true,
   }) {
     if (engine.isStopped) {
       return Future<TaskSyncResult>.error(
@@ -42,17 +44,17 @@ class TaskSyncSession {
       );
     }
 
-    return _activeManualSync ??= _runManualSync(refreshLocalTasks).whenComplete(
-      () {
-        _activeManualSync = null;
-      },
-    );
+    return _activeManualSync ??= _runManualSync(refreshLocalTasks, forcePull)
+        .whenComplete(() {
+          _activeManualSync = null;
+        });
   }
 
   Future<TaskSyncResult> _runManualSync(
     Future<void> Function() refreshLocalTasks,
+    bool forcePull,
   ) async {
-    final result = await engine.sync();
+    final result = await engine.sync(forcePull: forcePull);
 
     if (!engine.isStopped && result.status != TaskSyncStatus.stopped) {
       await refreshLocalTasks();
@@ -108,7 +110,12 @@ class TaskSyncSession {
         firebaseAuth: firebaseAuth,
         queueRepository: queueRepository,
         remoteRepository: remoteRepository,
-        cloudApplyRepository: cloudApplyRepository,
+        deltaPullService: TaskDeltaPullService(
+          databaseService: databaseService,
+          cloudApplyRepository: cloudApplyRepository,
+          fetchPage: remoteRepository.fetchTasksPage,
+          fetchTask: remoteRepository.fetchTask,
+        ),
       );
 
       return TaskSyncSession._(userId: userId, engine: engine, lease: lease);

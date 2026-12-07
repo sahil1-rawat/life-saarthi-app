@@ -21,7 +21,9 @@ class TaskAutoSyncOutcome {
 class TaskAutoSyncScheduler {
   TaskAutoSyncScheduler({
     required Future<TaskAutoSyncOutcome> Function() runSync,
-  }) : _runSync = runSync;
+    Future<TaskAutoSyncOutcome> Function()? runManualSync,
+  }) : _runSync = runSync,
+       _runManualSync = runManualSync;
 
   static const Duration _debounceDelay = Duration(seconds: 3);
 
@@ -30,6 +32,7 @@ class TaskAutoSyncScheduler {
   static const Duration _minimumRetryDelay = Duration(seconds: 1);
 
   final Future<TaskAutoSyncOutcome> Function() _runSync;
+  final Future<TaskAutoSyncOutcome> Function()? _runManualSync;
 
   Timer? _timer;
 
@@ -139,7 +142,7 @@ class TaskAutoSyncScheduler {
     _cancelTimer();
 
     // The engine still enforces its own retry backoff.
-    return _startSync();
+    return _startSync(manual: true);
   }
 
   // =========================================
@@ -167,7 +170,7 @@ class TaskAutoSyncScheduler {
   // SHARED SYNCHRONIZATION FUTURE
   // =========================================
 
-  Future<void> _startSync() {
+  Future<void> _startSync({bool manual = false}) {
     if (_isDisposed || !_isForeground || _isBlocked) {
       return Future<void>.value();
     }
@@ -185,7 +188,7 @@ class TaskAutoSyncScheduler {
     // Register the shared future before execution.
     _activeRun = completion.future;
 
-    unawaited(_executeSync(completion));
+    unawaited(_executeSync(completion, manual));
 
     return completion.future;
   }
@@ -194,9 +197,10 @@ class TaskAutoSyncScheduler {
   // EXECUTE SYNCHRONIZATION
   // =========================================
 
-  Future<void> _executeSync(Completer<void> completion) async {
+  Future<void> _executeSync(Completer<void> completion, bool manual) async {
     try {
-      final outcome = await _runSync();
+      final callback = manual ? (_runManualSync ?? _runSync) : _runSync;
+      final outcome = await callback();
 
       if (_isDisposed) {
         return;

@@ -13,15 +13,13 @@ abstract final class AppToast {
     required String message,
     String? title,
     AppToastType type = AppToastType.info,
-    Duration duration = const Duration(seconds: 5),
+    Duration? duration,
   }) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
 
     if (overlay == null) return;
 
     final theme = Theme.of(context);
-
-    final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
 
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
@@ -80,9 +78,16 @@ abstract final class AppToast {
     overlay.insert(entry);
     _entry = entry;
 
-    if (!accessibleNavigation) {
-      _timer = Timer(duration, dismiss);
-    }
+    final effectiveDuration =
+        duration ??
+        switch (type) {
+          AppToastType.success => const Duration(seconds: 3),
+          AppToastType.info => const Duration(seconds: 3),
+          AppToastType.warning => const Duration(seconds: 4),
+          AppToastType.error => const Duration(seconds: 5),
+        };
+
+    _timer = Timer(effectiveDuration, dismiss);
   }
 
   static void success(BuildContext context, String message, {String? title}) {

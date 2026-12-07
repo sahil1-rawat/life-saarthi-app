@@ -38,7 +38,10 @@ class TaskCloudApplyRepository {
   // APPLY CLOUD RECORDS
   // =========================================
 
-  Future<CloudApplyResult> applyRecords(List<CloudTaskRecord> records) async {
+  Future<CloudApplyResult> applyRecords(
+    List<CloudTaskRecord> records, {
+    bool trackDeferred = false,
+  }) async {
     final db = await _databaseService.database;
 
     return db.transaction<CloudApplyResult>((txn) async {
@@ -49,6 +52,19 @@ class TaskCloudApplyRepository {
       for (final record in records) {
         final status = await _applyRecord(txn, record);
 
+        if (trackDeferred) {
+          if (status == CloudApplyStatus.deferred) {
+            await txn.insert('task_sync_deferred', {
+              'task_id': record.id,
+            }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          } else {
+            await txn.delete(
+              'task_sync_deferred',
+              where: 'task_id = ?',
+              whereArgs: [record.id],
+            );
+          }
+        }
         counts[status] = counts[status]! + 1;
       }
 

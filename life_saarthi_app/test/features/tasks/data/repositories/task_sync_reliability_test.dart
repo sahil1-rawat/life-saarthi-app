@@ -297,7 +297,7 @@ void main() {
   );
 
   test(
-    '09: version-2-shaped database upgrades to v4 with existing task queued',
+    '09: version-2-shaped database upgrades to v5 with existing task queued',
     () async {
       await tasks.insertTask(_task('a', 'Existing v2 task'));
       final path = (await service.database).path;
@@ -310,12 +310,14 @@ void main() {
       try {
         await fixture.execute('DROP TABLE task_sync_outbox');
         await fixture.execute('DROP TABLE task_sync_metadata');
+        await fixture.execute('DROP TABLE task_sync_pull_state');
+        await fixture.execute('DROP TABLE task_sync_deferred');
         await fixture.setVersion(2);
       } finally {
         await fixture.close();
       }
       final migrated = openService('reliability_a');
-      expect(await (await migrated.database).getVersion(), 4);
+      expect(await (await migrated.database).getVersion(), 5);
       expect(
         (await TaskRepository(
           databaseService: migrated,
@@ -342,12 +344,14 @@ void main() {
         options: OpenDatabaseOptions(singleInstance: false),
       );
       try {
+        await fixture.execute('DROP TABLE task_sync_pull_state');
+        await fixture.execute('DROP TABLE task_sync_deferred');
         await fixture.setVersion(3);
       } finally {
         await fixture.close();
       }
       final migrated = openService('reliability_a');
-      expect(await (await migrated.database).getVersion(), 4);
+      expect(await (await migrated.database).getVersion(), 5);
       expect(
         (await TaskRepository(
           databaseService: migrated,

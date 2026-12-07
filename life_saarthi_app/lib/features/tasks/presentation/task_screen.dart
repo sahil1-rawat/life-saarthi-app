@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:life_saarthi_app/core/widgets/app_toast.dart';
 import 'package:life_saarthi_app/core/widgets/task/task_priority_badge.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/task_details_screen.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/widgets/task_filter_bottom_sheet.dart';
@@ -238,8 +239,10 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
                       return true;
                     }
 
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('"${task.title}" deleted')),
+                    AppToast.success(
+                      context,
+                      'Task deleted successfully.',
+                      title: 'Task Deleted',
                     );
 
                     return true;
@@ -248,12 +251,10 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
                       return false;
                     }
 
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Unable to delete task. Please try again.',
-                        ),
-                      ),
+                    AppToast.error(
+                      context,
+                      'Unable to delete task. Please try again.',
+                      title: 'Task Deletion Failed',
                     );
 
                     return false;
@@ -296,12 +297,10 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
                         return;
                       }
 
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Unable to update task. Please try again.',
-                          ),
-                        ),
+                      AppToast.error(
+                        context,
+                        'Unable to update task. Please try again.',
+                        title: 'Task Update Failed',
                       );
                     }
                   },

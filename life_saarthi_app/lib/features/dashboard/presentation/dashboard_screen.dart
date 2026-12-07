@@ -3,7 +3,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:life_saarthi_app/core/widgets/app_toast.dart';
 import 'package:life_saarthi_app/core/widgets/daily_geeta_card.dart';
+import 'package:life_saarthi_app/features/auth/presentation/widgets/profile_name_widgets.dart';
 import 'package:life_saarthi_app/features/dashboard/data/daily_geeta_shloks.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/widgets/add_task_bottom_sheet.dart';
 
@@ -12,7 +14,6 @@ import '../../../core/services/time_service.dart';
 import '../../../core/utils/date_time_utils.dart';
 import '../../tasks/data/models/task.dart';
 import '../../tasks/presentation/providers/task_notifier.dart';
-import 'package:life_saarthi_app/features/auth/presentation/widgets/profile_name_widgets.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -57,12 +58,10 @@ class DashboardScreen extends ConsumerWidget {
                     return;
                   }
 
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Unable to refresh tasks. Please try again.',
-                      ),
-                    ),
+                  AppToast.error(
+                    context,
+                    'Unable to refresh tasks. Please try again.',
+                    title: 'Task Refresh Failed',
                   );
                 }
               },
@@ -353,10 +352,10 @@ class DashboardScreen extends ConsumerWidget {
                     return;
                   }
 
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Unable to load tasks. Please try again.'),
-                    ),
+                  AppToast.error(
+                    context,
+                    'Unable to load tasks. Please try again.',
+                    title: 'Task Loading Failed',
                   );
                 }
               },

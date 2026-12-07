@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/cloud_task_record.dart';
 import '../models/task.dart';
+import '../models/task_cloud_page.dart';
 
 // Result of a remote synchronization operation.
 enum RemoteMutationStatus { applied, alreadyApplied, conflict, nothingToDelete }
@@ -64,6 +65,42 @@ class RemoteTaskRepository {
     return snapshot.docs
         .map(CloudTaskRecord.fromDocument)
         .toList(growable: false);
+  }
+
+  // Incremental server-only page. The explicit document ID order makes
+  // pagination deterministic when timestamps are identical.
+  Future<TaskCloudPage> fetchTasksPage({
+    Timestamp? fromInclusive,
+    TaskCloudCursor? after,
+    required int pageSize,
+  }) async {
+    if (pageSize < 1 || pageSize > 500) {
+      throw ArgumentError.value(pageSize, 'pageSize');
+    }
+    Query<Map<String, dynamic>> query = _tasksCollection;
+    if (fromInclusive != null) {
+      query = query.where('updatedAt', isGreaterThanOrEqualTo: fromInclusive);
+    }
+    query = query.orderBy('updatedAt').orderBy(FieldPath.documentId);
+    if (after != null) {
+      query = query.startAfter([after.updatedAt, after.id]);
+    }
+    final snapshot = await query
+        .limit(pageSize)
+        .get(const GetOptions(source: Source.server));
+    if (snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites) {
+      throw StateError('Cloud task snapshot is not committed.');
+    }
+    final docs = snapshot.docs;
+    return TaskCloudPage(
+      records: docs.map(CloudTaskRecord.fromDocument).toList(growable: false),
+      lastCursor: docs.isEmpty
+          ? null
+          : TaskCloudCursor(
+              updatedAt: docs.last.data()['updatedAt'] as Timestamp,
+              id: docs.last.id,
+            ),
+    );
   }
 
   // =========================================

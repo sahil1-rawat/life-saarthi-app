@@ -11,7 +11,7 @@ class DatabaseService {
 
   Future<Database>? _databaseFuture;
   Future<void>? _closeFuture;
-  static const int _databaseVersion = 4;
+  static const int _databaseVersion = 5;
   bool _isClosed = false;
 
   static String _userDatabaseName(String userId) {
@@ -79,6 +79,7 @@ class DatabaseService {
     // NEW: Create synchronization infrastructure
     // for fresh installations.
     await _createSyncTables(db);
+    await _createDeltaSyncTables(db);
   }
 
   Future<void> _createTasksTable(Database db) async {
@@ -160,6 +161,24 @@ class DatabaseService {
     await db.execute('''
       CREATE INDEX idx_task_outbox_task_id
       ON task_sync_outbox (task_id)
+    ''');
+  }
+
+  // Version 5 is additive: never rebuild the existing task or outbox tables.
+  Future<void> _createDeltaSyncTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE task_sync_pull_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        checkpoint_seconds INTEGER,
+        checkpoint_nanos INTEGER CHECK (checkpoint_nanos BETWEEN 0 AND 999999999),
+        last_full_scan_ms INTEGER,
+        CHECK ((checkpoint_seconds IS NULL) = (checkpoint_nanos IS NULL))
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE task_sync_deferred (
+        task_id TEXT PRIMARY KEY NOT NULL
+      )
     ''');
   }
 
@@ -285,6 +304,11 @@ class DatabaseService {
     // Version 3 -> 4
     if (oldVersion < 4) {
       await _reconcileInitialTaskOutbox(db);
+    }
+
+    // Version 4 -> 5
+    if (oldVersion < 5) {
+      await _createDeltaSyncTables(db);
     }
   }
 }

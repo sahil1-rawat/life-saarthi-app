@@ -27,15 +27,17 @@ class TaskSyncController extends AsyncNotifier<TaskSyncResult?> {
   // SHARED MANUAL AND AUTOMATIC SYNC
   // =========================================
 
-  Future<TaskAutoSyncOutcome> syncNow() {
+  Future<TaskAutoSyncOutcome> syncNow({bool forcePull = true}) {
     if (!ref.mounted) {
       return Future.value(const TaskAutoSyncOutcome.blocked());
     }
 
     // Manual and automatic callers share
     // the same active synchronization.
-    return _activeSync ??= Future<TaskAutoSyncOutcome>.microtask(_runSync)
-        .whenComplete(() {
+    return _activeSync ??=
+        Future<TaskAutoSyncOutcome>.microtask(
+          () => _runSync(forcePull),
+        ).whenComplete(() {
           _activeSync = null;
         });
   }
@@ -44,7 +46,7 @@ class TaskSyncController extends AsyncNotifier<TaskSyncResult?> {
   // EXECUTE SYNCHRONIZATION
   // =========================================
 
-  Future<TaskAutoSyncOutcome> _runSync() async {
+  Future<TaskAutoSyncOutcome> _runSync(bool forcePull) async {
     if (!ref.mounted) {
       return const TaskAutoSyncOutcome.blocked();
     }
@@ -59,6 +61,7 @@ class TaskSyncController extends AsyncNotifier<TaskSyncResult?> {
       }
 
       final result = await session.syncNow(
+        forcePull: forcePull,
         refreshLocalTasks: () async {
           if (!ref.mounted || session.engine.isStopped) {
             return;
@@ -121,6 +124,11 @@ class TaskSyncController extends AsyncNotifier<TaskSyncResult?> {
 final taskAutoSyncSchedulerProvider = Provider<TaskAutoSyncScheduler>((ref) {
   final scheduler = TaskAutoSyncScheduler(
     runSync: () {
+      return ref
+          .read(taskSyncControllerProvider.notifier)
+          .syncNow(forcePull: false);
+    },
+    runManualSync: () {
       return ref.read(taskSyncControllerProvider.notifier).syncNow();
     },
   );

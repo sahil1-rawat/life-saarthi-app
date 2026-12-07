@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../repositories/remote_task_repository.dart';
 import '../repositories/task_cloud_apply_repository.dart';
 import '../repositories/task_sync_queue_repository.dart';
+import 'task_delta_pull_service.dart';
 
 enum TaskSyncStatus { completed, incomplete, retryLater, blocked, stopped }
 
@@ -16,6 +17,7 @@ class TaskSyncResult {
     this.errorCode,
     this.retryAfter,
     this.hasMoreWork = false,
+    this.downloadSkipped = false,
   });
 
   final TaskSyncStatus status;
@@ -32,11 +34,13 @@ class TaskSyncResult {
   // Whether another eligible upload batch remains
   // after a successful synchronization cycle.
   final bool hasMoreWork;
+  final bool downloadSkipped;
 
   bool get hasLocalChanges => downloadResult?.hasChanges ?? false;
 
   bool get isFullySynced =>
       status == TaskSyncStatus.completed &&
+      !downloadSkipped &&
       pendingCount == 0 &&
       conflictCount == 0;
 }
@@ -47,12 +51,12 @@ class TaskSyncEngine {
     required FirebaseAuth firebaseAuth,
     required TaskSyncQueueRepository queueRepository,
     required RemoteTaskRepository remoteRepository,
-    required TaskCloudApplyRepository cloudApplyRepository,
+    required TaskDeltaPullService deltaPullService,
   }) : _userId = userId,
        _firebaseAuth = firebaseAuth,
        _queueRepository = queueRepository,
        _remoteRepository = remoteRepository,
-       _cloudApplyRepository = cloudApplyRepository;
+       _deltaPullService = deltaPullService;
 
   static const int _maxMutationsPerCycle = 50;
 
@@ -61,7 +65,7 @@ class TaskSyncEngine {
 
   final TaskSyncQueueRepository _queueRepository;
   final RemoteTaskRepository _remoteRepository;
-  final TaskCloudApplyRepository _cloudApplyRepository;
+  final TaskDeltaPullService _deltaPullService;
 
   Future<TaskSyncResult>? _activeSync;
 
@@ -77,6 +81,12 @@ class TaskSyncEngine {
   bool get isSyncing => _activeSync != null;
 
   bool get isStopped => _stopped;
+
+  // The UI reads this monotonic deadline; reading it never touches Firebase.
+  Duration get remainingRetryDelay {
+    final remaining = _retryAllowedAt - _retryClock.elapsed;
+    return remaining > Duration.zero ? remaining : Duration.zero;
+  }
 
   // =========================================
   // SESSION VALIDATION
@@ -95,7 +105,7 @@ class TaskSyncEngine {
   // START SYNCHRONIZATION
   // =========================================
 
-  Future<TaskSyncResult> sync() {
+  Future<TaskSyncResult> sync({bool forcePull = true}) {
     if (_stopped) {
       return Future<TaskSyncResult>.error(
         StateError('Synchronization engine is stopped.'),
@@ -103,7 +113,7 @@ class TaskSyncEngine {
     }
 
     // Concurrent callers share the same sync operation.
-    return _activeSync ??= _runSync().whenComplete(() {
+    return _activeSync ??= _runSync(forcePull).whenComplete(() {
       _activeSync = null;
     });
   }
@@ -112,9 +122,10 @@ class TaskSyncEngine {
   // MAIN SYNCHRONIZATION CYCLE
   // =========================================
 
-  Future<TaskSyncResult> _runSync() async {
+  Future<TaskSyncResult> _runSync(bool forcePull) async {
     int uploadedCount = 0;
     CloudApplyResult? downloadResult;
+    bool downloadSkipped = false;
 
     Future<TaskSyncResult> finish(
       TaskSyncStatus status, {
@@ -154,6 +165,7 @@ class TaskSyncEngine {
         errorCode: errorCode,
         retryAfter: retryAfter,
         hasMoreWork: hasMoreWork,
+        downloadSkipped: downloadSkipped,
       );
     }
 
@@ -162,7 +174,7 @@ class TaskSyncEngine {
 
       final retryable = _isRetryable(errorCode);
 
-      final retryDelay = _registerFailure();
+      final retryDelay = _registerFailure(errorCode);
 
       return finish(
         retryable ? TaskSyncStatus.retryLater : TaskSyncStatus.blocked,
@@ -176,7 +188,7 @@ class TaskSyncEngine {
     }
 
     // Respect retry backoff.
-    final remainingDelay = _retryAllowedAt - _retryClock.elapsed;
+    final remainingDelay = remainingRetryDelay;
 
     if (remainingDelay > Duration.zero) {
       return finish(TaskSyncStatus.retryLater, retryAfter: remainingDelay);
@@ -272,14 +284,14 @@ class TaskSyncEngine {
     // =======================================
 
     try {
-      final cloudRecords = await _remoteRepository.fetchTasks();
-
-      // Prevent applying records to a stopped session.
+      downloadResult = await _deltaPullService.pull(
+        force: forcePull || uploadedCount > 0 || _consecutiveFailures > 0,
+        isActive: () => _canSync,
+      );
       if (!_canSync) {
         return await finish(TaskSyncStatus.stopped);
       }
-
-      downloadResult = await _cloudApplyRepository.applyRecords(cloudRecords);
+      downloadSkipped = downloadResult == null;
     } on FirebaseException catch (error) {
       return handleRemoteFailure(error);
     }
@@ -342,8 +354,20 @@ class TaskSyncEngine {
   // RETRY BACKOFF
   // =========================================
 
-  Duration _registerFailure() {
+  Duration _registerFailure(String errorCode) {
     _consecutiveFailures++;
+
+    // Quota exhaustion must not retry every minute indefinitely.
+    if (errorCode == 'resource-exhausted') {
+      final minutes = switch (_consecutiveFailures) {
+        1 => 15,
+        2 => 30,
+        _ => 60,
+      };
+      final delay = Duration(minutes: minutes);
+      _retryAllowedAt = _retryClock.elapsed + delay;
+      return delay;
+    }
 
     final seconds = switch (_consecutiveFailures) {
       1 => 5,

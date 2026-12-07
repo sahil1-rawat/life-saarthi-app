@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_saarthi_app/core/widgets/app_toast.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/widgets/add_task_bottom_sheet.dart';
 
 import '../../../../core/services/time_service.dart';
@@ -125,10 +126,10 @@ class _EditTaskBottomSheetState extends State<EditTaskBottomSheet> {
         _isSaving = false;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to update task. Please try again.'),
-        ),
+      AppToast.error(
+        context,
+        'Unable to update task. Please try again.',
+        title: 'Task Update Failed',
       );
     }
   }
