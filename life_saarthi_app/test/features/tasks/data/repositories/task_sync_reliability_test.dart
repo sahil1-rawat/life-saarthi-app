@@ -2,15 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite/sqflite.dart' as sqflite;
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-
 import 'package:life_saarthi_app/core/services/database_service.dart';
 import 'package:life_saarthi_app/features/tasks/data/models/cloud_task_record.dart';
 import 'package:life_saarthi_app/features/tasks/data/models/task.dart';
+import 'package:life_saarthi_app/features/tasks/data/repositories/task_cloud_apply_repository.dart';
 import 'package:life_saarthi_app/features/tasks/data/repositories/task_repository.dart';
 import 'package:life_saarthi_app/features/tasks/data/repositories/task_sync_queue_repository.dart';
-import 'package:life_saarthi_app/features/tasks/data/repositories/task_cloud_apply_repository.dart';
+import 'package:sqflite/sqflite.dart' as sqflite;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 final _date = DateTime.utc(2026, 1, 1);
 
@@ -297,7 +296,7 @@ void main() {
   );
 
   test(
-    '09: version-2-shaped database upgrades to v5 with existing task queued',
+    '09: version-2-shaped database upgrades to v6 with existing task queued',
     () async {
       await tasks.insertTask(_task('a', 'Existing v2 task'));
       final path = (await service.database).path;
@@ -312,12 +311,15 @@ void main() {
         await fixture.execute('DROP TABLE task_sync_metadata');
         await fixture.execute('DROP TABLE task_sync_pull_state');
         await fixture.execute('DROP TABLE task_sync_deferred');
+        await fixture.execute('DROP TABLE finance_transactions');
+        await fixture.execute('DROP TABLE finance_categories');
+        await fixture.execute('DROP TABLE finance_accounts');
         await fixture.setVersion(2);
       } finally {
         await fixture.close();
       }
       final migrated = openService('reliability_a');
-      expect(await (await migrated.database).getVersion(), 5);
+      expect(await (await migrated.database).getVersion(), 6);
       expect(
         (await TaskRepository(
           databaseService: migrated,
@@ -346,12 +348,18 @@ void main() {
       try {
         await fixture.execute('DROP TABLE task_sync_pull_state');
         await fixture.execute('DROP TABLE task_sync_deferred');
+
+        // Remove v6 tables to simulate a genuine v3 schema.
+        await fixture.execute('DROP TABLE finance_transactions');
+        await fixture.execute('DROP TABLE finance_categories');
+        await fixture.execute('DROP TABLE finance_accounts');
+
         await fixture.setVersion(3);
       } finally {
         await fixture.close();
       }
       final migrated = openService('reliability_a');
-      expect(await (await migrated.database).getVersion(), 5);
+      expect(await (await migrated.database).getVersion(), 6);
       expect(
         (await TaskRepository(
           databaseService: migrated,

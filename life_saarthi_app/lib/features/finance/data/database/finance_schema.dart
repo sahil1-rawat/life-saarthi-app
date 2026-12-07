@@ -1,0 +1,279 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../../utils/money_utils.dart';
+
+abstract final class FinanceSchema {
+  static const String accountsTable = 'finance_accounts';
+
+  static const String categoriesTable = 'finance_categories';
+
+  static const String transactionsTable = 'finance_transactions';
+
+  static Future<void> createTables(DatabaseExecutor db) async {
+    await _createAccountsTable(db);
+    await _createCategoriesTable(db);
+    await _createTransactionsTable(db);
+    await _createIndexes(db);
+  }
+
+  // ==========================================
+  // ACCOUNTS
+  // ==========================================
+
+  static Future<void> _createAccountsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE $accountsTable (
+        id TEXT NOT NULL PRIMARY KEY
+          CHECK (length(trim(id)) > 0),
+
+        name TEXT NOT NULL
+          CHECK (length(trim(name)) > 0),
+
+        account_type TEXT NOT NULL
+          CHECK (
+            account_type IN (
+              'savings',
+              'current',
+              'cash',
+              'wallet',
+              'other'
+            )
+          ),
+
+        currency TEXT NOT NULL DEFAULT 'inr'
+          CHECK (currency = 'inr'),
+
+        opening_balance_paise INTEGER NOT NULL
+          CHECK (
+            typeof(opening_balance_paise) = 'integer'
+            AND opening_balance_paise BETWEEN
+              -${MoneyUtils.maxAbsPaise}
+              AND ${MoneyUtils.maxAbsPaise}
+          ),
+
+        opening_balance_date TEXT NOT NULL
+          CHECK (
+            opening_balance_date GLOB
+              '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+            AND substr(opening_balance_date, 1, 4) != '0000'
+            AND date(opening_balance_date, '+0 days') IS NOT NULL
+            AND date(opening_balance_date, '+0 days')
+                = opening_balance_date
+          ),
+
+        bank_name TEXT,
+
+        last_four_digits TEXT
+          CHECK (
+            last_four_digits IS NULL
+            OR last_four_digits GLOB '[0-9][0-9][0-9][0-9]'
+          ),
+
+        is_archived INTEGER NOT NULL DEFAULT 0
+          CHECK (is_archived IN (0, 1)),
+
+        created_at_ms INTEGER NOT NULL
+          CHECK (typeof(created_at_ms) = 'integer'),
+
+        updated_at_ms INTEGER NOT NULL
+          CHECK (typeof(updated_at_ms) = 'integer')
+      )
+    ''');
+  }
+
+  // ==========================================
+  // CATEGORIES
+  // ==========================================
+
+  static Future<void> _createCategoriesTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE $categoriesTable (
+        id TEXT NOT NULL PRIMARY KEY
+          CHECK (length(trim(id)) > 0),
+
+        name TEXT NOT NULL
+          CHECK (length(trim(name)) > 0),
+
+        category_type TEXT NOT NULL
+          CHECK (category_type IN ('income', 'expense')),
+
+        icon_key TEXT NOT NULL DEFAULT 'category',
+
+        is_system INTEGER NOT NULL DEFAULT 0
+          CHECK (is_system IN (0, 1)),
+
+        is_archived INTEGER NOT NULL DEFAULT 0
+          CHECK (is_archived IN (0, 1)),
+
+        created_at_ms INTEGER NOT NULL
+          CHECK (typeof(created_at_ms) = 'integer'),
+
+        updated_at_ms INTEGER NOT NULL
+          CHECK (typeof(updated_at_ms) = 'integer')
+      )
+    ''');
+  }
+
+  // ==========================================
+  // TRANSACTIONS
+  // ==========================================
+
+  static Future<void> _createTransactionsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE $transactionsTable (
+        id TEXT NOT NULL PRIMARY KEY
+          CHECK (length(trim(id)) > 0),
+
+        account_id TEXT NOT NULL
+          REFERENCES $accountsTable(id)
+          ON DELETE RESTRICT,
+
+        destination_account_id TEXT
+          REFERENCES $accountsTable(id)
+          ON DELETE RESTRICT,
+
+        category_id TEXT
+          REFERENCES $categoriesTable(id)
+          ON DELETE RESTRICT,
+
+        reference_transaction_id TEXT
+          REFERENCES $transactionsTable(id)
+          ON DELETE RESTRICT,
+
+        transaction_type TEXT NOT NULL
+          CHECK (
+            transaction_type IN (
+              'income',
+              'expense',
+              'transfer',
+              'expenseRefund',
+              'incomeReversal',
+              'balanceAdjustment'
+            )
+          ),
+
+        amount_paise INTEGER NOT NULL
+          CHECK (
+            typeof(amount_paise) = 'integer'
+            AND amount_paise BETWEEN
+              1 AND ${MoneyUtils.maxAbsPaise}
+          ),
+
+        adjustment_direction TEXT
+          CHECK (
+            adjustment_direction IN ('increase', 'decrease')
+          ),
+
+        note TEXT,
+
+        transaction_date_ms INTEGER NOT NULL
+          CHECK (typeof(transaction_date_ms) = 'integer'),
+
+        created_at_ms INTEGER NOT NULL
+          CHECK (typeof(created_at_ms) = 'integer'),
+
+        updated_at_ms INTEGER NOT NULL
+          CHECK (typeof(updated_at_ms) = 'integer'),
+
+        -- Only transfers may have a destination account.
+        CHECK (
+          (
+            transaction_type = 'transfer'
+            AND destination_account_id IS NOT NULL
+            AND destination_account_id != account_id
+          )
+          OR
+          (
+            transaction_type != 'transfer'
+            AND destination_account_id IS NULL
+          )
+        ),
+
+        -- Income, expense, refund and reversal require categories.
+        CHECK (
+          (
+            transaction_type IN ('transfer', 'balanceAdjustment')
+            AND category_id IS NULL
+          )
+          OR
+          (
+            transaction_type IN (
+              'income',
+              'expense',
+              'expenseRefund',
+              'incomeReversal'
+            )
+            AND category_id IS NOT NULL
+          )
+        ),
+
+        -- Refunds and reversals must reference an original transaction.
+        CHECK (
+          (
+            transaction_type IN ('expenseRefund', 'incomeReversal')
+            AND reference_transaction_id IS NOT NULL
+            AND reference_transaction_id != id
+          )
+          OR
+          (
+            transaction_type NOT IN ('expenseRefund', 'incomeReversal')
+            AND reference_transaction_id IS NULL
+          )
+        ),
+
+        -- Only balance adjustments may have an adjustment direction.
+        CHECK (
+          (
+            transaction_type = 'balanceAdjustment'
+            AND adjustment_direction IS NOT NULL
+          )
+          OR
+          (
+            transaction_type != 'balanceAdjustment'
+            AND adjustment_direction IS NULL
+          )
+        )
+      )
+    ''');
+  }
+
+  // ==========================================
+  // DATABASE INDEXES
+  // ==========================================
+
+  static Future<void> _createIndexes(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE INDEX idx_finance_tx_account_date
+      ON $transactionsTable (
+        account_id,
+        transaction_date_ms
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX idx_finance_tx_destination_date
+      ON $transactionsTable (
+        destination_account_id,
+        transaction_date_ms
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX idx_finance_tx_category_date
+      ON $transactionsTable (
+        category_id,
+        transaction_date_ms
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX idx_finance_tx_date
+      ON $transactionsTable (transaction_date_ms)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX idx_finance_tx_reference
+      ON $transactionsTable (reference_transaction_id)
+    ''');
+  }
+}

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -11,7 +12,7 @@ class DatabaseService {
 
   Future<Database>? _databaseFuture;
   Future<void>? _closeFuture;
-  static const int _databaseVersion = 5;
+  static const int _databaseVersion = 6;
   bool _isClosed = false;
 
   static String _userDatabaseName(String userId) {
@@ -40,6 +41,7 @@ class DatabaseService {
         path,
         version: _databaseVersion,
         singleInstance: false,
+        onConfigure: _onConfigure,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
       );
@@ -47,6 +49,10 @@ class DatabaseService {
       _databaseFuture = null;
       rethrow;
     }
+  }
+
+  Future<void> _onConfigure(Database db) async {
+    await db.execute('PRAGMA foreign_keys = ON');
   }
 
   Future<void> close() {
@@ -76,10 +82,11 @@ class DatabaseService {
   Future<void> _onCreate(Database db, int version) async {
     await _createTasksTable(db);
 
-    // NEW: Create synchronization infrastructure
-    // for fresh installations.
     await _createSyncTables(db);
     await _createDeltaSyncTables(db);
+
+    // Version 6: Finance Module foundation.
+    await FinanceSchema.createTables(db);
   }
 
   Future<void> _createTasksTable(Database db) async {
@@ -309,6 +316,11 @@ class DatabaseService {
     // Version 4 -> 5
     if (oldVersion < 5) {
       await _createDeltaSyncTables(db);
+    }
+
+    // Version 5 -> 6
+    if (oldVersion < 6) {
+      await FinanceSchema.createTables(db);
     }
   }
 }

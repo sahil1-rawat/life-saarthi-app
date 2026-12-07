@@ -1,0 +1,692 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:life_saarthi_app/core/services/database_service.dart';
+import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
+import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
+import 'package:life_saarthi_app/features/tasks/data/models/task.dart';
+import 'package:life_saarthi_app/features/tasks/data/repositories/task_repository.dart';
+import 'package:sqflite/sqflite.dart' as sqflite;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+final _date = DateTime.utc(2026, 12, 7);
+
+final _timestamp = _date.millisecondsSinceEpoch;
+
+const _accounts = FinanceSchema.accountsTable;
+const _categories = FinanceSchema.categoriesTable;
+const _transactions = FinanceSchema.transactionsTable;
+
+// ==========================================
+// TEST FIXTURES
+// ==========================================
+
+Map<String, Object?> createAccount(
+  String id, {
+  String type = 'savings',
+  int balance = 100000,
+}) {
+  return {
+    'id': id,
+    'name': id,
+    'account_type': type,
+    'opening_balance_paise': balance,
+    'opening_balance_date': '2026-12-07',
+    'created_at_ms': _timestamp,
+    'updated_at_ms': _timestamp,
+  };
+}
+
+Map<String, Object?> createCategory(String id, {String type = 'expense'}) {
+  return {
+    'id': id,
+    'name': id,
+    'category_type': type,
+    'created_at_ms': _timestamp,
+    'updated_at_ms': _timestamp,
+  };
+}
+
+Map<String, Object?> createTransaction(
+  String id, {
+  String type = 'expense',
+  String accountId = 'bank-a',
+  String? categoryId = 'cat-expense',
+  String? destinationAccountId,
+  String? referenceTransactionId,
+  String? adjustmentDirection,
+  int amount = 5000,
+}) {
+  return {
+    'id': id,
+    'account_id': accountId,
+    'category_id': categoryId,
+    'destination_account_id': destinationAccountId,
+    'reference_transaction_id': referenceTransactionId,
+    'transaction_type': type,
+    'amount_paise': amount,
+    'adjustment_direction': adjustmentDirection,
+    'transaction_date_ms': _timestamp,
+    'created_at_ms': _timestamp,
+    'updated_at_ms': _timestamp,
+  };
+}
+
+Future<void> seedAccountsAndCategories(sqflite.Database db) async {
+  await db.insert(_accounts, createAccount('bank-a'));
+
+  await db.insert(_accounts, createAccount('cash-a', type: 'cash', balance: 0));
+
+  await db.insert(_categories, createCategory('cat-expense'));
+
+  await db.insert(_categories, createCategory('cat-income', type: 'income'));
+}
+
+Future<Set<String>> tableNames(sqflite.Database db) async {
+  final rows = await db.query(
+    'sqlite_master',
+    columns: ['name'],
+    where: 'type = ?',
+    whereArgs: ['table'],
+  );
+
+  return rows.map((row) => row['name'] as String).toSet();
+}
+
+Future<void> expectDatabaseRejection(Future<int> operation) async {
+  await expectLater(operation, throwsA(isA<sqflite.DatabaseException>()));
+}
+
+// Test-only helper for simulating an existing v5 database.
+Future<String> createV5Fixture(DatabaseService service) async {
+  final db = await service.database;
+  final path = db.path;
+
+  await service.close();
+
+  final fixture = await databaseFactoryFfi.openDatabase(
+    path,
+    options: sqflite.OpenDatabaseOptions(singleInstance: false),
+  );
+
+  try {
+    await fixture.execute('DROP TABLE $_transactions');
+    await fixture.execute('DROP TABLE $_categories');
+    await fixture.execute('DROP TABLE $_accounts');
+
+    await fixture.setVersion(5);
+  } finally {
+    await fixture.close();
+  }
+
+  return path;
+}
+
+// ==========================================
+// TEST SUITE
+// ==========================================
+
+void main() {
+  sqfliteFfiInit();
+
+  // Configure once, not before every individual test.
+  sqflite.databaseFactory = databaseFactoryFfi;
+
+  late Directory directory;
+  late List<DatabaseService> services;
+
+  DatabaseService openUser(String uid) {
+    final service = DatabaseService.forUser(uid);
+
+    services.add(service);
+
+    return service;
+  }
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp(
+      'life_saarthi_finance_schema_',
+    );
+
+    await databaseFactoryFfi.setDatabasesPath(directory.path);
+
+    services = [];
+  });
+
+  tearDown(() async {
+    try {
+      for (final service in services.reversed) {
+        await service.close();
+      }
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  });
+
+  // ==========================================
+  // FRESH INSTALLATION
+  // ==========================================
+
+  test('fresh v6 database contains task and finance tables', () async {
+    final db = await openUser('finance-a').database;
+
+    expect(await db.getVersion(), 6);
+
+    expect(
+      await tableNames(db),
+      containsAll([
+        'tasks',
+        'task_sync_metadata',
+        'task_sync_outbox',
+        'task_sync_pull_state',
+        'task_sync_deferred',
+        _accounts,
+        _categories,
+        _transactions,
+      ]),
+    );
+
+    final foreignKeys = await db.rawQuery('PRAGMA foreign_keys');
+
+    expect(foreignKeys.single.values.single, 1);
+
+    final indexes = await db.query(
+      'sqlite_master',
+      columns: ['name'],
+      where: 'type = ? AND tbl_name = ?',
+      whereArgs: ['index', _transactions],
+    );
+
+    expect(
+      indexes.map((row) => row['name']),
+      containsAll([
+        'idx_finance_tx_account_date',
+        'idx_finance_tx_destination_date',
+        'idx_finance_tx_category_date',
+        'idx_finance_tx_date',
+        'idx_finance_tx_reference',
+      ]),
+    );
+  });
+
+  // ==========================================
+  // ACCOUNT VALIDATION
+  // ==========================================
+
+  test('accounts support defaults and negative opening balances', () async {
+    final db = await openUser('finance-a').database;
+
+    await db.insert(_accounts, {
+      ...createAccount('bank-a', balance: -50000),
+      'last_four_digits': '0123',
+    });
+
+    final row = (await db.query(_accounts)).single;
+
+    expect(row['opening_balance_paise'], -50000);
+    expect(row['last_four_digits'], '0123');
+    expect(row['currency'], 'inr');
+    expect(row['is_archived'], 0);
+  });
+
+  test('accounts reject invalid monetary and structural values', () async {
+    final db = await openUser('finance-a').database;
+
+    final invalidValues = <Map<String, Object?>>[
+      {'id': ''},
+      {'name': '   '},
+      {'account_type': 'invalid'},
+      {'currency': 'usd'},
+      {'opening_balance_paise': 100.5},
+      {'opening_balance_paise': MoneyUtils.maxAbsPaise + 1},
+      {'opening_balance_paise': -MoneyUtils.maxAbsPaise - 1},
+      {'opening_balance_date': '2026-13-01'},
+      {'opening_balance_date': '2026-02-30'},
+      {'opening_balance_date': '2026-2-1'},
+      {'last_four_digits': '123'},
+      {'last_four_digits': 'abcd'},
+      {'is_archived': 2},
+    ];
+
+    for (final invalid in invalidValues) {
+      await expectDatabaseRejection(
+        db.insert(_accounts, {...createAccount('invalid-account'), ...invalid}),
+      );
+    }
+
+    expect(await db.query(_accounts), isEmpty);
+
+    // A real leap-year date and the exact maximum are valid.
+    await db.insert(_accounts, {
+      ...createAccount('valid-account', balance: MoneyUtils.maxAbsPaise),
+      'opening_balance_date': '2024-02-29',
+    });
+
+    expect(await db.query(_accounts), hasLength(1));
+  });
+
+  // ==========================================
+  // CATEGORY VALIDATION
+  // ==========================================
+
+  test('categories enforce allowed values and defaults', () async {
+    final db = await openUser('finance-a').database;
+
+    await db.insert(_categories, createCategory('groceries'));
+
+    final row = (await db.query(_categories)).single;
+
+    expect(row['icon_key'], 'category');
+    expect(row['is_system'], 0);
+    expect(row['is_archived'], 0);
+
+    for (final invalid in <Map<String, Object?>>[
+      {'name': ''},
+      {'category_type': 'transfer'},
+      {'is_system': 3},
+      {'is_archived': -1},
+    ]) {
+      await expectDatabaseRejection(
+        db.insert(_categories, {
+          ...createCategory('invalid-category'),
+          ...invalid,
+        }),
+      );
+    }
+
+    expect(await db.query(_categories), hasLength(1));
+  });
+
+  // ==========================================
+  // TRANSACTION VALIDATION
+  // ==========================================
+
+  test('database accepts all six valid transaction types', () async {
+    final db = await openUser('finance-a').database;
+
+    await seedAccountsAndCategories(db);
+
+    await db.insert(
+      _transactions,
+      createTransaction(
+        'salary',
+        type: 'income',
+        categoryId: 'cat-income',
+        amount: 500000,
+      ),
+    );
+
+    await db.insert(_transactions, createTransaction('groceries'));
+
+    await db.insert(
+      _transactions,
+      createTransaction(
+        'cash-withdrawal',
+        type: 'transfer',
+        categoryId: null,
+        destinationAccountId: 'cash-a',
+      ),
+    );
+
+    await db.insert(
+      _transactions,
+      createTransaction(
+        'refund',
+        type: 'expenseRefund',
+        referenceTransactionId: 'groceries',
+        amount: 1000,
+      ),
+    );
+
+    await db.insert(
+      _transactions,
+      createTransaction(
+        'salary-reversal',
+        type: 'incomeReversal',
+        categoryId: 'cat-income',
+        referenceTransactionId: 'salary',
+        amount: 1000,
+      ),
+    );
+
+    await db.insert(
+      _transactions,
+      createTransaction(
+        'correction',
+        type: 'balanceAdjustment',
+        categoryId: null,
+        adjustmentDirection: 'decrease',
+      ),
+    );
+
+    expect(await db.query(_transactions), hasLength(6));
+
+    expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+
+  test('transactions reject invalid amounts and field combinations', () async {
+    final db = await openUser('finance-a').database;
+
+    await seedAccountsAndCategories(db);
+
+    final invalidValues = <Map<String, Object?>>[
+      {'amount_paise': 0},
+      {'amount_paise': -500},
+      {'amount_paise': 100.5},
+      {'amount_paise': MoneyUtils.maxAbsPaise + 1},
+      {'transaction_type': 'unknown'},
+      {'category_id': null},
+      {'destination_account_id': 'cash-a'},
+      {'transaction_type': 'transfer', 'category_id': null},
+      {
+        'transaction_type': 'transfer',
+        'destination_account_id': 'bank-a',
+        'category_id': null,
+      },
+      {'transaction_type': 'transfer', 'destination_account_id': 'cash-a'},
+      {'transaction_type': 'expenseRefund'},
+      {
+        'transaction_type': 'expenseRefund',
+        'reference_transaction_id': 'invalid-tx',
+      },
+      {'transaction_type': 'incomeReversal', 'category_id': 'cat-income'},
+      {'transaction_type': 'balanceAdjustment', 'category_id': null},
+      {
+        'transaction_type': 'balanceAdjustment',
+        'category_id': null,
+        'adjustment_direction': 'unknown',
+      },
+      {'adjustment_direction': 'increase'},
+      {'transaction_date_ms': 'invalid-date'},
+    ];
+
+    for (final invalid in invalidValues) {
+      await expectDatabaseRejection(
+        db.insert(_transactions, {
+          ...createTransaction('invalid-tx'),
+          ...invalid,
+        }),
+      );
+    }
+
+    expect(await db.query(_transactions), isEmpty);
+  });
+
+  // ==========================================
+  // FOREIGN KEY PROTECTION
+  // ==========================================
+
+  test('foreign keys reject missing referenced records', () async {
+    final db = await openUser('finance-a').database;
+
+    await seedAccountsAndCategories(db);
+
+    await expectDatabaseRejection(
+      db.insert(
+        _transactions,
+        createTransaction('invalid-account', accountId: 'missing-account'),
+      ),
+    );
+
+    await expectDatabaseRejection(
+      db.insert(
+        _transactions,
+        createTransaction('invalid-category', categoryId: 'missing-category'),
+      ),
+    );
+
+    await expectDatabaseRejection(
+      db.insert(
+        _transactions,
+        createTransaction(
+          'invalid-destination',
+          type: 'transfer',
+          categoryId: null,
+          destinationAccountId: 'missing-account',
+        ),
+      ),
+    );
+
+    await expectDatabaseRejection(
+      db.insert(
+        _transactions,
+        createTransaction(
+          'invalid-reference',
+          type: 'expenseRefund',
+          referenceTransactionId: 'missing-transaction',
+        ),
+      ),
+    );
+
+    expect(await db.query(_transactions), isEmpty);
+  });
+
+  test(
+    'referenced accounts categories and original transactions cannot be deleted',
+    () async {
+      final db = await openUser('finance-a').database;
+
+      await seedAccountsAndCategories(db);
+
+      await db.insert(_transactions, createTransaction('original-expense'));
+
+      await db.insert(
+        _transactions,
+        createTransaction(
+          'refund',
+          type: 'expenseRefund',
+          referenceTransactionId: 'original-expense',
+          amount: 1000,
+        ),
+      );
+
+      await expectDatabaseRejection(
+        db.delete(_accounts, where: 'id = ?', whereArgs: ['bank-a']),
+      );
+
+      await expectDatabaseRejection(
+        db.delete(_categories, where: 'id = ?', whereArgs: ['cat-expense']),
+      );
+
+      await expectDatabaseRejection(
+        db.delete(
+          _transactions,
+          where: 'id = ?',
+          whereArgs: ['original-expense'],
+        ),
+      );
+
+      // Archiving does not remove financial history.
+      final changed = await db.update(
+        _accounts,
+        {'is_archived': 1},
+        where: 'id = ?',
+        whereArgs: ['bank-a'],
+      );
+
+      expect(changed, 1);
+      expect(await db.query(_transactions), hasLength(2));
+    },
+  );
+
+  // ==========================================
+  // TRANSACTION ROLLBACK
+  // ==========================================
+
+  test('invalid insert rolls back preceding writes atomically', () async {
+    final db = await openUser('finance-a').database;
+
+    await expectLater(
+      db.transaction<void>((txn) async {
+        await txn.insert(_accounts, createAccount('bank-a'));
+
+        // This transaction references a missing category.
+        await txn.insert(_transactions, createTransaction('invalid'));
+      }),
+      throwsA(isA<sqflite.DatabaseException>()),
+    );
+
+    expect(await db.query(_accounts), isEmpty);
+    expect(await db.query(_transactions), isEmpty);
+  });
+
+  // ==========================================
+  // V5 -> V6 MIGRATION
+  // ==========================================
+
+  test('v5 to v6 migration preserves all existing task tables', () async {
+    final service = openUser('migration-user');
+
+    final repository = TaskRepository(databaseService: service);
+
+    await repository.insertTask(
+      Task(
+        id: 'existing-task',
+        title: 'Preserve this task',
+        priority: TaskPriority.high,
+        status: TaskStatus.pending,
+        createdAt: _date,
+      ),
+    );
+
+    final db = await service.database;
+
+    await db.insert('task_sync_pull_state', {
+      'id': 1,
+      'checkpoint_seconds': 100,
+      'checkpoint_nanos': 200,
+      'last_full_scan_ms': _timestamp,
+    });
+
+    await db.insert('task_sync_deferred', {'task_id': 'existing-task'});
+
+    const existingTables = [
+      'tasks',
+      'task_sync_metadata',
+      'task_sync_outbox',
+      'task_sync_pull_state',
+      'task_sync_deferred',
+    ];
+
+    final oldRows = <String, List<Map<String, Object?>>>{};
+
+    for (final table in existingTables) {
+      oldRows[table] = await db.query(table);
+    }
+
+    await createV5Fixture(service);
+
+    // Opening the same user's database triggers migration.
+    final migrated = await openUser('migration-user').database;
+
+    expect(await migrated.getVersion(), 6);
+
+    for (final table in existingTables) {
+      expect(
+        await migrated.query(table),
+        oldRows[table],
+        reason: 'Data changed in $table',
+      );
+    }
+
+    expect(await migrated.query(_accounts), isEmpty);
+    expect(await migrated.query(_categories), isEmpty);
+    expect(await migrated.query(_transactions), isEmpty);
+
+    expect(await migrated.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+
+  test('failed migration rolls back partial schema changes', () async {
+    final service = openUser('rollback-user');
+
+    final path = await createV5Fixture(service);
+
+    // Intentionally introduce a schema collision.
+    final fixture = await databaseFactoryFfi.openDatabase(
+      path,
+      options: sqflite.OpenDatabaseOptions(singleInstance: false),
+    );
+
+    try {
+      await fixture.execute('''
+          CREATE TABLE $_categories (
+            id TEXT NOT NULL PRIMARY KEY
+          )
+        ''');
+    } finally {
+      await fixture.close();
+    }
+
+    final failedService = openUser('rollback-user');
+
+    // Accounts creation succeeds first, categories then fail.
+    await expectLater(
+      failedService.database,
+      throwsA(isA<sqflite.DatabaseException>()),
+    );
+
+    final inspection = await databaseFactoryFfi.openDatabase(
+      path,
+      options: sqflite.OpenDatabaseOptions(singleInstance: false),
+    );
+
+    try {
+      expect(await inspection.getVersion(), 5);
+
+      final tables = await tableNames(inspection);
+
+      expect(tables, isNot(contains(_accounts)));
+      expect(tables, isNot(contains(_transactions)));
+
+      // The original collision table remains untouched.
+      expect(tables, contains(_categories));
+
+      expect(tables, contains('tasks'));
+      expect(tables, contains('task_sync_outbox'));
+    } finally {
+      await inspection.close();
+    }
+  });
+
+  // ==========================================
+  // USER ISOLATION AND PERSISTENCE
+  // ==========================================
+
+  test(
+    'finance data persists after reopen and remains isolated per user',
+    () async {
+      final serviceA = openUser('finance-user-a');
+      final serviceB = openUser('finance-user-b');
+
+      final dbA = await serviceA.database;
+      final dbB = await serviceB.database;
+
+      await seedAccountsAndCategories(dbA);
+
+      await dbA.insert(_transactions, createTransaction('expense-a'));
+
+      expect(dbA.path, isNot(dbB.path));
+
+      expect(await dbB.query(_accounts), isEmpty);
+      expect(await dbB.query(_categories), isEmpty);
+      expect(await dbB.query(_transactions), isEmpty);
+
+      await serviceA.close();
+
+      final reopened = await openUser('finance-user-a').database;
+
+      expect(await reopened.query(_accounts), hasLength(2));
+      expect(await reopened.query(_categories), hasLength(2));
+
+      final transactions = await reopened.query(_transactions);
+
+      expect(transactions, hasLength(1));
+      expect(transactions.single['id'], 'expense-a');
+      expect(transactions.single['amount_paise'], 5000);
+
+      expect(await reopened.rawQuery('PRAGMA foreign_keys'), [
+        {'foreign_keys': 1},
+      ]);
+    },
+  );
+}
