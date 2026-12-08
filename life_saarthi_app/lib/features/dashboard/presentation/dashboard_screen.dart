@@ -33,6 +33,24 @@ class DashboardScreen extends ConsumerWidget {
     return dailyGeetaShloks[index];
   }
 
+  List<Task> _getPendingDueTodayTasks(List<Task> tasks, DateTime currentTime) {
+    final today = currentTime.toLocal();
+
+    return tasks.where((task) {
+      if (task.status != TaskStatus.pending) {
+        return false;
+      }
+
+      final dueDate = task.dueDate?.toLocal();
+
+      if (dueDate == null) {
+        return false;
+      }
+
+      return DateUtils.isSameDay(dueDate, today);
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // CHANGED:
@@ -147,8 +165,7 @@ class DashboardScreen extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildOverview(context, taskState),
-
+        _buildOverview(context, taskState, currentTime),
         const SizedBox(height: 28),
 
         _buildTodayFocus(context, taskState, currentTime),
@@ -195,6 +212,7 @@ class DashboardScreen extends ConsumerWidget {
   Widget _buildOverview(
     BuildContext context,
     AsyncValue<List<Task>> taskState,
+    DateTime currentTime,
   ) {
     final tasks = taskState.value ?? [];
 
@@ -208,20 +226,7 @@ class DashboardScreen extends ConsumerWidget {
         .where((task) => task.status == TaskStatus.completed)
         .length;
 
-    final today = TimeService.instance.today;
-
-    final todayTasks = tasks.where((task) {
-      if (task.dueDate == null) {
-        return false;
-      }
-
-      final dueDate = task.dueDate!.toLocal();
-
-      return dueDate.year == today.year &&
-          dueDate.month == today.month &&
-          dueDate.day == today.day;
-    }).length;
-
+    final todayTasks = _getPendingDueTodayTasks(tasks, currentTime).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -418,18 +423,7 @@ class DashboardScreen extends ConsumerWidget {
   ) {
     final tasks = taskState.value ?? [];
 
-    final todayTasks = tasks.where((task) {
-      if (task.dueDate == null) {
-        return false;
-      }
-
-      final dueDate = task.dueDate!.toLocal();
-
-      return dueDate.year == currentTime.year &&
-          dueDate.month == currentTime.month &&
-          dueDate.day == currentTime.day &&
-          task.status == TaskStatus.pending;
-    }).toList();
+    final todayTasks = _getPendingDueTodayTasks(tasks, currentTime);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
