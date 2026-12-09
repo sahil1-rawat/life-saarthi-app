@@ -4,12 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_saarthi_app/core/services/database_service.dart';
 import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_account.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_account_update_error.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_account_validation_error.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-final _initialTime = DateTime.utc(2026, 12, 7, 10);
+final _initialTime = DateTime(2026, 12, 7, 10).toUtc();
 
 FinanceAccount makeAccount(
   String id, {
@@ -174,10 +176,12 @@ void main() {
     expect(await repository.getAccounts(), hasLength(1));
   });
 
-  test('04: duplicate names are allowed for distinct IDs', () async {
+  test('04: the same name is allowed for a different account type', () async {
     await repository.createAccount(makeAccount('account-a'));
 
-    await repository.createAccount(makeAccount('account-b'));
+    await repository.createAccount(
+      makeAccount('account-b').copyWith(type: FinanceAccountType.current),
+    );
 
     expect(await repository.getAccounts(), hasLength(2));
   });
@@ -301,6 +305,13 @@ void main() {
         throwsStateError,
       );
 
+      await expectLater(
+        repository.updateAccount(
+          original.copyWith(openingBalanceDate: DateTime.utc(2026, 12, 8)),
+        ),
+        throwsStateError,
+      );
+
       final persisted = await repository.getAccountById(original.id);
 
       expect(persisted!.toMap(), original.toMap());
@@ -313,7 +324,7 @@ void main() {
     final source = await repository.createAccount(makeAccount('source'));
 
     final destination = await repository.createAccount(
-      makeAccount('destination'),
+      makeAccount('destination', name: 'Destination bank'),
     );
 
     await insertTransfer(
@@ -511,7 +522,12 @@ void main() {
 
     await repository.createAccount(makeAccount('b', name: 'alpha'));
 
-    await repository.createAccount(makeAccount('a', name: 'Alpha'));
+    await repository.createAccount(
+      makeAccount(
+        'a',
+        name: 'Alpha',
+      ).copyWith(type: FinanceAccountType.current),
+    );
 
     await repository.createAccount(
       makeAccount('archived', name: 'Archived Bank'),
@@ -634,6 +650,439 @@ void main() {
     await expectLater(
       repository.createAccount(makeAccount('account-a')),
       throwsStateError,
+    );
+  });
+
+  group('name and type uniqueness', () {
+    test(
+      'rejects identical names, case variants and collapsed whitespace',
+      () async {
+        final original = await repository.createAccount(
+          makeAccount('first', name: '  City\t  Bank  '),
+        );
+        expect(original.name, 'City\t  Bank');
+
+        for (final name in [
+          'City\t  Bank',
+          'CITY\t  BANK',
+          ' city   bank ',
+          'city\u00a0bank',
+        ]) {
+          await expectLater(
+            repository.createAccount(
+              makeAccount('duplicate', name: name).copyWith(
+                bankName: 'Another institution',
+                lastFourDigits: '9999',
+              ),
+            ),
+            throwsA(FinanceAccountValidationError.duplicateNameAndType),
+          );
+        }
+        final different = await repository.createAccount(
+          makeAccount('different', name: 'Village Bank'),
+        );
+        expect(different.type, original.type);
+        expect(await repository.getAccounts(), hasLength(2));
+      },
+    );
+
+    test('an archived account reserves its name and type', () async {
+      await repository.createAccount(makeAccount('original'));
+      await repository.archiveAccount('original');
+      await expectLater(
+        repository.createAccount(makeAccount('another')),
+        throwsA(FinanceAccountValidationError.archivedDuplicateNameAndType),
+      );
+      expect(await repository.getAccounts(), isEmpty);
+      expect(
+        (await repository.getAccounts(
+          filter: FinanceAccountFilter.archived,
+        )).single.id,
+        'original',
+      );
+    });
+
+    test(
+      'concurrent creates with different IDs cannot claim the same key',
+      () async {
+        Future<bool> create(String id, String name) async {
+          try {
+            await repository.createAccount(makeAccount(id, name: name));
+            return true;
+          } on FinanceAccountValidationError catch (error) {
+            expect(error, FinanceAccountValidationError.duplicateNameAndType);
+            return false;
+          }
+        }
+
+        final results = await Future.wait([
+          create('first', 'Shared Bank'),
+          create('second', 'shared   bank'),
+        ]);
+        expect(results, unorderedEquals([true, false]));
+        expect(await repository.getAccounts(), hasLength(1));
+      },
+    );
+
+    test(
+      'rejects conflicting rename or type changes and excludes the same account',
+      () async {
+        final first = await repository.createAccount(
+          makeAccount('first', name: 'Primary'),
+        );
+        final second = await repository.createAccount(
+          makeAccount('second', name: 'Secondary'),
+        );
+        final current = await repository.createAccount(
+          makeAccount(
+            'current',
+            name: 'Primary',
+          ).copyWith(type: FinanceAccountType.current),
+        );
+        await expectLater(
+          repository.updateAccount(second.copyWith(name: ' PRIMARY ')),
+          throwsA(FinanceAccountValidationError.duplicateNameAndType),
+        );
+        await expectLater(
+          repository.updateAccount(
+            current.copyWith(type: FinanceAccountType.savings),
+          ),
+          throwsA(FinanceAccountValidationError.duplicateNameAndType),
+        );
+        final updated = await repository.updateAccount(
+          first.copyWith(name: 'PRIMARY'),
+        );
+        expect(updated.name, 'PRIMARY');
+        expect((await repository.getAccountById('second'))?.name, 'Secondary');
+        expect(
+          (await repository.getAccountById('current'))?.type,
+          FinanceAccountType.current,
+        );
+      },
+    );
+
+    test(
+      'the same normalized name and type are valid in separate user databases',
+      () async {
+        final other = makeRepository(openService('finance-user-b'));
+        await repository.createAccount(makeAccount('first', name: 'City Bank'));
+        await other.createAccount(makeAccount('second', name: 'city  bank'));
+        expect((await repository.getAccounts()).single.id, 'first');
+        expect((await other.getAccounts()).single.id, 'second');
+      },
+    );
+
+    test(
+      'legacy duplicates remain accessible and can be renamed safely',
+      () async {
+        final db = await service.database;
+        final original = makeAccount('first', name: 'City Bank');
+        final duplicate = makeAccount('second', name: 'city bank');
+        await db.insert(FinanceSchema.accountsTable, original.toMap());
+        await db.insert(FinanceSchema.accountsTable, duplicate.toMap());
+        await insertExpense(db, duplicate.id);
+        final transactions = await db.query(FinanceSchema.transactionsTable);
+
+        final accounts = await repository.getAccounts();
+        expect(accounts.map((account) => account.toMap()), [
+          original.toMap(),
+          duplicate.toMap(),
+        ]);
+        final edited = await repository.updateAccount(
+          duplicate.copyWith(bankName: 'Bank branch'),
+        );
+        final renamed = await repository.updateAccount(
+          edited.copyWith(name: 'City Bank Reserve'),
+        );
+        expect(renamed.name, 'City Bank Reserve');
+        expect(await repository.getAccounts(), hasLength(2));
+        expect(
+          (await repository.getAccountById('first'))?.toMap(),
+          original.toMap(),
+        );
+        expect(await db.query(FinanceSchema.transactionsTable), transactions);
+      },
+    );
+  });
+
+  group('opening balance calendar date', () {
+    test(
+      'accepts today and the past using an injected UTC instant at local midnight',
+      () async {
+        final midnight = DateTime(2026, 12, 7, 0, 5);
+        now = midnight.toUtc();
+        final today = DateTime.utc(midnight.year, midnight.month, midnight.day);
+        final openedToday = await repository.createAccount(
+          makeAccount(
+            'today',
+            name: 'Today',
+          ).copyWith(openingBalanceDate: today),
+        );
+        final past = today.subtract(const Duration(days: 1));
+        final openedInPast = await repository.createAccount(
+          makeAccount('past', name: 'Past').copyWith(openingBalanceDate: past),
+        );
+        expect(openedToday.openingBalanceDate, today);
+        expect(openedInPast.openingBalanceDate, past);
+      },
+    );
+
+    test('rejects tomorrow even at the end of the local day', () async {
+      now = DateTime(2026, 12, 7, 23, 55).toUtc();
+      await expectLater(
+        repository.createAccount(
+          makeAccount(
+            'tomorrow',
+          ).copyWith(openingBalanceDate: DateTime.utc(2026, 12, 8)),
+        ),
+        throwsA(FinanceAccountValidationError.futureOpeningBalanceDate),
+      );
+      expect(await repository.getAccounts(), isEmpty);
+    });
+
+    test(
+      'interprets an offset-bearing clock instant in the device local zone',
+      () async {
+        now = DateTime.parse('2026-12-08T00:05:00+05:30');
+        final local = now.toLocal();
+        final today = DateTime.utc(local.year, local.month, local.day);
+        final created = await repository.createAccount(
+          makeAccount('offset').copyWith(openingBalanceDate: today),
+        );
+        expect(created.openingBalanceDate, today);
+        await expectLater(
+          repository.updateAccount(
+            created.copyWith(
+              openingBalanceDate: today.add(const Duration(days: 1)),
+            ),
+          ),
+          throwsA(FinanceAccountValidationError.futureOpeningBalanceDate),
+        );
+        expect(
+          (await repository.getAccountById(created.id))?.toMap(),
+          created.toMap(),
+        );
+      },
+    );
+
+    test(
+      'preserves a legacy future date until a valid replacement is chosen',
+      () async {
+        final future = makeAccount(
+          'legacy',
+        ).copyWith(openingBalanceDate: DateTime.utc(2026, 12, 9));
+        await service.runOperation(
+          (db) => db.insert(FinanceSchema.accountsTable, future.toMap()),
+        );
+        expect(
+          (await repository.getAccountById(future.id))?.toMap(),
+          future.toMap(),
+        );
+
+        final edited = await repository.updateAccount(
+          future.copyWith(name: 'Legacy account'),
+        );
+        expect(edited.openingBalanceDate, future.openingBalanceDate);
+        final corrected = await repository.updateAccount(
+          edited.copyWith(openingBalanceDate: DateTime.utc(2026, 12, 7)),
+        );
+        expect(corrected.openingBalanceDate, DateTime.utc(2026, 12, 7));
+      },
+    );
+  });
+
+  group('edit account storage contract', () {
+    test(
+      'rejects opening changes when history is added after the edit check',
+      () async {
+        final original = await repository.createAccount(makeAccount('race'));
+        expect(await repository.hasTransactions(original.id), isFalse);
+
+        await service.runOperation((db) => insertExpense(db, original.id));
+        await expectLater(
+          repository.updateAccount(
+            original.copyWith(
+              name: 'New name',
+              openingBalancePaise: -314,
+              openingBalanceDate: DateTime.utc(2026, 12, 5),
+            ),
+          ),
+          throwsA(
+            isA<FinanceAccountUpdateError>().having(
+              (error) => error.issue,
+              'issue',
+              FinanceAccountUpdateIssue.openingProtected,
+            ),
+          ),
+        );
+
+        final stored = await repository.getAccountById(original.id);
+        expect(stored!.toMap(), original.toMap());
+        final permitted = await repository.updateAccount(
+          original.copyWith(name: 'New name'),
+        );
+        expect(permitted.name, 'New name');
+        expect(permitted.openingBalancePaise, original.openingBalancePaise);
+        expect(await repository.hasTransactions(original.id), isTrue);
+      },
+    );
+
+    test(
+      'excludes the edited ID, persists cleared details and rejects stale input',
+      () async {
+        final original = await repository.createAccount(makeAccount('details'));
+        final edited = await repository.updateAccount(
+          original.copyWith(
+            name: 'sbi   bank',
+            bankName: null,
+            lastFourDigits: null,
+          ),
+        );
+        expect(edited.id, original.id);
+        expect(edited.createdAt, original.createdAt);
+        expect(edited.updatedAt.isAfter(original.updatedAt), isTrue);
+        expect(edited.bankName, isNull);
+        expect(edited.lastFourDigits, isNull);
+        await expectLater(
+          repository.updateAccount(
+            original.copyWith(bankName: 'Stale details'),
+          ),
+          throwsA(
+            isA<FinanceAccountUpdateError>().having(
+              (error) => error.issue,
+              'issue',
+              FinanceAccountUpdateIssue.stale,
+            ),
+          ),
+        );
+        expect(
+          (await repository.getAccountById(original.id))!.toMap(),
+          edited.toMap(),
+        );
+      },
+    );
+  });
+
+  group('archive and restore identity checks', () {
+    test(
+      'archives a legacy duplicate individually and preserves transaction references',
+      () async {
+        final first = makeAccount('first', name: 'City Bank', balance: -325);
+        final second = makeAccount('second', name: 'cItY   bAnK', balance: 0);
+        await service.runOperation((db) async {
+          await db.insert(FinanceSchema.accountsTable, first.toMap());
+          await db.insert(FinanceSchema.accountsTable, second.toMap());
+          await insertTransfer(db, source: first.id, destination: second.id);
+        });
+        final before = await service.runOperation(
+          (db) => db.query(FinanceSchema.transactionsTable),
+        );
+
+        final archivedFirst = await repository.archiveAccount(first.id);
+        expect(
+          archivedFirst.toMap(),
+          first
+              .copyWith(isArchived: true, updatedAt: archivedFirst.updatedAt)
+              .toMap(),
+        );
+        await expectLater(
+          repository.restoreAccount(first.id),
+          throwsA(FinanceAccountValidationError.duplicateNameAndType),
+        );
+        expect(
+          (await repository.getAccountById(first.id))!.toMap(),
+          archivedFirst.toMap(),
+        );
+        expect(
+          (await repository.getAccountById(second.id))!.toMap(),
+          second.toMap(),
+        );
+
+        await repository.archiveAccount(second.id);
+        final restoredFirst = await repository.restoreAccount(first.id);
+        expect(
+          restoredFirst.toMap(),
+          first.copyWith(updatedAt: restoredFirst.updatedAt).toMap(),
+        );
+        expect(
+          (await repository.getAccountById(second.id))!.isArchived,
+          isTrue,
+        );
+        expect(
+          await service.runOperation(
+            (db) => db.query(FinanceSchema.transactionsTable),
+          ),
+          before,
+        );
+      },
+    );
+
+    test(
+      'only one concurrent restore can activate a normalized legacy identity',
+      () async {
+        final first = makeAccount('first', name: 'Legacy Bank', archived: true);
+        final second = makeAccount(
+          'second',
+          name: 'legacy bank',
+          archived: true,
+        );
+        await service.runOperation((db) async {
+          await db.insert(FinanceSchema.accountsTable, first.toMap());
+          await db.insert(FinanceSchema.accountsTable, second.toMap());
+        });
+
+        final results = await Future.wait([
+          for (final account in [first, second])
+            () async {
+              try {
+                return await repository.restoreAccount(account.id);
+              } on FinanceAccountValidationError catch (error) {
+                return error;
+              }
+            }(),
+        ]);
+        final activated = results.whereType<FinanceAccount>().single;
+        expect(
+          results.whereType<FinanceAccountValidationError>().single,
+          FinanceAccountValidationError.duplicateNameAndType,
+        );
+        expect((await repository.getAccounts()).single.id, activated.id);
+        final archived = await repository.getAccounts(
+          filter: FinanceAccountFilter.archived,
+        );
+        expect(archived.single.id, isNot(activated.id));
+        final repeated = await repository.restoreAccount(activated.id);
+        expect(repeated.toMap(), activated.toMap());
+      },
+    );
+
+    test(
+      'restoration conflicts are scoped to the account type and user database',
+      () async {
+        final archived = await repository.createAccount(
+          makeAccount('shared', name: 'City Bank'),
+        );
+        await repository.archiveAccount(archived.id);
+        await repository.createAccount(
+          makeAccount(
+            'current',
+            name: 'city bank',
+          ).copyWith(type: FinanceAccountType.current),
+        );
+        final other = makeRepository(openService('finance-user-b'));
+        final otherAccount = await other.createAccount(
+          makeAccount('shared', name: 'CITY BANK'),
+        );
+
+        final restored = await repository.restoreAccount(archived.id);
+        expect(restored.isArchived, isFalse);
+        expect(restored.type, FinanceAccountType.savings);
+        expect(await repository.getAccounts(), hasLength(2));
+        expect(
+          (await other.getAccountById(otherAccount.id))!.toMap(),
+          otherAccount.toMap(),
+        );
+      },
     );
   });
 }

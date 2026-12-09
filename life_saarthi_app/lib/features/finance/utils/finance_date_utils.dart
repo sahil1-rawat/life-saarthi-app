@@ -10,6 +10,11 @@ abstract final class FinanceDateUtils {
     return DateTime.utc(value.year, value.month, value.day);
   }
 
+  static DateTime localDate(DateTime instant) => dateOnly(instant.toLocal());
+
+  static bool isAfterLocalToday(DateTime date, DateTime now) =>
+      dateOnly(date).isAfter(localDate(now));
+
   static String encodeDate(DateTime value) {
     final date = dateOnly(value);
 

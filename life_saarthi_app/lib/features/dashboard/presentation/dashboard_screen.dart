@@ -16,7 +16,9 @@ import '../../tasks/data/models/task.dart';
 import '../../tasks/presentation/providers/task_notifier.dart';
 
 class DashboardScreen extends ConsumerWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, required this.onOpenFinance});
+
+  final VoidCallback onOpenFinance;
 
   // CHANGED:
   // Selects one shlok based on the server-synchronized calendar date.
@@ -394,7 +396,7 @@ class DashboardScreen extends ConsumerWidget {
             _QuickActionButton(
               icon: Icons.account_balance_wallet_outlined,
               label: 'Expense',
-              onTap: () {},
+              onTap: onOpenFinance,
             ),
 
             _QuickActionButton(

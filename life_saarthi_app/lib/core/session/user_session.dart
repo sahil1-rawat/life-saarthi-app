@@ -11,6 +11,8 @@ import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repo
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_sync_controller.dart';
 import 'package:life_saarthi_app/features/auth/presentation/providers/profile_providers.dart';
 
+import 'user_session_lifecycle.dart';
+
 class UserSession {
   UserSession._({
     required this.userId,
@@ -21,7 +23,8 @@ class UserSession {
     required this.autoSyncLifecycle,
     required this.conflictController,
     required this.bulkRepository,
-  });
+    required UserSessionLifecycle lifecycle,
+  }) : _lifecycle = lifecycle;
   final String userId;
   final DatabaseService databaseService;
   final ProviderContainer container;
@@ -30,9 +33,9 @@ class UserSession {
   final TaskAutoSyncLifecycle autoSyncLifecycle;
   final TaskConflictController conflictController;
   final TaskBulkRepository bulkRepository;
+  final UserSessionLifecycle _lifecycle;
   Future<void>? _closeFuture;
-  bool _isClosed = false;
-  bool get isClosed => _isClosed;
+  bool get isClosed => _lifecycle.isClosing;
 
   static Future<UserSession> initialize({required String userId}) async {
     final databaseService = DatabaseService.forUser(userId);
@@ -99,6 +102,7 @@ class UserSession {
         autoSyncLifecycle: createdLifecycle,
         conflictController: createdConflictController,
         bulkRepository: createdBulkRepository,
+        lifecycle: createdContainer.read(userSessionLifecycleProvider),
       );
       session.startAutomaticSync();
       return session;
@@ -129,12 +133,12 @@ class UserSession {
   }
 
   void startAutomaticSync() {
-    if (_isClosed) return;
+    if (isClosed) return;
     autoSyncLifecycle.start();
   }
 
   Future<void> close() {
-    _isClosed = true;
+    _lifecycle.beginClose();
     return _closeFuture ??= _close();
   }
 

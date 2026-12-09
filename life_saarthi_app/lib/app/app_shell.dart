@@ -1,10 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
 import 'package:life_saarthi_app/features/insights/presentation/insights_screen.dart';
 import 'package:life_saarthi_app/features/more/presentation/more_screen.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/task_screen.dart';
 
 import '../features/dashboard/presentation/dashboard_screen.dart';
+
+enum _AppDestination {
+  home(
+    NavigationDestination(
+      icon: Icon(Icons.home_outlined),
+      selectedIcon: Icon(Icons.home),
+      label: 'Home',
+    ),
+  ),
+  tasks(
+    NavigationDestination(
+      icon: Icon(Icons.check_circle_outline),
+      selectedIcon: Icon(Icons.check_circle),
+      label: 'Tasks',
+    ),
+  ),
+  finance(
+    NavigationDestination(
+      icon: Icon(Icons.account_balance_wallet_outlined),
+      selectedIcon: Icon(Icons.account_balance_wallet),
+      label: 'Finance',
+    ),
+  ),
+  insights(
+    NavigationDestination(
+      icon: Icon(Icons.insights_outlined),
+      selectedIcon: Icon(Icons.insights),
+      label: 'Insights',
+    ),
+  ),
+  more(
+    NavigationDestination(
+      icon: Icon(Icons.more_horiz),
+      selectedIcon: Icon(Icons.more_horiz),
+      label: 'More',
+    ),
+  );
+
+  const _AppDestination(this.destination);
+
+  final NavigationDestination destination;
+}
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.email, required this.onSignOut});
@@ -18,29 +61,29 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  int _currentIndex = 0;
+  _AppDestination _currentDestination = _AppDestination.home;
   DateTime? _lastBackPressed;
 
   static const Duration _exitInterval = Duration(seconds: 2);
   bool _isSigningOut = false;
 
-  final List<Widget> _screens = const [
-    DashboardScreen(),
-    TaskScreen(),
-    InsightsScreen(),
-  ];
+  void _selectDestination(_AppDestination destination) {
+    if (_isSigningOut || _currentDestination == destination) return;
+
+    setState(() {
+      _currentDestination = destination;
+      _lastBackPressed = null;
+    });
+  }
+
   Future<void> _handleBack(bool didPop, Object? result) async {
     if (didPop || _isSigningOut) return;
 
     FocusManager.instance.primaryFocus?.unfocus();
 
     // Return to Home from any other tab.
-    if (_currentIndex != 0) {
-      setState(() {
-        _currentIndex = 0;
-        _lastBackPressed = null;
-      });
-
+    if (_currentDestination != _AppDestination.home) {
+      _selectDestination(_AppDestination.home);
       return;
     }
 
@@ -107,45 +150,24 @@ class _AppShellState extends State<AppShell> {
         behavior: HitTestBehavior.translucent,
 
         child: Scaffold(
-          body: _currentIndex == 3
-              ? _buildMoreScreen()
-              : _screens[_currentIndex],
+          body: switch (_currentDestination) {
+            _AppDestination.home => DashboardScreen(
+              onOpenFinance: () => _selectDestination(_AppDestination.finance),
+            ),
+            _AppDestination.tasks => const TaskScreen(),
+            _AppDestination.finance => const FinanceAccountsScreen(),
+            _AppDestination.insights => const InsightsScreen(),
+            _AppDestination.more => _buildMoreScreen(),
+          },
 
           bottomNavigationBar: NavigationBar(
-            selectedIndex: _currentIndex,
+            selectedIndex: _currentDestination.index,
 
-            onDestinationSelected: (index) {
-              if (_isSigningOut) return;
+            onDestinationSelected: (index) =>
+                _selectDestination(_AppDestination.values[index]),
 
-              setState(() {
-                _currentIndex = index;
-              });
-            },
-
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: 'Home',
-              ),
-
-              NavigationDestination(
-                icon: Icon(Icons.check_circle_outline),
-                selectedIcon: Icon(Icons.check_circle),
-                label: 'Tasks',
-              ),
-
-              NavigationDestination(
-                icon: Icon(Icons.insights_outlined),
-                selectedIcon: Icon(Icons.insights),
-                label: 'Insights',
-              ),
-
-              NavigationDestination(
-                icon: Icon(Icons.more_horiz),
-                selectedIcon: Icon(Icons.more_horiz),
-                label: 'More',
-              ),
+            destinations: [
+              for (final tab in _AppDestination.values) tab.destination,
             ],
           ),
         ),

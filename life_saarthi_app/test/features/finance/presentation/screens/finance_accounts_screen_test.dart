@@ -1,0 +1,688 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:life_saarthi_app/app/theme/app_theme.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_account.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
+import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_notifier.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
+import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_account_card.dart';
+import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_dashboard_colors.dart';
+import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_opening_balance_summary.dart';
+import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
+
+import '../../data/repositories/finance_account_repository_test.dart'
+    show makeAccount;
+
+class _AccountsRepository extends Fake implements FinanceAccountRepository {
+  _AccountsRepository([this.accounts = const []]);
+
+  List<FinanceAccount> accounts;
+  Future<List<FinanceAccount>> Function()? nextRead;
+  Completer<void>? pendingCreate;
+  int readCount = 0;
+
+  @override
+  bool get isSessionClosing => false;
+
+  @override
+  Future<List<FinanceAccount>> getAccounts({
+    FinanceAccountFilter filter = FinanceAccountFilter.active,
+  }) async {
+    expect(filter, FinanceAccountFilter.all);
+    readCount++;
+    final read = nextRead;
+    nextRead = null;
+    return read == null ? accounts : await read();
+  }
+
+  @override
+  Future<FinanceAccount> createAccount(FinanceAccount account) async {
+    await pendingCreate?.future;
+    accounts = [...accounts, account];
+    return account;
+  }
+}
+
+Future<ProviderContainer> _mount(
+  WidgetTester tester,
+  _AccountsRepository repository, {
+  ThemeMode themeMode = ThemeMode.light,
+  double textScale = 1,
+  bool reduceMotion = false,
+}) async {
+  final container = ProviderContainer.test(
+    overrides: [financeAccountRepositoryProvider.overrideWithValue(repository)],
+  );
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: themeMode,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: reduceMotion,
+          ),
+          child: child!,
+        ),
+        home: const FinanceAccountsScreen(),
+      ),
+    ),
+  );
+  return container;
+}
+
+Future<void> _select(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
+Finder _inCard(String id, Finder child) =>
+    find.descendant(of: find.byKey(ValueKey(id)), matching: child);
+
+Future<void> _selectLayout(WidgetTester tester, String label) async {
+  await tester.tap(find.byTooltip('$label view'));
+  await tester.pumpAndSettle();
+}
+
+final _refreshButton = find.descendant(
+  of: find.byTooltip('Refresh accounts'),
+  matching: find.byType(IconButton),
+);
+
+final _summary = find.byType(FinanceOpeningBalanceSummary);
+
+Finder _inSummary(String text) =>
+    find.descendant(of: _summary, matching: find.text(text));
+
+void main() {
+  testWidgets('shows initial loading and makes one request', (tester) async {
+    final pending = Completer<List<FinanceAccount>>();
+    final repository = _AccountsRepository()..nextRead = () => pending.future;
+    await _mount(tester, repository);
+
+    final spinner = tester.widget<CircularProgressIndicator>(
+      find.byType(CircularProgressIndicator),
+    );
+    expect(spinner.semanticsLabel, 'Loading accounts');
+    expect(_summary, findsNothing);
+    expect(find.text('No active accounts'), findsNothing);
+    expect(tester.widget<IconButton>(_refreshButton).onPressed, isNull);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(repository.readCount, 1);
+
+    pending.complete([makeAccount('bank')]);
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('SBI Bank'), findsOneWidget);
+  });
+
+  testWidgets('counts both filters, opens archived and switches back', (
+    tester,
+  ) async {
+    final repository = _AccountsRepository([
+      makeAccount('active', name: 'Everyday bank'),
+      makeAccount('archived', name: 'Old bank', archived: true),
+    ]);
+    await _mount(tester, repository);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Finance'), findsOneWidget);
+    expect(find.text('Manage your accounts'), findsOneWidget);
+    expect(find.text('Everyday bank'), findsOneWidget);
+    expect(find.text('Old bank'), findsNothing);
+    expect(find.text('Archived (1)'), findsOneWidget);
+    expect(
+      tester
+          .widget<Semantics>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics &&
+                  widget.properties.label == 'Active (1)',
+            ),
+          )
+          .properties
+          .selected,
+      isTrue,
+    );
+
+    await _select(tester, 'Archived (1)');
+    expect(find.text('Everyday bank'), findsNothing);
+    expect(_inCard('archived', find.text('Old bank')), findsOneWidget);
+    expect(_inCard('archived', find.text('Archived')), findsOneWidget);
+
+    await _select(tester, 'Active (1)');
+    expect(find.text('Everyday bank'), findsOneWidget);
+    expect(find.text('Old bank'), findsNothing);
+    expect(repository.readCount, 1);
+  });
+
+  testWidgets('shows the empty message for each selected filter', (
+    tester,
+  ) async {
+    await _mount(tester, _AccountsRepository());
+    await tester.pumpAndSettle();
+    expect(find.text('Active (0)'), findsOneWidget);
+    expect(find.text('No active accounts'), findsOneWidget);
+    expect(find.text('No archived accounts'), findsNothing);
+
+    await _select(tester, 'Archived (0)');
+    expect(find.text('No archived accounts'), findsOneWidget);
+    expect(find.text('No active accounts'), findsNothing);
+  });
+
+  testWidgets('initial error retry shows progress and loads accounts', (
+    tester,
+  ) async {
+    final repository = _AccountsRepository()
+      ..nextRead = () async => throw StateError('Initial read failed.');
+    await _mount(tester, repository);
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to load accounts.'), findsOneWidget);
+    expect(_summary, findsNothing);
+    expect(find.text('No active accounts'), findsNothing);
+
+    final pending = Completer<List<FinanceAccount>>();
+    repository.nextRead = () => pending.future;
+    await tester.tap(find.widgetWithText(TextButton, 'Retry'));
+    await tester.pump();
+    expect(find.text('Refreshing accounts…'), findsOneWidget);
+    expect(_summary, findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('No active accounts'), findsNothing);
+
+    pending.complete([makeAccount('retry', name: 'Recovered account')]);
+    await tester.pumpAndSettle();
+    expect(find.text('Recovered account'), findsOneWidget);
+    expect(find.text('Unable to load accounts.'), findsNothing);
+    expect(repository.readCount, 2);
+  });
+
+  testWidgets('failed refresh keeps the loaded accounts and allows retry', (
+    tester,
+  ) async {
+    final repository = _AccountsRepository([makeAccount('bank')]);
+    await _mount(tester, repository);
+    await tester.pumpAndSettle();
+    await _selectLayout(tester, 'Grid');
+    repository.nextRead = () async => throw StateError('Refresh failed.');
+
+    await tester.tap(find.byTooltip('Refresh accounts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to refresh accounts.'), findsOneWidget);
+    expect(find.text('SBI Bank'), findsOneWidget);
+    expect(find.text('Active (1)'), findsOneWidget);
+
+    repository.accounts = [makeAccount('updated', name: 'Updated account')];
+    await tester.tap(find.widgetWithText(TextButton, 'Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to refresh accounts.'), findsNothing);
+    expect(find.text('Updated account'), findsOneWidget);
+    expect(
+      tester.widget<FinanceAccountCard>(find.byType(FinanceAccountCard)).layout,
+      FinanceAccountLayout.grid,
+    );
+    expect(find.text('SBI Bank'), findsNothing);
+    expect(repository.readCount, 3);
+  });
+
+  testWidgets('pull-to-refresh updates even when the list is empty', (
+    tester,
+  ) async {
+    final repository = _AccountsRepository();
+    await _mount(tester, repository);
+    await tester.pumpAndSettle();
+    repository.accounts = [makeAccount('pulled', name: 'Refreshed account')];
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 450));
+    await tester.pumpAndSettle();
+    expect(find.text('Refreshed account'), findsOneWidget);
+    expect(find.text('No active accounts'), findsNothing);
+    expect(repository.readCount, 2);
+  });
+
+  testWidgets(
+    'shows and announces masked details and formats the opening date',
+    (tester) async {
+      final repository = _AccountsRepository([
+        makeAccount('with-details', balance: 123456789),
+        makeAccount(
+          'without-details',
+          name: 'Petty cash',
+        ).copyWith(bankName: null, lastFourDigits: null),
+      ]);
+      await _mount(tester, repository);
+      await tester.pumpAndSettle();
+
+      expect(
+        _inCard('with-details', find.text('State Bank of India')),
+        findsOneWidget,
+      );
+      expect(find.text('•••• 0123'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Account ending in 0123')),
+        findsOneWidget,
+      );
+      expect(find.text('0123'), findsNothing);
+      expect(
+        _inCard('with-details', find.text('Opening balance')),
+        findsOneWidget,
+      );
+      expect(
+        _inCard('with-details', find.text('₹12,34,567.89')),
+        findsOneWidget,
+      );
+      expect(_inCard('with-details', find.text('07/12/2026')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Opening balance date: 07/12/2026')),
+        findsNWidgets(2),
+      );
+      expect(find.text('Current balance'), findsNothing);
+      expect(
+        _inCard('without-details', find.textContaining('••••')),
+        findsNothing,
+      );
+      expect(
+        _inCard('without-details', find.text('State Bank of India')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('shows each account type with its icon in a scrollable list', (
+    tester,
+  ) async {
+    const types = [
+      (FinanceAccountType.savings, 'Savings', Icons.savings_outlined),
+      (FinanceAccountType.current, 'Current', Icons.account_balance_outlined),
+      (FinanceAccountType.cash, 'Cash', Icons.payments_outlined),
+      (
+        FinanceAccountType.wallet,
+        'Wallet',
+        Icons.account_balance_wallet_outlined,
+      ),
+      (FinanceAccountType.other, 'Other', Icons.credit_card_outlined),
+    ];
+    await _mount(
+      tester,
+      _AccountsRepository([
+        for (final (type, label, _) in types)
+          makeAccount(type.name, name: '$label account').copyWith(type: type),
+      ]),
+    );
+    await tester.pumpAndSettle();
+
+    final accents = <Color?>{};
+    for (final (type, label, icon) in types) {
+      final name = _inCard(type.name, find.text('$label account'));
+      await tester.scrollUntilVisible(name, 160);
+      expect(_inCard(type.name, find.text(label)), findsOneWidget);
+      expect(_inCard(type.name, find.byIcon(icon)), findsOneWidget);
+      accents.add(
+        tester
+            .widget<CircleAvatar>(_inCard(type.name, find.byType(CircleAvatar)))
+            .foregroundColor,
+      );
+    }
+    expect(accents, hasLength(5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'renders negative and zero opening balances without changing their signs',
+    (tester) async {
+      await _mount(
+        tester,
+        _AccountsRepository([
+          makeAccount('negative', balance: -12345),
+          makeAccount('zero', balance: 0),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(_inCard('negative', find.text('-₹123.45')), findsOneWidget);
+      expect(_inCard('zero', find.text('₹0.00')), findsOneWidget);
+      await _selectLayout(tester, 'Grid');
+      expect(_inCard('negative', find.text('-₹123.45')), findsOneWidget);
+      expect(_inCard('zero', find.text('₹0.00')), findsOneWidget);
+    },
+  );
+
+  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets('uses the ${mode.name} application theme on account cards', (
+      tester,
+    ) async {
+      await _mount(
+        tester,
+        _AccountsRepository([makeAccount('themed')]),
+        themeMode: mode,
+      );
+      await tester.pumpAndSettle();
+      final theme = mode == ThemeMode.dark
+          ? AppTheme.darkTheme
+          : AppTheme.lightTheme;
+      final cardContext = tester.element(find.byType(FinanceAccountCard));
+      expect(Theme.of(cardContext).brightness, theme.brightness);
+      final colors = FinanceDashboardColors.of(cardContext);
+      final card = tester.widget<Card>(_inCard('themed', find.byType(Card)));
+      expect(card.color, colors.surface);
+      expect((card.shape as RoundedRectangleBorder).side, BorderSide.none);
+      expect(
+        tester.widget<CircleAvatar>(find.byType(CircleAvatar)).backgroundColor,
+        colors.accent.withValues(alpha: 0.16),
+      );
+      expect(find.text('SBI Bank'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'fits long text and the maximum balance at 2x on a small screen',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 520);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final name = 'CommunitySavingsAccount' * 4;
+      final bank = 'A regional financial institution with a long name ' * 3;
+      final balance = MoneyUtils.formatPaise(MoneyUtils.maxAbsPaise);
+      await _mount(
+        tester,
+        _AccountsRepository([
+          makeAccount(
+            'long',
+            name: name,
+            balance: MoneyUtils.maxAbsPaise,
+          ).copyWith(bankName: bank),
+        ]),
+        textScale: 2,
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text(name), 120);
+      expect(find.text(name), findsOneWidget);
+      final cardAmount = _inCard('long', find.text(balance));
+      await tester.scrollUntilVisible(cardAmount, 120);
+      expect(find.text(bank.trim()), findsOneWidget);
+      final bounds = tester.getRect(cardAmount);
+      expect(bounds.left, greaterThanOrEqualTo(0));
+      expect(bounds.right, lessThanOrEqualTo(320));
+      await tester.scrollUntilVisible(find.text('07/12/2026'), 120);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('list cards put balances alongside the account identity', (
+    tester,
+  ) async {
+    await _mount(
+      tester,
+      _AccountsRepository([
+        makeAccount('first', name: 'Everyday bank'),
+        makeAccount('second', name: 'Travel wallet'),
+      ]),
+    );
+    await tester.pumpAndSettle();
+
+    final first = tester.getRect(find.byKey(const ValueKey('first')));
+    final second = tester.getRect(find.byKey(const ValueKey('second')));
+    final name = tester.getRect(find.text('Everyday bank'));
+    final balance = tester.getRect(
+      _inCard('first', find.text('Opening balance')),
+    );
+    expect(first.height, lessThan(120));
+    expect(second.left, first.left);
+    expect(second.top, greaterThan(first.bottom));
+    expect(balance.left, greaterThan(name.left));
+    expect(balance.top, lessThan(name.bottom));
+  });
+
+  testWidgets('switches to two-column grid and filters without a new read', (
+    tester,
+  ) async {
+    final longName = 'CommunitySavingsAccount' * 4;
+    final longBank =
+        'A financial institution with a particularly long name ' * 3;
+    final repository = _AccountsRepository([
+      makeAccount(
+        'first',
+        name: longName,
+        balance: MoneyUtils.maxAbsPaise,
+      ).copyWith(bankName: longBank),
+      makeAccount('second', name: 'Travel wallet'),
+      makeAccount('archived', name: 'Old bank', archived: true),
+    ]);
+    await _mount(tester, repository);
+    await tester.pumpAndSettle();
+    await _selectLayout(tester, 'Grid');
+
+    final firstCard = find.byKey(const ValueKey('first'));
+    final secondCard = find.byKey(const ValueKey('second'));
+    final first = tester.getRect(firstCard);
+    final second = tester.getRect(secondCard);
+    expect(second.top, first.top);
+    expect(second.left, greaterThan(first.right));
+    expect(tester.widget<Text>(find.text(longName)).maxLines, isNull);
+    expect(tester.widget<Text>(find.text(longBank.trim())).maxLines, isNull);
+    expect(
+      _inCard(
+        'first',
+        find.text(MoneyUtils.formatPaise(MoneyUtils.maxAbsPaise)),
+      ),
+      findsOneWidget,
+    );
+    expect(_inCard('first', find.text('07/12/2026')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await _select(tester, 'Archived (1)');
+    expect(firstCard, findsNothing);
+    expect(_inCard('archived', find.text('Archived')), findsOneWidget);
+    expect(
+      tester.widget<FinanceAccountCard>(find.byType(FinanceAccountCard)).layout,
+      FinanceAccountLayout.grid,
+    );
+
+    await _select(tester, 'Active (2)');
+    expect(firstCard, findsOneWidget);
+    await _selectLayout(tester, 'List');
+    expect(tester.getTopLeft(firstCard).dx, tester.getTopLeft(secondCard).dx);
+    expect(repository.readCount, 1);
+  });
+
+  for (final (width, scale) in [(320.0, 1.0), (700.0, 2.0)]) {
+    testWidgets('grid uses one column at ${width}px and ${scale}x text', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await _mount(
+        tester,
+        _AccountsRepository([
+          makeAccount('first', name: 'Daily account'),
+          makeAccount('second', name: 'Savings account'),
+        ]),
+        textScale: scale,
+      );
+      await tester.pumpAndSettle();
+      await _selectLayout(tester, 'Grid');
+
+      final first = find.byKey(const ValueKey('first'));
+      final second = find.byKey(const ValueKey('second'));
+      await tester.scrollUntilVisible(second, 100);
+      expect(
+        tester.widget<FinanceAccountCard>(first).layout,
+        FinanceAccountLayout.grid,
+      );
+      final firstBounds = tester.getRect(first);
+      final secondBounds = tester.getRect(second);
+      expect(secondBounds.left, firstBounds.left);
+      expect(secondBounds.top, greaterThan(firstBounds.bottom));
+      expect(secondBounds.right, lessThanOrEqualTo(width));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('keeps grid empty states and respects reduced motion', (
+    tester,
+  ) async {
+    final repository = _AccountsRepository();
+    await _mount(tester, repository, reduceMotion: true);
+    await tester.pumpAndSettle();
+    await _selectLayout(tester, 'Grid');
+    expect(find.text('No active accounts'), findsOneWidget);
+    await _select(tester, 'Archived (0)');
+    expect(find.text('No archived accounts'), findsOneWidget);
+    await _select(tester, 'Active (0)');
+    expect(find.text('No active accounts'), findsOneWidget);
+    expect(repository.readCount, 1);
+
+    repository.accounts = [makeAccount('new')];
+    await tester.tap(find.byTooltip('Refresh accounts'));
+    await tester.pumpAndSettle();
+    final animation = tester.widget<TweenAnimationBuilder<double>>(
+      find.byKey(const ValueKey(FinanceAccountLayout.grid)),
+    );
+    expect(animation.duration, Duration.zero);
+    expect(find.text('SBI Bank'), findsOneWidget);
+    expect(_inSummary('₹1,000.00'), findsOneWidget);
+    expect(repository.readCount, 2);
+  });
+
+  testWidgets('reacts to mutations and prevents refresh while saving', (
+    tester,
+  ) async {
+    final repository = _AccountsRepository([makeAccount('previous')])
+      ..pendingCreate = Completer<void>();
+    final container = await _mount(tester, repository);
+    await tester.pumpAndSettle();
+    final write = container
+        .read(financeAccountNotifierProvider.notifier)
+        .createAccount(makeAccount('new', name: 'New account'));
+    await tester.pump();
+
+    expect(find.text('Saving account changes…'), findsOneWidget);
+    expect(find.text('SBI Bank'), findsOneWidget);
+    expect(tester.widget<IconButton>(_refreshButton).onPressed, isNull);
+    expect(repository.readCount, 1);
+
+    repository.pendingCreate!.complete();
+    await write;
+    await tester.pumpAndSettle();
+    expect(find.text('New account'), findsOneWidget);
+    expect(_inSummary('₹2,000.00'), findsOneWidget);
+    expect(find.text('Active (2)'), findsOneWidget);
+    expect(find.text('Saving account changes…'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(repository.readCount, 2);
+  });
+
+  testWidgets(
+    'puts icon actions in one header and layout icons beside My accounts',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 600);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await _mount(
+        tester,
+        _AccountsRepository(),
+        textScale: 2,
+        themeMode: ThemeMode.dark,
+      );
+      await tester.pumpAndSettle();
+
+      final title = tester.getRect(find.text('Finance'));
+      final refresh = tester.getRect(find.byTooltip('Refresh accounts'));
+      final add = tester.getRect(find.byTooltip('Add Account'));
+      expect(add.center.dy, refresh.center.dy);
+      expect(refresh.left, greaterThan(title.left));
+      expect(add.left, greaterThan(refresh.right));
+      expect(find.bySemanticsLabel('Add Account'), findsOneWidget);
+      expect(find.text('Add Account'), findsNothing);
+
+      final heading = find.text('My accounts');
+      await tester.scrollUntilVisible(heading, 120);
+      final section = tester.getRect(heading);
+      final list = tester.getRect(find.byTooltip('List view'));
+      final grid = tester.getRect(find.byTooltip('Grid view'));
+      expect(list.center.dy, closeTo(section.center.dy, 1));
+      expect(grid.center.dy, list.center.dy);
+      expect(find.text('Grid'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('shows a real zero total for a successfully loaded empty list', (
+    tester,
+  ) async {
+    await _mount(tester, _AccountsRepository());
+    await tester.pumpAndSettle();
+    expect(_inSummary('Total opening balance'), findsOneWidget);
+    expect(_inSummary('₹0.00'), findsOneWidget);
+    expect(_inSummary('Active accounts: 0'), findsOneWidget);
+    expect(_inSummary('Archived accounts: 0'), findsOneWidget);
+  });
+
+  testWidgets(
+    'summary includes signed and duplicate active balances but excludes archived ones',
+    (tester) async {
+      final repository = _AccountsRepository([
+        makeAccount('first', balance: 12000),
+        makeAccount('second', balance: 12000),
+        makeAccount('debt', balance: -30000),
+        makeAccount('archived', balance: 90000, archived: true),
+      ]);
+      await _mount(tester, repository);
+      await tester.pumpAndSettle();
+      expect(_inSummary('-₹60.00'), findsOneWidget);
+      expect(_inSummary('Active accounts: 3'), findsOneWidget);
+      expect(_inSummary('Archived accounts: 1'), findsOneWidget);
+
+      await _select(tester, 'Archived (1)');
+      expect(_inSummary('-₹60.00'), findsOneWidget);
+      expect(repository.readCount, 1);
+    },
+  );
+
+  testWidgets(
+    'reports an out-of-range total and recovers after cancelling balances',
+    (tester) async {
+      final maximum = makeAccount('max', balance: MoneyUtils.maxAbsPaise);
+      final additional = makeAccount('extra', balance: 1);
+      final repository = _AccountsRepository([maximum, additional]);
+      await _mount(tester, repository);
+      await tester.pumpAndSettle();
+      expect(_inSummary('Total unavailable'), findsOneWidget);
+      expect(
+        _inSummary('The total exceeds the supported amount range.'),
+        findsOneWidget,
+      );
+      expect(
+        _inSummary(MoneyUtils.formatPaise(MoneyUtils.maxAbsPaise)),
+        findsNothing,
+      );
+      expect(_inSummary('Active accounts: 2'), findsOneWidget);
+
+      repository.accounts = [
+        maximum,
+        additional,
+        makeAccount('offset', balance: -1),
+      ];
+      await tester.tap(find.byTooltip('Refresh accounts'));
+      await tester.pumpAndSettle();
+      expect(_inSummary('Total unavailable'), findsNothing);
+      expect(
+        _inSummary(MoneyUtils.formatPaise(MoneyUtils.maxAbsPaise)),
+        findsOneWidget,
+      );
+      expect(_inSummary('Active accounts: 3'), findsOneWidget);
+    },
+  );
+}
