@@ -1,0 +1,224 @@
+# Life Saarthi — Development Instructions
+
+## 1. Project overview
+
+Life Saarthi is a personal life-management application intended to evolve into a comprehensive LifeOS.
+
+Repository structure:
+- life_saarthi_app/: Flutter mobile application.
+- life_saarthi_backend/: Python backend.
+- docs/: Persistent development documentation.
+
+Primary technologies:
+- Flutter and Dart
+- Riverpod
+- SQLite and sqflite
+- Firebase Authentication
+- Cloud Firestore
+- Python backend
+
+Prefer reliable, maintainable, offline-first functionality over unnecessary complexity.
+
+## 2. Development workflow
+
+- Inspect existing implementation before making changes.
+- Reuse existing architecture, services, utilities, and widgets.
+- Follow the established project structure and naming conventions.
+- Work on the currently approved milestone only.
+- Do not silently change architectural decisions.
+- Avoid unnecessary refactoring and additional dependencies.
+- Preserve unrelated user changes.
+- Explain important architectural decisions and trade-offs.
+- Prioritize MVP functionality while protecting data integrity.
+- Do not introduce paid API dependencies without explicit approval.
+
+## 3. Flutter and Dart standards
+
+- Follow Dart and Flutter conventions.
+- Maintain null safety.
+- Prefer immutable data models.
+- Separate presentation, state management, business logic, and persistence.
+- Keep widgets focused and reusable.
+- Avoid business logic inside UI widgets.
+- Support light and dark themes using the existing application theme.
+- Handle loading, empty, error, and success states.
+- Prevent duplicate form submissions.
+- Check widget and provider lifecycle validity after asynchronous operations.
+
+## 4. Riverpod and authenticated sessions
+
+- Use the existing authenticated UserSession architecture.
+- Keep user-specific providers inside the session-specific ProviderContainer.
+- Obtain DatabaseService through the existing databaseProvider.
+- Never create an unrelated global user database instance.
+- Prevent state leakage between authenticated users.
+- Ensure disposed providers do not publish stale asynchronous results.
+- Respect existing session shutdown and resource disposal mechanisms.
+
+## 5. Database and data integrity
+
+- SQLite is the local source of truth.
+- The current database schema version is 6.
+- Preserve existing user data during upgrades.
+- Never use destructive migrations without explicit approval.
+- Use DatabaseService.runOperation() for repository database operations.
+- Use atomic SQLite transactions for related writes.
+- Respect foreign keys and database constraints.
+- Reject unsafe operations after session closure.
+- Ensure accepted in-flight database operations finish safely before database closure.
+- Never silently swallow database errors.
+
+## 6. Firebase and synchronization
+
+- Preserve the existing offline-first architecture.
+- Keep Firestore client persistence disabled unless an explicitly approved architectural change requires otherwise.
+- Preserve task outbox, revision tracking, conflict resolution, delta synchronization, and retry mechanisms.
+- Maintain strict user isolation.
+- Do not weaken Firestore security rules.
+- Do not introduce Finance cloud synchronization until its milestone is approved.
+
+## 7. Centralized logging
+
+Use AppLogger.log() for all new application logging.
+
+Import:
+package:life_saarthi_app/core/utils/app_logger_utils.dart
+
+- Do not introduce print(), debugPrint(), or debugPrintStack().
+- Use appropriate existing LogLevel values.
+- Include error and stackTrace when catching exceptions that require diagnostic logging.
+- Use important: true only for significant events.
+- Never log passwords, tokens, complete bank account numbers, or sensitive personal financial data.
+- Preserve debug-only logging behavior.
+
+## 8. Time management
+
+- Reuse the existing TimeService when application time is required.
+- Preserve the primary API, Google NTP, and device-clock fallback hierarchy.
+- Never block application startup on a network time request.
+- Prefer injectable clocks for testable business logic.
+- Store timestamps using the established UTC conventions.
+- Preserve local calendar-date semantics where required.
+
+## 9. Finance module standards
+
+- Store monetary amounts as integer paise.
+- Never use floating-point arithmetic for monetary calculations.
+- Reuse MoneyUtils and FinanceDateUtils.
+- Validate monetary limits and aggregate overflow.
+- Opening balance is not income.
+- Opening balance is not current account balance.
+- Transfers are not income or expenses.
+- Preserve historical transaction references.
+- Use archive and restore rather than destructive account deletion.
+- Prevent modification of opening balance and opening balance date after transaction history exists.
+- Maintain financial data integrity at repository level, not only UI level.
+- Avoid storing unnecessary sensitive banking information.
+
+## 10. Testing standards
+
+Add meaningful tests for new functionality, including relevant:
+- Unit tests
+- Repository tests
+- Riverpod provider tests
+- Widget tests
+- Navigation tests
+- Database migration tests
+- Session lifecycle and user-isolation tests
+
+Test success cases, failure cases, boundary values, concurrency, and disposal behavior where applicable.
+
+From life_saarthi_app/, use:
+- dart format on changed Dart files
+- flutter analyze
+- flutter test
+
+Run Firestore security tests when changes affect Firestore rules or synchronization contracts.
+
+Do not remove or weaken existing tests merely to make the suite pass.
+
+Never report tests as passed unless they were actually executed successfully. Distinguish automated verification from manual Android verification.
+
+## 11. Git safety
+
+- Inspect git status before starting implementation.
+- Preserve existing uncommitted user changes.
+- Do not use destructive Git commands without explicit approval.
+- Review changed files and diffs before proposing a commit.
+- Do not commit or push unless explicitly authorized.
+- Use descriptive Conventional Commit messages.
+- Do not commit secrets, temporary files, or accidental generated artifacts.
+
+## 12. Development documentation
+
+Read docs/DEVELOPMENT_LOG.md when available before starting a new milestone.
+
+Maintain it with:
+- Completed milestones
+- Current milestone
+- Architectural decisions
+- Important changed files
+- Actual test results
+- Known limitations
+- Pending tasks
+- Relevant commit references
+
+Treat repository documentation and verified source code as the durable project context rather than relying exclusively on conversation history.
+
+## 13. Completion report
+
+After completing an approved implementation, report:
+- What was implemented
+- Files created or modified
+- Important decisions
+- Tests added
+- Actual verification results
+- Known limitations or unresolved issues
+- Recommended next step
+
+Do not mark an incomplete milestone as complete.
+
+## 14. Developer collaboration and task planning
+
+- Before starting any new development milestone or implementation task, provide a task entry containing:
+  - Title, including milestone or step number.
+  - Detailed description and acceptance criteria.
+  - Priority: Low, Medium, or High.
+  - Suggested due date in YYYY-MM-DD format.
+- The developer uses these entries in Life Saarthi's own Task Management module.
+- For milestones containing multiple tasks, provide the complete list of individual tasks with their respective descriptions, priorities and due dates.
+- Preserve established milestone numbering.
+- Suggest realistic deadlines based on task complexity and dependencies.
+- Explain important concepts before implementing major new technologies.
+- Maintain a learning-oriented development workflow rather than blindly generating code.
+- When the developer requests "full code in one file", prepare a downloadable ZIP package following the previously established milestone delivery convention.
+- Include complete source files, their correct relative paths, a consolidated all-code Markdown file, relevant tests, a README, implementation instructions and verification commands.
+- Clearly distinguish new files from modified files.
+- Never include secrets, credentials, unrelated changes or unnecessary generated files in delivery packages.
+- Never claim unexecuted tests have passed.
+- Update persistent development documentation after each verified milestone.
+
+## 15. Existing implementation and conflict prevention
+
+- Read ROADMAP.md and DEVELOPMENT_LOG.md before starting any implementation.
+- Inspect actual source code and Git status to confirm the recorded project state.
+- Never reimplement an already completed feature without an approved reason.
+- Distinguish completed functionality from planned enhancements to that functionality.
+- Preserve backward compatibility, user data and existing synchronization guarantees.
+- Check schema versions, provider dependencies, navigation, session lifecycle and existing tests before making architectural changes.
+- Report discrepancies between documentation and source code.
+- Never invent missing historical decisions or milestone numbers.
+- Update implementation status and verification evidence after each milestone.
+- Keep the developer's Life Saarthi task entries aligned with the development roadmap.
+- Never automatically delete existing development records.
+- Treat Git history, verified source code and persistent project documentation as the durable development baseline.
+
+## 16. Responsive layout and system insets
+
+- Account for top, bottom and side system insets on every screen, including status bars, three-button or gesture navigation, and display cutouts in both orientations.
+- Use Scaffold and route inset handling where it already applies. Apply SafeArea at the relevant content boundary and avoid consuming the same inset twice. Keep Android edge-to-edge support.
+- Keep focused fields and primary actions reachable when the keyboard opens. Forms and modal sheets must scroll when vertical space is limited. For fixed actions, give the scrollable viewport its own space and provide a scrolling layout when a short viewport requires it.
+- Support narrow and short screens, increased text scaling up to 2×, and the existing light and dark themes. Let text wrap and controls grow. Preserve text scaling and avoid hardcoded system bar dimensions.
+- Give interactive controls accessible labels and touch targets. Keep validation, loading, empty, error and success states readable and reachable under the same layout constraints.
+- Add relevant widget regression tests for new screens and forms. Simulate the applicable system and keyboard insets, narrow and short viewports, and increased text scaling. Assert action bounds, exercise taps, and check for layout exceptions.
+- Record automated results and manual Android verification separately.

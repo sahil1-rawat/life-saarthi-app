@@ -1,0 +1,160 @@
+# Life Saarthi — Development Roadmap
+
+## Current development milestone
+
+### 9.14 — Finance Account Providers, UI & Navigation
+
+Implement the first visible Finance Module using Riverpod, the existing Finance Account Repository and the user-specific SQLite v6 database.
+
+- [x] 9.14.01 — Implement Finance Account repository provider. See [verification results](DEVELOPMENT_LOG.md#91401--finance-account-repository-provider).
+- [x] 9.14.02 — Implement reactive account state management using Riverpod. See [verification results](DEVELOPMENT_LOG.md#91402--reactive-finance-account-state).
+- [x] 9.14.03 — Integrate Finance providers with the authenticated user session and ensure safe disposal and in-flight operation handling. See [verification results](DEVELOPMENT_LOG.md#91403--finance-session-integration-and-safe-lifecycle).
+- [x] 9.14.09 — Add Finance to the bottom navigation and connect the Dashboard Expense quick action to the Finance tab. See [verification results](DEVELOPMENT_LOG.md#91409--finance-navigation-integration).
+- [x] 9.14.04 — Implement Finance Accounts screen. See [verification results](DEVELOPMENT_LOG.md#91404--finance-accounts-screen).
+- [x] 9.14.04A — Redesign Finance Accounts with compact filled cards, a single-row header and responsive List/Grid views. See [verification results](DEVELOPMENT_LOG.md#91404a--finance-accounts-visual-refinement).
+- [x] 9.14.05 — Implement Add Account form. See [verification results](DEVELOPMENT_LOG.md#91405--add-account-form).
+- [x] 9.14.05A — Prevent duplicate account identities and future opening dates. See [verification results](DEVELOPMENT_LOG.md#91405a--finance-account-ui-and-validation-improvements).
+- [x] 9.14.05B — Redesign and refine Add Account with a branded live preview, responsive account-type tiles, expandable bank details and a keyboard-aware action. See [visual refinement verification](DEVELOPMENT_LOG.md#91405b--add-account-visual-refinement).
+- [x] 9.14.06 — Edit active accounts from List and Grid using the shared Finance form, with opening balance protection, stale update detection, and discard confirmation. See [verification and Android review](DEVELOPMENT_LOG.md#91406--edit-finance-account).
+- [x] Support savings, current, cash, wallet and other account types.
+- [x] Support opening balance and opening balance date selection.
+- [x] Support optional bank name and last four account digits.
+- [x] Integrate MoneyUtils for precise amount parsing and formatting.
+- [x] Display active and archived accounts in the Finance Accounts screen.
+- [x] 9.14.07 — Archive and restore accounts from List and Grid with confirmation, transaction history preservation, and active identity conflict checks. See [verification and Android checklist](DEVELOPMENT_LOG.md#91407--finance-account-archive-and-restore).
+- [x] Protect the opening balance and opening balance date when transaction history exists.
+- [x] 9.14.08 — Display the active-account opening balance and account counts with overflow protection. See [verification results](DEVELOPMENT_LOG.md#91408--opening-balance-summary).
+- [x] Implement loading, empty, error and success states.
+- [x] Support light and dark themes.
+- [x] Prevent duplicate form submissions.
+- [x] Add provider, widget and navigation regression tests for the implemented steps.
+- [ ] 9.14.10 — Automated Finance Integration Tests.
+- [ ] 9.14.11 — Final Android Verification.
+- [ ] 9.14.12 — Final Finance Milestone Closure.
+
+Acceptance criteria: Users can open the Finance tab and successfully create, view, edit, archive and restore financial accounts while maintaining financial data integrity and user isolation.
+
+Approved execution order from 9.14.05 onward: **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. Step 9.14.08 was advanced alongside the Finance Accounts visual refinement. The Add Account visual refinement followed under the existing Step 9.14.05B identifier.
+
+The 2026-12-09 checkpoint passed **437 regression tests** and **235 focused Finance, navigation and session tests**, with zero analyzer issues. The developer reported eight initial Android checks before 9.14.05A and confirmed that all nine Edit Account checks passed. The developer also reported completing Archive and Restore and M-07 Android verification. Individual results for those two checklists were not separately reported. The [development checkpoint](DEVELOPMENT_LOG.md#2026-12-09--development-checkpoint) records the evidence, known limitations and remaining work.
+
+## Planned Task Management enhancements
+
+### M-04 — Task Protection
+
+- [ ] M-04.01 — Implement Task Protection (isProtected property).
+- [ ] M-04.02 — Add Protect/Unprotect option with confirmation.
+- [ ] M-04.03 — Prevent individual deletion of protected tasks.
+- [ ] M-04.04 — Exclude protected tasks from bulk deletion.
+- [ ] M-04.05 — Display lock indicator on protected tasks.
+- [ ] M-04.06 — Add protected and unprotected task filters.
+- [ ] M-04.07 — Migrate SQLite schema for task protection.
+- [ ] M-04.08 — Synchronize task protection across devices.
+- [ ] M-04.09 — Update Firestore security rules for protected tasks.
+- [ ] M-04.10 — Handle offline deletion and protection conflicts.
+- [ ] M-04.11 — Implement bulk Protect/Unprotect functionality.
+- [ ] M-04.12 — Add automated tests for task protection.
+
+Protection must be enforced at the repository, synchronization and applicable cloud security layers, not only in the UI.
+
+### M-05 — Advanced Bulk Task Import
+
+- [ ] Enhance Bulk Task Import with individual titles, descriptions, priorities and due dates using structured text or CSV.
+
+Preserve the existing atomic bulk task operations and synchronization guarantees.
+
+### M-06 — Advanced Task Sorting and Filtering
+
+- [ ] M-06.01 — Implement configurable task sorting with ascending and descending order.
+- [ ] M-06.02 — Add alphabetical task title sorting.
+- [ ] M-06.03 — Add priority-based sorting.
+- [ ] M-06.04 — Add due date sorting.
+- [ ] M-06.05 — Add creation date sorting.
+- [ ] M-06.06 — Add completion date sorting.
+- [ ] M-06.07 — Implement last modified timestamp and sorting.
+- [ ] M-06.08 — Add task status sorting.
+- [ ] M-06.09 — Implement manual drag-and-drop task ordering.
+- [ ] M-06.10 — Add protected task sorting.
+- [ ] M-06.11 — Implement task pinning and pinned-first sorting.
+- [ ] M-06.12 — Add specific date and custom date range filtering.
+- [ ] M-06.13 — Add advanced weekly, monthly and yearly date filters.
+- [ ] M-06.14 — Add creation, completion and modification date filters.
+- [ ] M-06.15 — Implement multi-level sorting with secondary sort criteria.
+- [ ] M-06.16 — Save user-specific sorting and filtering preferences.
+- [ ] M-06.17 — Add reset sorting and filtering options.
+- [ ] M-06.18 — Support combined search, sorting and filtering.
+- [ ] M-06.19 — Integrate advanced filters with bulk task selection.
+- [ ] M-06.20 — Add automated tests for advanced sorting and filtering.
+
+## Application layout compatibility
+
+### M-07 — Application-wide Responsive Layout and Safe Area Fixes
+
+High priority. Due 2026-12-09.
+
+- [x] Audit screen, dialog, and modal sheet inset handling across authentication, the session shell, Home, Tasks, Finance, Insights, and More.
+- [x] Keep task status actions and form actions reachable with system bars, cutouts, large text, and the keyboard. Fix confirmed overflow and clipping in Tasks, dialogs, and Insights.
+- [x] Add responsive layout standards to `AGENTS.md` and verify the fixes with widget tests, analyzer, and the full regression suite.
+- [x] Record developer-reported completion of Android verification. See [M-07 verification results and checklist](DEVELOPMENT_LOG.md#m-07--application-wide-responsive-layout-and-safe-area-fixes).
+
+## Future payment integration and learning milestones
+
+Payment gateway integration and UPI integration are separate learning objectives.
+
+Both were originally recorded under milestone 9.30. Use provisional section labels 9.30-A and 9.30-B to distinguish them while preserving the original substep identifiers.
+
+Do not begin either milestone until explicitly approved.
+
+### 9.30-A — Payment Gateway Integration (Razorpay)
+
+- [ ] 9.30.01 — Learn payment gateway architecture and payment lifecycle.
+- [ ] 9.30.02 — Configure Razorpay sandbox account and test API keys.
+- [ ] 9.30.03 — Develop secure Node.js payment backend.
+- [ ] 9.30.04 — Integrate Razorpay Flutter SDK.
+- [ ] 9.30.05 — Implement server-side order creation.
+- [ ] 9.30.06 — Handle successful, failed and cancelled payments.
+- [ ] 9.30.07 — Implement payment signature verification.
+- [ ] 9.30.08 — Implement secure webhooks.
+- [ ] 9.30.09 — Prevent duplicate payment processing using idempotency.
+- [ ] 9.30.10 — Implement payment history and refund handling.
+- [ ] 9.30.11 — Add automated payment integration and security tests.
+- [ ] 9.30.12 — Verify sandbox integration and document production requirements.
+
+### 9.30-B — UPI Payment Integration
+
+- [ ] 9.30.01 — Learn UPI payment architecture and intent mechanism.
+- [ ] 9.30.02 — Implement UPI QR code scanner.
+- [ ] 9.30.03 — Parse and validate UPI payment QR codes.
+- [ ] 9.30.04 — Implement Send Money using UPI ID.
+- [ ] 9.30.05 — Implement payment amount and recipient confirmation.
+- [ ] 9.30.06 — Detect and launch compatible UPI applications.
+- [ ] 9.30.07 — Handle payment responses and application lifecycle.
+- [ ] 9.30.08 — Integrate payment records with Finance Module.
+- [ ] 9.30.09 — Prevent duplicate payment attempts and expense entries.
+- [ ] 9.30.10 — Implement payment status verification and reconciliation.
+- [ ] 9.30.11 — Add automated UPI integration and security tests.
+- [ ] 9.30.12 — Perform real-device UPI payment testing.
+- [ ] 9.30.13 — Research full native UPI integration and PSP bank partnership.
+
+## Payment safety and architectural considerations
+
+- Begin with learning and sandbox environments.
+- Never store UPI PINs, OTPs or payment secrets in the Flutter application.
+- Keep payment gateway secrets on the secure backend.
+- Do not treat unverified client-side payment responses as authoritative proof of payment.
+- Prevent duplicate payments and duplicate financial records.
+- Distinguish payment initiation, pending, verified success, failure and cancellation.
+- Require explicit approval before introducing paid services or production payment processing.
+- Research applicable regulatory, provider and partnership requirements before native UPI integration.
+- Preserve the existing Python backend. The proposed Node.js payment backend is a future learning requirement, not an approved replacement for the existing backend.
+
+## Roadmap management
+
+- Step 9.14 is the next planned implementation milestone.
+- The execution order of subsequent enhancements requires user approval.
+- Additional recovered requirements may be appended later.
+- Do not invent missing historical milestones.
+- Update milestone completion status only after actual verification.
+- Record implementation results separately in docs/DEVELOPMENT_LOG.md.
+
+See [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) for completed work, implementation status, and verification evidence.

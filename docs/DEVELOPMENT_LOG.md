@@ -1,0 +1,300 @@
+# Life Saarthi — Development Log
+
+Baseline recorded on 2026-12-08 from local Git history through `84f693e` and the working tree on `main` tracking `origin/main`.
+
+## Verified repository history
+
+| Commit | Recorded change |
+| --- | --- |
+| `aa59e4d` | Initial Flutter application. |
+| `82d4e0d` | Backend requirements file added. |
+| `55d706f` | Task loading skeleton added. |
+| `0c7ee63` | Task creation and editing. |
+| `c15103c` | Dashboard foundation. |
+| `aed5d82` | Basic task filtering and sorting, plus a keyboard fix. |
+| `9b2a070` | Bhagavad Gita Shlok dashboard card. |
+| `8651c89` | Dashboard refresh and task notifier updates. |
+| `2013590`, `5279031` | Insights cards and period-aware completion and productivity calculations. |
+| `a59b505` | Task insights screen improvements. |
+| `51cc27b` | Unified overdue logic and unit tests. |
+| `0c2533c` | Task Module MVP and reliability improvements. |
+| `b1dbb28` | Firebase Authentication. |
+| `55208db` | Automatic task synchronization and tests. |
+| `7f819fd` | Firebase Auth and offline-first task synchronization with conflict resolution. |
+| `dffb448` | Profile name integration. |
+| `7963304` | Incremental Firestore synchronization and live retry countdown. |
+| `574616c` | Bulk task creation, selection, editing and deletion with atomic sync support. |
+| `1cdc8c3` | Immutable Finance models and validation. |
+| `d66dd32` | Precise money utilities and monetary validation. |
+| `72d0008` | SQLite v6 Finance schema migration. |
+| `d6a55ad` | Finance account repository, serialization and CRUD operations, with archive and restore. |
+| `fef758b` | Safe database operation lifecycle and tests. |
+| `4705695` | Non-blocking multi-source time synchronization and enhanced AppLogger. |
+| `84f693e` | Removed the accidental empty `life_saarthi_app/format` file. |
+
+## Architecture
+
+- The Material Flutter application organizes startup, shell and theme in `lib/app` and `lib/main.dart`, shared services in `lib/core`, and feature code in `lib/features`. The Python backend resides in `life_saarthi_backend/`.
+- The app starts in a Riverpod `ProviderScope`. Firebase Auth feeds `AuthGate` through a Riverpod stream. Verified users enter a UID-keyed `UserSessionScope` with a dedicated provider container overriding database, profile UID, and task sync dependencies. Session shutdown drains task work, disposes the container, and closes SQLite.
+- SQLite is the local source of truth. `DatabaseService` opens `life_saarthi_<uid>.db`, enables foreign keys, and manages schema version 6. `runOperation()` rejects new work once closure starts and tracks accepted operations until they finish.
+- Firestore client persistence is disabled. Tasks sync from SQLite through an outbox and use revision tracking, conflict handling, and incremental pulls. Firestore security rules enforce per-user task access and validate task writes. Bulk task mutations use atomic local writes with corresponding sync work.
+- Tasks provide basic filtering and sorting and feed Insights calculations. Finance has models, SQLite account/category/transaction tables, integer-paise money utilities and an account repository.
+- Time initialization runs asynchronously and tries the primary API, Google NTP, then the device clock. Lifecycle and connectivity changes trigger resynchronization, with retries when needed. The centralized debug-only `AppLogger` supports severity levels and significant events.
+
+## Verification baseline and gaps
+
+- Developer-reported prior baseline: Flutter analyzer reported no issues and the Flutter regression suite passed **295 tests**. The exact revision for those runs was not supplied.
+- The developer reported successful manual time synchronization verification. AppLogger implementation is present in commit `4705695`.
+- This documentation task inspected source, Git history and test files. It did not rerun the analyzer, Flutter tests, Firestore emulator tests, or Android verification.
+- Current test structure includes 21 Dart test files covering database lifecycle, Auth, Tasks, Insights and Finance, including widget and SQLite FFI tests. A separate Node suite covers Firestore rules. The uncommitted FinanceCategory mapping and copyWith changes have no execution evidence in this baseline.
+- The empty tracked `life_saarthi_app/test/features/finance/data/models/finance_moddart` is still present. Commit `84f693e` removed a different file.
+
+## Implementation status register
+
+Paths in this table are relative to `life_saarthi_app/`. Verification for completed rows refers to the cited source, history and available prior evidence.
+
+| Feature or milestone | Status | Relevant source and commit | Verification evidence | Limitations and pending work |
+| --- | --- | --- | --- | --- |
+| Flutter shell and Dashboard | COMPLETED_AND_VERIFIED | `lib/main.dart`, `lib/app/app_shell.dart`, `lib/features/dashboard/` · `aa59e4d`, `c15103c`, `9b2a070`, `8651c89` | Source and history inspected | Finance entry points planned in 9.14. |
+| Task MVP, basic sorting/filtering and Insights | COMPLETED_AND_VERIFIED | `lib/features/tasks/`, `lib/features/insights/` · `aed5d82`, `51cc27b`, `0c2533c` | Source and Task/Insights test files inspected | Protection, structured imports and advanced sorting/filtering remain planned. |
+| Firebase Auth, profile and user session | COMPLETED_AND_VERIFIED | `lib/features/auth/`, `lib/core/session/` · `b1dbb28`, `7f819fd`, `dffb448` | Source and profile test inspected. Finance session isolation verified with stubbed Firebase and SQLite in 9.14.03. | Live Firebase sign-out still pending. |
+| SQLite v6 and safe operation lifecycle | COMPLETED_AND_VERIFIED | `lib/core/services/database_service.dart`, `lib/features/finance/data/database/finance_schema.dart` · `72d0008`, `fef758b` | Existing database lifecycle tests passed in 9.14.03. | Finance uses the existing operation drain. |
+| Task synchronization and Firestore rules | COMPLETED_AND_VERIFIED | `lib/features/tasks/data/`, `firestore.rules` · `55208db`, `7f819fd`, `7963304` | Sync reliability, conflict, retry, delta pull and rules suites present | No new emulator run recorded. |
+| Atomic bulk tasks | COMPLETED_AND_VERIFIED | `lib/features/tasks/data/repositories/task_bulk_repository.dart` · `574616c` | Bulk repository and widget tests present | Advanced structured/CSV import remains planned. |
+| Finance models, money utilities and account repository | COMPLETED_AND_VERIFIED | `lib/features/finance/` · `1cdc8c3`, `d66dd32`, `d6a55ad` | Model, money, mapping and SQLite repository tests present | Account UI and provider wiring remain planned. |
+| FinanceCategory mapping and copyWith | IN_PROGRESS | `lib/features/finance/data/models/finance_category.dart` · working-tree change | Inspected unstaged diff against HEAD | Commit and test evidence pending. |
+| Time synchronization | COMPLETED_AND_VERIFIED | `lib/core/services/time_initializer.dart`, `lib/core/services/app_lifecycle_service.dart` · `4705695` | Source inspected and developer reported successful manual verification | Manual verification details were not supplied. |
+| Enhanced AppLogger | IMPLEMENTED_VERIFICATION_PENDING | `lib/core/utils/app_logger_utils.dart` · `4705695` | Committed implementation inspected | Dedicated runtime verification was not supplied. |
+| Finance account repository provider | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/providers/finance_account_repository_provider.dart` · working tree | Six focused tests passed, analyzer clean, 301 regression tests passed | Uses the existing session database override. |
+| Reactive Finance account state | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/providers/finance_account_notifier.dart` · working tree | 16 focused tests passed, analyzer clean, 317 regression tests passed | Android and live sign-out verification remain pending. |
+| Finance session integration and safe lifecycle | COMPLETED_AND_VERIFIED | `lib/core/session/`, `lib/features/finance/` · working tree | Five new integration tests passed with real SQLite and stubbed Firebase. Full suite passed 322 tests. | Live Firebase sign-out and Android verification remain pending. |
+| Finance Accounts screen | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/screens/finance_accounts_screen.dart`, `lib/features/finance/presentation/widgets/finance_account_card.dart` · working tree | 13 new widget tests passed, analyzer clean, 335 regression tests passed | Connected to app navigation in 9.14.09. |
+| Add Account form | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/screens/add_finance_account_screen.dart` · working tree | 16 new widget tests and one SQLite integration test passed, analyzer clean, 352 regression tests passed | Additional validation landed in 9.14.05A. |
+| Finance navigation integration | COMPLETED_AND_VERIFIED | `lib/app/app_shell.dart`, `lib/features/dashboard/presentation/dashboard_screen.dart` · working tree | Nine navigation widget tests passed, analyzer clean, 361 regression tests passed. Developer reported eight initial Android checks passed. | Later Finance actions remain pending. |
+| Finance account UI and validation improvements | COMPLETED_AND_VERIFIED | `lib/features/finance/data/repositories/finance_account_repository.dart`, `lib/features/finance/presentation/screens/add_finance_account_screen.dart` · working tree | 164 focused checks and 375 regression tests passed, analyzer clean | Legacy duplicates and future dates remain visible. Manual Android verification of this fix remains pending. |
+| Add Finance Account redesign | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/screens/add_finance_account_screen.dart`, `lib/features/finance/presentation/widgets/` · working tree | 47 focused checks and 379 regression tests passed, analyzer clean | Visual review on a physical Android device remains pending. |
+| Finance Accounts visual refinement | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/screens/finance_accounts_screen.dart`, `lib/features/finance/presentation/widgets/finance_account_card.dart` · working tree | Local Flutter render reviewed. 72 focused checks and 388 regression tests passed, analyzer clean. | Layout preference is scoped to the screen. Manual Android review of the refinement remains pending. |
+| Opening balance summary | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/widgets/finance_opening_balance_summary.dart` · working tree | Widget tests covered zero, signed balances, archived exclusion, duplicate records, reactive updates, and overflow. | Summary covers active accounts' opening balances. |
+| Add Account visual refinement | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/screens/add_finance_account_screen.dart`, `lib/features/finance/presentation/widgets/` · working tree | Local light and dark Flutter renders reviewed. 58 focused checks and 390 regression tests passed, analyzer clean. | Developer visual approval on Android remains pending. |
+| M-07 responsive layout and safe areas | COMPLETED_AND_VERIFIED | `lib/core/widgets/layout/`, Tasks and Insights presentation, affected dialogs | 110 focused checks and 402 regression tests passed, analyzer clean. | Developer reported Android verification complete. Individual scenario results were not separately reported. |
+| Edit Finance Account | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/screens/finance_account_form_screen.dart`, Edit entry points and update errors · working tree | 219 focused checks and 421 regression tests passed, analyzer clean. Light and dark Flutter renders reviewed. | Developer reported that all nine manual Android Edit Account checks passed. |
+| Finance Account Archive and Restore | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/widgets/finance_account_archive_dialog.dart`, account menus and repository restore validation | 235 focused checks and 437 regression tests passed, analyzer clean. | Developer reported Android verification complete. Individual scenario results were not separately reported. |
+| Finance category and transaction repositories | NEEDS_CONFIRMATION | Finance models and schema under `lib/features/finance/data/` | No repository implementation found for either | Implementation scope and timing require confirmation. |
+| Finance cloud synchronization | DEFERRED | Existing task sync under `lib/features/tasks/data/` | No Finance cloud sync found | Wait for an approved milestone. |
+| M-04, M-05 and M-06 | PLANNED | [ROADMAP.md](ROADMAP.md) | Existing task features checked against planned enhancements | Execution order requires approval. |
+| 9.30-A and 9.30-B | PLANNED | [ROADMAP.md](ROADMAP.md) | No payment implementation verified | Razorpay and UPI are separate learning milestones requiring explicit approval. |
+
+## Working tree and current milestone
+
+- The unstaged application change in `finance_category.dart` adds `toMap`, `fromMap`, and `copyWith`, including timestamp conversion and validation of integer flags. Local file history contains the original Finance model commit. The mapping and copyWith diff remains uncommitted.
+- Root `AGENTS.md`, `docs/ROADMAP.md`, and this log record the project's development standards and verification history.
+- The current milestone is **9.14 — Finance Account Providers, UI & Navigation**. Steps 9.14.01 through 9.14.09 and Steps 9.14.05A, 9.14.05B and 9.14.04A are complete. The approved sequence from 9.14.05 is **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. The developer reported passing all nine Edit Account Android checks and completing M-07 and Archive and Restore Android verification. Milestone-wide integration testing and final Android verification remain pending. See [ROADMAP.md](ROADMAP.md) for the full requirements and acceptance criteria.
+- M-04, M-05, M-06, 9.30-A and 9.30-B remain planned. The roadmap retains every original substep.
+
+## 9.14.01 — Finance Account Repository Provider
+
+Verified on 2026-12-08.
+
+- Added the Finance account repository provider and injectable clock under `life_saarthi_app/lib/features/finance/presentation/providers/`.
+- The provider watches the session's `databaseProvider` and passes a callable clock backed by `TimeService.nowUtc` into the existing repository. The authenticated session retains ownership of database shutdown.
+- Added six tests under `life_saarthi_app/test/features/finance/presentation/providers/` for the database override, repository reuse, separate user databases, timestamp injection, missing scope, and database ownership during disposal.
+- Formatted both new Dart files. The focused suite passed all six tests, `flutter analyze --no-pub` reported no issues, and `flutter test --no-pub` passed all 301 tests. Flutter used the installed SDK and existing package resolution.
+- Tests exercised real SQLite via FFI and separate provider containers. No Android or Firebase sign-in smoke test was run for this provider-only step.
+
+## 9.14.02 — Reactive Finance Account State
+
+Verified on 2026-12-08.
+
+- Added a session-scoped Riverpod `Notifier` using `financeAccountRepositoryProvider`. State holds one immutable account list, derives active and archived accounts, and tracks loading, refreshing, mutation progress and recoverable failures independently.
+- Initial and manual loads request all accounts. Create, update, archive, restore, account lookup and transaction-history lookup delegate to the repository.
+- Overlapping mutations return a `StateError`. The notifier merges committed results, preserves SQLite ordering and invalidates older reads before reloading. A failed reload keeps the committed result and exposes a recoverable refresh failure. A failed write is rethrown to the caller and does not alter the collection.
+- The installed Riverpod lifecycle guard prevents publishing after disposal or provider rebuild. Accepted SQLite operations retain the existing database lifecycle and the authenticated session owns database shutdown. No additional shutdown hook was required for this step.
+- Added 16 SQLite FFI and controlled-async tests in `test/features/finance/presentation/providers/finance_account_notifier_test.dart`. Dart formatting and `git diff --check` passed. All 16 focused tests passed, `flutter analyze --no-pub` reported no issues and `flutter test --no-pub` passed all 317 tests, up from the verified 301-test baseline.
+- Lifecycle verification used separate provider containers and SQLite databases. No live Firebase sign-out or Android UI check was run. Step 9.14.03 can verify the production sign-out path when wiring the remaining Finance session integration.
+
+## 9.14.03 — Finance Session Integration and Safe Lifecycle
+
+Verified on 2026-12-08.
+
+- The auth stream drives a UID-keyed `UserSessionScope`. Each real `UserSession` owns an independent Riverpod container and that user's SQLite database. Finance already uses that database and initializes lazily. The gap was the interval between `UserSession.close()` and `DatabaseService.close()`, when Task work could still be draining and old Finance references could admit new work.
+- Added `lib/core/session/user_session_lifecycle.dart`. `UserSession.close()` marks that session as closing synchronously and still returns its cached shutdown future. The Finance repository provider passes the session flag to the repository, which checks it before handing every database operation to `DatabaseService.runOperation()`. The notifier uses the same flag and Riverpod's mounted check to reject new calls and skip publication or reconciliation once shutdown starts.
+- Task conflict, bulk, scheduled and active sync work still shuts down in its existing order. The session then disposes the provider container and closes the shared database. The existing database lifecycle waits for accepted operations to commit or roll back. No auth flow, Task sync implementation, or database lifecycle code changed.
+- Added five integration tests under `test/core/session/finance_session_lifecycle_test.dart`. They exercise the production `UserSession` with real SQLite and stubbed Firebase platform calls. Coverage includes lazy initialization, early rejection of new Finance work, an accepted write across shutdown, a failed SQLite write, repeated close, switching users during a pending load, restoring persisted accounts after reopening, and startup failure followed by retry and shutdown with no Finance provider created.
+- Formatted all six changed Dart files. The focused Finance and database lifecycle run passed 33 tests, including all six existing database lifecycle tests. `flutter analyze --no-pub` found no issues, `flutter test --no-pub` passed all 322 tests (five above the 317-test baseline), and `git diff --check` passed.
+- The integration tests exercised session initialization, switching and closure with stubbed authentication. They did not exercise the live Firebase sign-out flow or Android UI.
+
+## 9.14.04 — Finance Accounts Screen
+
+Verified on 2026-12-08.
+
+- Added a scrollable Finance Accounts screen and reusable account card with the shared Material 3 theme. The screen watches the session notifier and keeps the selected active or archived filter in widget state. Counts and cards derive from the notifier, which retains loaded accounts after a recoverable error.
+- Cards display the name, account type and icon, optional bank and masked digits, archived status, opening balance in INR using MoneyUtils, and the opening calendar date. The screen supports initial loading, empty states, inline errors with retry, pull-to-refresh, and refresh and mutation progress. Refresh is unavailable while an operation is in progress.
+- The heading and list are separate layout sections, and account cards are separate widgets. These provide insertion points for add and summary UI and future card actions. No placeholders or enabled inactive actions were added.
+- Formatted all three new Dart files. All 13 widget tests passed using the existing notifier with a controlled repository override. Tests cover filters, counts, empty states, retry, refresh, account formatting and accessibility, both themes, reactive updates, and a 320-logical-pixel viewport at 2× text scale. `flutter analyze --no-pub` found no issues, `flutter test --no-pub` passed 335 tests (13 above the 322-test baseline), and `git diff --check` passed.
+- Add and Edit forms, archive and restore controls, aggregate balance, bottom navigation, and the dashboard entry remain deferred. Widget tests mounted the screen directly. No manual Android verification was performed.
+
+## 9.14.05 — Add Account Form
+
+Verified on 2026-12-08.
+
+- Added a scrollable Add Account route and an Add Account action on the Finance Accounts screen. The action uses the nearest authenticated session Navigator and works from an empty account list. The date picker also uses that Navigator.
+- The form requires a trimmed name and one of the five supported account types. Opening balance defaults to zero and is parsed as signed integer paise with MoneyUtils. Excess precision and values outside the supported limit are rejected. The injected TimeService-backed clock supplies the initial local calendar date and UTC timestamps. Blank bank details become null, and optional account digits are validated as four ASCII digits without stripping leading zeros or truncating overlong input.
+- Submission uses a UUID and the session notifier. The form keeps every field mounted for validation while scrolling, shows progress, and blocks duplicate submissions and conflicting interactions. A failed write leaves inputs intact and displays a retryable message. Successful creation returns to the active list with success feedback, including when a post-commit refresh fails. Mounted and session-closing checks suppress late navigation and feedback.
+- Formatted the four changed Dart files. The focused Finance form and screen run passed 30 tests, including 16 new widget tests and one SQLite FFI integration test. The widget tests used the nested session Navigator and real notifier with a controlled repository. The SQLite test verified signed paise, date storage, repository clock timestamps, and an empty transaction table after creation. `flutter analyze --no-pub` found no issues, `flutter test --no-pub` passed all 352 tests (17 above the 335-test baseline), and `git diff --check` passed.
+- Manual Android verification remains pending. The app-shell and dashboard entry points, Edit Account, archive and restore controls, and the balance summary remain deferred.
+
+## 9.14.09 — Finance Navigation Integration
+
+Verified on 2026-12-08.
+
+- `AppShell` now uses one typed destination mapping for Home, Tasks, Finance, Insights and More. The Dashboard Expense action calls the same destination selection as the navigation bar, highlighting Finance and displaying the existing Accounts screen on the shell route.
+- Finance retains its loaded account state in the authenticated session container across tab changes. Add Account opens on the existing session Navigator. Back returns from the form to Finance, then from Finance to Home. The shell still dismisses focus on back and preserves the two-back exit rule on Home.
+- Formatted the three changed Dart files. All 44 focused navigation and Finance checks passed, including nine new navigation widget tests and the existing session lifecycle tests with real SQLite. Tests covered the existing tabs, Dashboard Expense, the connected account creation flow, back handling, container switching, and all five destinations at 320 logical pixels in both themes. The analyzer reported no issues, all 361 regression tests passed (nine above the 352-test baseline), and `git diff --check` passed.
+- Manual Android verification remains pending. The Dashboard Expense entry opens Accounts. Expense entry and the later Finance actions remain deferred.
+
+## 9.14.05A — Finance Account UI and Validation Improvements
+
+Verified on 2026-12-08. The developer reported all eight initial Android checks passed before this corrective step and identified duplicate account names and future opening dates during manual use.
+
+- The repository now compares account names after trimming, collapsing internal whitespace and lowercasing. It checks the normalized name, type and user database in the existing SQLite write transaction, including archived rows and excluding the account being updated. Bank details and visual spelling do not affect the match. Archived-only matches surface a restoration suggestion in the form.
+- The existing sqflite write transaction reserves the SQLite writer before the check and keeps validation and persistence atomic. Schema v6 remains in place. Uniqueness is enforced on repository writes, so a direct SQL write outside the repository could bypass it.
+- Legacy duplicates and future dates remain visible and intact, including their transaction references. Unrelated edits can leave a legacy duplicate key or date in place. A changed name-and-type key must be unique, and a changed opening date must be today or earlier. Existing transaction-history restrictions run first.
+- Creation and changed opening dates are validated using the injected clock and the device's local calendar day. Add Account uses the same calculation for the picker maximum and submit validation. If a selected date becomes invalid, the picker safely opens at today while the entered date is retained until the user replaces it. Validation errors appear beside the name or date without clearing other inputs.
+- Formatted eight Dart files. All 164 focused Finance and session tests passed, including ten new SQLite repository tests and four new widget tests. `flutter analyze --no-pub` reported no issues, `flutter test --no-pub` passed all 375 tests (14 above the 361-test baseline), and `git diff --check` passed.
+- Manual Android verification of the corrective changes remains pending. Edit Account and archive or restore UI remain outside this step.
+
+## 9.14.05B — Add Finance Account Redesign
+
+Verified on 2026-12-08.
+
+- Redesigned Add Account around a theme-colored live preview, responsive account-type tiles with selected-state semantics, and separately grouped account and optional bank details. The preview formats valid opening balances with MoneyUtils, shows a placeholder for unavailable amounts, and displays only masked, validated last four digits.
+- Added a calendar control and a fixed Create Account action above the keyboard. Theme-derived surfaces and borders provide visual hierarchy. Short preview, selection and button transitions honor reduced-motion settings.
+- The repository, schema and session write flow were outside the presentation change. Existing tests continued to exercise duplicate and archived-account messages, date rules, signed paise, leading zeros, duplicate-submit protection, and committed-save handling.
+- Formatted six changed Dart files. All 47 focused Finance-screen and navigation checks passed, including four new tests for the preview, invalid input, icon tiles and reduced motion. The layout was exercised in light and dark themes and at 320 logical pixels with 2× text and a keyboard inset. `flutter analyze --no-pub` found no issues, `flutter test --no-pub` passed all 379 tests (four above the verified 375-test baseline), and `git diff --check` passed.
+- Manual Android visual verification remains pending.
+
+## 9.14.04A — Finance Accounts List Redesign
+
+Verified on 2026-12-08.
+
+- Updated the Finance heading, Add Account action, counted filters and empty states to match the Add Account redesign. The reusable cards place the opening balance beside the account name in List view when space allows. Full names, bank details, amounts and dates can wrap. The cards reuse the five account-type icons and use subtle accents from the app's ColorScheme.
+- Added a List/Grid selector backed by screen state. Both views use the same filtered collection from the session notifier. Grid uses two columns when there is room, with naturally sized rows and a single-column fallback for narrow screens and larger text. The selection transition respects reduced motion.
+- The screen has an insertion point for the future opening balance summary, and both layouts use the same card for future account actions. This step is presentation-only and keeps refresh, validation, navigation and account creation covered by regression tests.
+- Formatted three Dart files. All 52 focused widget and navigation checks passed, including five new checks for compact geometry, layout switching, filters, responsive fallback and reduced motion. `flutter analyze --no-pub` reported no issues, `flutter test --no-pub` passed all 384 tests (five above the verified 379-test baseline), and `git diff --check` passed.
+- Manual Android visual verification remains pending.
+
+## 9.14.04A — Finance Accounts Visual Refinement
+
+Verified on 2026-12-08 after the developer supplied an Android screenshot of the prior design.
+
+- Applied a Finance-specific navy and lavender palette to the page, filled account cards and selected controls in both themes. The header now holds refresh and add icon actions on one row, with separate tooltip and accessibility labels.
+- Added a My accounts heading and custom icon-only List/Grid controls. The Active and Archived filters share a filled track. Grid uses responsive natural-height cards with icons above names, while List keeps the amount and date beside the account identity when space permits.
+- Inspected a local dark-theme Flutter render using the SDK fonts and sample accounts. The test suite also covered the header and controls at 320 logical pixels with 2× text, both layouts, reduced motion, navigation, and the existing save flow. Manual Android review of the revised screen remains pending.
+- Formatted the eight changed Dart files. All 72 focused Finance, notifier and navigation tests passed, including four new layout and summary tests. `flutter analyze --no-pub` found no issues, `flutter test --no-pub` passed all 388 tests (four above the verified 384-test baseline), and `git diff --check` passed.
+
+## 9.14.08 — Opening Balance Summary
+
+Completed early with the visual refinement and verified on 2026-12-08.
+
+- The summary displays the exact signed total of active-account opening balances and separate active and archived counts. It includes each active record, even legacy duplicates. Changing filters or layouts does not alter the total or request another read.
+- Accumulates integer paise in BigInt before checking the final signed result against MoneyUtils' supported range. This permits cancellation even when an intermediate subtotal exceeds that range. A final result outside the supported range shows an unavailable message while retaining both counts.
+- The summary appears after the first successful account snapshot and uses the last successful data during recoverable refresh failures. Tests covered empty, signed, archived, duplicate, reactive and overflow cases.
+
+## 9.14.05B — Add Account Visual Refinement
+
+Verified on 2026-12-08 after Step 9.14.08.
+
+- Added a compact New Account header and a Finance-specific navy and lavender palette for both themes. The live preview shows Life Saarthi branding and the formatted opening balance, with masked digits only when valid. MoneyUtils continues to parse and format exact integer paise, and invalid amounts show an unavailable placeholder.
+- Grouped required fields on a filled surface with an INR input and a compact calendar row. Account-type tiles use one row where space permits and wrap on narrower screens. The scrollable form keeps Create Account visible above the keyboard, and short transitions honor reduced-motion settings.
+- Optional bank details start collapsed and retain their entered values. Invalid digits reopen the group on submission so the inline error is visible. Widget tests verify that valid details, including leading zeros, save while collapsed, and that invalid digits block the save until corrected.
+- Reviewed local Flutter renders in light and dark themes. Formatted five changed Dart files. All 58 focused Finance screen and navigation tests passed. Coverage includes a 320-logical-pixel viewport with 2× text and a keyboard inset, large balances, reactive preview, and the existing successful and failed save flows. `flutter analyze --no-pub` found no issues, `flutter test --no-pub` passed all 390 tests (two above the verified 388-test baseline), and `git diff --check` passed.
+- At verification, manual Android review remained pending and Step 9.14.06 was awaiting authorization.
+
+## M-07 — Application-wide Responsive Layout and Safe Area Fixes
+
+Automated verification completed on 2026-12-08.
+
+- Reviewed `LifeSaarthiApp`, the system-themed `MaterialApp`, `AppShell`, and the authenticated session's nested Navigator. The installed Flutter Gradle configuration targets Android SDK 36. The activity uses `adjustResize`, and the shell's Material NavigationBar already handles its own side and bottom safe area.
+- Task Details used explicit ListView padding, so Flutter's automatic scroll padding did not reserve the system bar or side cutout area. The body now consumes those insets once below the app bar. Both status actions remain at the end of the scrollable details. The Tasks list and sync conflict screen now respect the same content boundary, and the Tasks list can scroll its last item clear of the floating Add action.
+- Removed the filter sheet's fixed minimum panel height. Bulk selection scrolls its actions with its content when the keyboard leaves little space, and large-text toolbar actions have a compact labeled icon. The Add and Edit Task sheets share one keyboard and bottom-inset layout and use wrapping priority controls. Long bulk, task deletion, sign-out, and conflict confirmations and the profile editor scroll their actions when the available height is short.
+- Insights now uses naturally sized cards with a single-column layout at large text sizes, an expanded period selector, and a scrollable empty state. The AuthGate recovery and session preparation and retry states can scroll if space runs out.
+- The audit found that Login, Registration, Forgot Password, Email Verification, Home, Finance Accounts, Add Finance Account, the main More page and sync status card, and Bulk Add already used appropriate safe or scrollable layouts. The shell and both Finance routes passed the new integrated inset test. The remaining dialog audit covered Flutter date pickers, task menus, bulk and single delete, conflict resolution, profile editing, and sign-out.
+- Shared widgets under `lib/core/widgets/layout/` provide centered scrolling states, keyboard-safe modal scrolling, and responsive dialogs. Section 16 of `AGENTS.md` records requirements for future screens and layout tests.
+- Formatted 20 Dart files. All 110 focused tests passed, including 12 new regression tests. Coverage exercises 0, 24, and 48 logical pixel bottom insets, side and top cutouts, view insets with a keyboard, 320-logical-pixel portrait layouts, short landscape layouts, and 2× text. Tests verify action bounds and exercise taps for task status changes, task creation and editing, filters, bulk confirmation, the profile editor and Finance form validation. `flutter analyze --no-pub` reported no issues, `flutter test --no-pub` passed all 402 tests (12 above the verified baseline of 390), and `git diff --check` passed.
+
+### Manual Android checklist
+
+The developer reported M-07 Android verification complete on 2026-12-09. Individual checklist results and device details were not separately reported.
+
+- Switch between gesture and three-button navigation. In portrait and landscape, check Task Details with a long description. Scroll to the end and tap Mark as Complete, then Mark as Pending. Check that the entire action sits above the system bar.
+- On a small display or cutout emulator, set font size to 2×. Check both themes. Open the Tasks filters, Add and Edit Task sheets, due-date picker, and bulk selection. With the keyboard open, scroll to and tap the applicable Save, Apply, or Cancel action.
+- Check the five navigation tabs, the Finance Add Account keyboard layout, and the signed-out forms. In More, open the profile editor and confirm the sync conflict and sign-out confirmation controls are reachable. Use a test account for actions that write data.
+
+## 9.14.06 — Edit Finance Account
+
+Automated verification completed on 2026-12-08. The developer's Step 9.14.06 brief authorized implementation after M-07. At the start of Step 9.14.07, the developer reported that all nine manual Android Edit Account checks passed.
+
+- Added an accessible Edit action to active account cards in both List and Grid. Add and Edit share the same responsive form, navy and lavender palette, branded live preview, type tiles, collapsible bank details, and keyboard-aware primary action. Edit uses the M-07 responsive dialog for discard and reload confirmation.
+- The form fetches the latest account by ID through the session notifier and initializes its draft after a successful read. It handles loading, lookup failure, missing and archived records. The saved draft keeps the original ID, currency, creation timestamp, archive flag, and update version. Optional bank details can be cleared, and valid last four digits retain leading zeros.
+- Opening balance and date stay read-only until the history lookup succeeds. A lookup failure offers retry, and an account with history still permits changes to its other fields. The existing SQLite write transaction checks history and the original update version again. If history arrives during editing, the form preserves the draft and offers to restore the saved opening values explicitly. A stale update preserves the draft and requires confirmation before reloading.
+- Reused MoneyUtils, the injected clock and the existing repository validation. Legacy duplicate identities and future dates can remain during unrelated edits. Changing an identity or date requires the existing checks to pass. A successful write updates the account cards and opening balance summary even if refreshing subsequently fails. Session closure and route disposal suppress late feedback and navigation.
+- Reviewed local light and dark Flutter renders, including the protected opening balance state. Formatted nine Dart files. All 219 focused Finance, navigation and session tests passed. `flutter analyze --no-pub` found no issues, `flutter test --no-pub` passed all 421 tests (19 above the verified 402-test baseline), and `git diff --check` passed.
+
+### Edit Account Android visual review
+
+- From both List and Grid, open an active sample account and check the preview, form spacing, collapsed bank details and Save Changes in both themes. Try Back with a draft and verify that Keep editing leaves the draft intact.
+- Repeat on a narrow screen or in landscape with large text and the keyboard open. Check that Save Changes and confirmation actions remain reachable.
+- If a sample account with transaction history is available, verify both lock indicators and confirm that descriptive fields can still be edited.
+
+The developer confirmed these nine Android results for Step 9.14.06 at the 2026-12-09 checkpoint.
+
+1. Passed. Edit Account matches the Add Account design.
+2. Passed. Existing account details are prefilled correctly.
+3. Passed. Saving an edit updates the account card and opening balance summary.
+4. Passed. Duplicate account name and type combinations are rejected.
+5. Passed. Future opening balance dates cannot be selected.
+6. Passed. Optional bank details can be edited or cleared.
+7. Passed. Back navigation asks for confirmation before discarding unsaved changes.
+8. Passed. Save Changes is accessible above the keyboard and system navigation.
+9. Passed. The screen renders correctly in light and dark themes.
+
+## 9.14.07 — Finance Account Archive and Restore
+
+Automated verification completed on 2026-12-08.
+
+- Account cards in both List and Grid use theme-aware action menus. Active accounts offer Edit and Archive. Archived accounts offer Restore. The matched confirmation dialogs name the account, describe its destination and its effect on the active opening balance summary, and keep Cancel and the primary action reachable on narrow and short layouts.
+- The existing notifier and session-owned repository perform both operations. SQLite updates the archive flag and update version while preserving the account identity, the original opening amount and date, and historical transaction references. Accounts with transaction history remain eligible for archiving. An already-applied request returns the current record.
+- Restoring checks the normalized name and type against other active accounts in the same database, inside the SQLite write transaction. Case and whitespace normalization match creation and edit validation. Existing duplicate active records can be archived individually. If several archived records share an identity, only one can be active at a time. Another can be restored after the active match is renamed or archived. A rejected restore keeps the archived record and shows how to resolve the conflict.
+- The UI blocks conflicting actions during a mutation and verifies the account snapshot after confirmation. Session closure rejects new operations, drains accepted writes, and suppresses late feedback. A committed change remains visible if the subsequent refresh fails.
+- Reviewed and reran the existing Step 9.14.08 summary tests for empty accounts, signed amounts, duplicates, archived exclusion, and aggregate overflow. The existing BigInt paise sum and range check are used for both operations. New widget tests show that archiving or restoring one paise clears or reinstates an overflow state and that totals and counts respond to negative and zero balances.
+- Formatted 10 Dart files. All 235 focused Finance, navigation and session tests passed. `flutter analyze --no-pub` found no issues, `flutter test --no-pub` passed all 437 tests (16 above the verified 421-test baseline), and `git diff --check` passed.
+
+### Archive and Restore Android checklist
+
+The developer reported Archive and Restore Android verification complete on 2026-12-09. Individual checklist results and device details were not separately reported.
+
+- In List and Grid and in both themes, open the menu on an active and an archived account. Use Cancel on both confirmation dialogs and check that the accounts stay in place.
+- Archive a sample account and restore it. Check the list, both counts, and the active opening balance summary after each operation. If a sample account has transaction history, check that it can be archived and restored.
+- Check menu and dialog buttons at large text sizes with gesture and three-button navigation. Rotate to landscape and verify that both confirmation actions are reachable.
+- If legacy duplicate data is available, archive one active duplicate and try restoring it while its match is active. Verify the conflict message and the archived state.
+
+## 2026-12-09 — Development checkpoint
+
+- Completed Finance Steps 9.14.01 through 9.14.09, including the 9.14.04A, 9.14.05A and 9.14.05B corrective steps. The authenticated session owns the Finance repository and user-specific SQLite database. Riverpod keeps account cards, filters, counts and summary reactive, rejects stale read results and retains committed updates during refresh failures.
+- The Finance tab and Dashboard Expense action open Finance Accounts within the authenticated navigator. The light and dark layouts share a premium Add and Edit form with a live preview, exact INR formatting, optional masked bank details, and actions reachable above the keyboard. Repository checks enforce normalized name and type uniqueness and validate changed opening dates. Editing checks the original update version and protects opening details once there is transaction history.
+- Archive and Restore confirm the action and preserve historical transaction references. SQLite checks active identity conflicts when restoring. Legacy duplicates can be archived individually, and another archived duplicate can become active once the current match is renamed or archived. The summary adds active opening balances using integer paise and checks the final signed total for overflow. Regression tests cover archived exclusion, signed balances, and recovery when signed amounts bring the total back into range.
+- M-07 applies system insets to Task Details and other affected screens, keeps form and modal actions reachable, and supports cutouts, short viewports and large text. The permanent standards are in `AGENTS.md`. The original M-07 run passed 110 focused checks and 402 regression tests. The standalone M-07 snapshot on the pre-Finance base passed 306 tests and had zero analyzer issues.
+- The full checkpoint snapshot passed **437 Flutter regression tests**, an increase of **142** from the developer-reported 295 before Finance UI development. The 235 focused Finance, navigation and session tests passed again. Flutter analyzer reported zero issues. Formatting checked all 49 checkpoint Dart files, and Git whitespace checks passed. The isolated verification excluded the separate, unfinished `finance_category.dart` edit.
+- The developer confirmed all nine Edit Account Android results listed above and reported that M-07 and Archive and Restore Android verification is complete. Device details and individual M-07 and Archive and Restore scenario results were not separately reported. Milestone-wide Android verification and live Firebase sign-out coverage remain outstanding.
+- The checkpoint's application commits are `896dfd4` for M-07 responsive layouts and `7213c2c` for Finance account management.
+- Start the next development session with **9.14.10 — Automated Finance Integration Tests**, then proceed to **9.14.11 — Final Android Verification** and **9.14.12 — Final Finance Milestone Closure**.
+
+## Before implementation
+
+1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
+2. Inspect Git status and the relevant source and tests.
+3. Identify existing functionality and report discrepancies with the documentation.
+4. Check architecture, schema versions, provider dependencies, navigation, session lifecycle and synchronization contracts for conflicts.
+5. Reuse existing components and preserve backward compatibility and user data.
+6. Preserve unrelated uncommitted changes and existing development records.
+7. Implement only the approved milestone. After verification, update the roadmap, this log and the corresponding Life Saarthi task entries with actual results.
