@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../widgets/layout/centered_scrollable_content.dart';
 import 'user_session.dart';
 
 class UserSessionScope extends StatefulWidget {
@@ -88,7 +89,7 @@ class _UserSessionScopeState extends State<UserSessionScope> {
         if (snapshot.connectionState != ConnectionState.done) {
           return Scaffold(
             body: SafeArea(
-              child: Center(
+              child: CenteredScrollableContent(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -117,47 +118,44 @@ class _UserSessionScopeState extends State<UserSessionScope> {
         if (snapshot.hasError || !snapshot.hasData) {
           return Scaffold(
             body: SafeArea(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.storage_rounded,
-                        size: 56,
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+              child: CenteredScrollableContent(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.storage_rounded,
+                      size: 56,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
 
-                      const SizedBox(height: 24),
+                    const SizedBox(height: 24),
 
-                      const Text(
-                        'Unable to prepare your workspace.',
-                        textAlign: TextAlign.center,
-                      ),
+                    const Text(
+                      'Unable to prepare your workspace.',
+                      textAlign: TextAlign.center,
+                    ),
 
-                      const SizedBox(height: 8),
+                    const SizedBox(height: 8),
 
-                      const Text(
-                        'Please try again.',
-                        textAlign: TextAlign.center,
-                      ),
+                    const Text(
+                      'Please try again.',
+                      textAlign: TextAlign.center,
+                    ),
 
-                      const SizedBox(height: 24),
+                    const SizedBox(height: 24),
 
-                      FilledButton(
-                        onPressed: () => _retry(sessionFuture),
-                        child: const Text('Try again'),
-                      ),
+                    FilledButton(
+                      onPressed: () => _retry(sessionFuture),
+                      child: const Text('Try again'),
+                    ),
 
-                      const SizedBox(height: 12),
+                    const SizedBox(height: 12),
 
-                      TextButton(
-                        onPressed: widget.onSignOut,
-                        child: const Text('Sign out'),
-                      ),
-                    ],
-                  ),
+                    TextButton(
+                      onPressed: widget.onSignOut,
+                      child: const Text('Sign out'),
+                    ),
+                  ],
                 ),
               ),
             ),

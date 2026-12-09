@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:life_saarthi_app/core/widgets/layout/responsive_alert_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/task.dart';
 import '../../data/models/task_conflict_comparison.dart';
@@ -113,7 +114,7 @@ class _TaskConflictsScreenState extends ConsumerState<TaskConflictsScreen> {
       confirmed = await showDialog<bool>(
         context: context,
         useRootNavigator: false,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => ResponsiveAlertDialog(
           title: Text(_label(choice)),
           content: Text(_description(choice, comparison)),
           actions: [
@@ -243,48 +244,51 @@ class _TaskConflictsScreenState extends ConsumerState<TaskConflictsScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (_busy) const LinearProgressIndicator(),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          if (_notice != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(_notice!),
-            ),
-          if (comparison != null)
-            ..._comparisonWidgets(comparison)
-          else ...[
-            const Text(
-              'Review conflicting local and cloud changes. Internet is required to resolve a conflict.',
-            ),
-            const SizedBox(height: 12),
-            if (_conflicts.isEmpty && !_busy && _error == null)
-              const Text('No unresolved conflicts.'),
-            for (final conflict in _conflicts)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.warning_amber_rounded),
-                  title: Text(conflict.displayTitle),
-                  subtitle: Text(
-                    'Base revision: ${conflict.baseRevision} · ${conflict.unresolvedOperationCount} unresolved',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _busy || _confirming || _error != null
-                      ? null
-                      : () => _open(conflict),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (_busy) const LinearProgressIndicator(),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
+            if (_notice != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(_notice!),
+              ),
+            if (comparison != null)
+              ..._comparisonWidgets(comparison)
+            else ...[
+              const Text(
+                'Review conflicting local and cloud changes. Internet is required to resolve a conflict.',
+              ),
+              const SizedBox(height: 12),
+              if (_conflicts.isEmpty && !_busy && _error == null)
+                const Text('No unresolved conflicts.'),
+              for (final conflict in _conflicts)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.warning_amber_rounded),
+                    title: Text(conflict.displayTitle),
+                    subtitle: Text(
+                      'Base revision: ${conflict.baseRevision} · ${conflict.unresolvedOperationCount} unresolved',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _busy || _confirming || _error != null
+                        ? null
+                        : () => _open(conflict),
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

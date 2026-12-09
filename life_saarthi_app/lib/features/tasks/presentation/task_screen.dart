@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:life_saarthi_app/core/widgets/layout/responsive_alert_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:life_saarthi_app/core/widgets/app_toast.dart';
+import 'package:life_saarthi_app/core/widgets/layout/centered_scrollable_content.dart';
 import 'package:life_saarthi_app/core/widgets/task/task_priority_badge.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/task_details_screen.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/widgets/task_filter_bottom_sheet.dart';
@@ -90,6 +92,7 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
   }
 
   Future<void> _showFilterBottomSheet(BuildContext context) async {
+    FocusScope.of(context).unfocus();
     final result = await showModalBottomSheet<TaskFilter>(
       context: context,
       isScrollControlled: true,
@@ -113,6 +116,8 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
   @override
   Widget build(BuildContext context) {
     final taskState = ref.watch(taskNotifierProvider);
+    final useCompactAddButton = MediaQuery.textScalerOf(context).scale(14) > 20;
+    void openAddMenu() => showTaskCreationMenu(context, ref);
 
     return Scaffold(
       appBar: AppBar(
@@ -186,149 +191,165 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
         ],
       ),
 
-      body: taskState.when(
-        loading: () => const TaskListSkeleton(),
+      body: SafeArea(
+        top: false,
+        child: taskState.when(
+          loading: () => const TaskListSkeleton(),
 
-        error: (error, stackTrace) {
-          return _buildErrorState(context, ref, error);
-        },
+          error: (error, stackTrace) {
+            return _buildErrorState(context, ref, error);
+          },
 
-        data: (tasks) {
-          if (tasks.isEmpty) {
-            return _buildEmptyState(context);
-          }
+          data: (tasks) {
+            if (tasks.isEmpty) {
+              return _buildEmptyState(context);
+            }
 
-          // CHANGED:
-          // Step 1: Apply search.
-          final searchedTasks = _searchTasks(tasks, _searchQuery);
+            // CHANGED:
+            // Step 1: Apply search.
+            final searchedTasks = _searchTasks(tasks, _searchQuery);
 
-          // Step 2: Apply Status/Priority/Due Date filters.
-          final filteredTasks = TaskFilterUtils.apply(
-            searchedTasks,
-            _taskFilter,
-          );
+            // Step 2: Apply Status/Priority/Due Date filters.
+            final filteredTasks = TaskFilterUtils.apply(
+              searchedTasks,
+              _taskFilter,
+            );
 
-          // Step 3: Apply Smart sorting.
-          final sortedTasks = TaskSortUtils.sortSmart(filteredTasks);
+            // Step 3: Apply Smart sorting.
+            final sortedTasks = TaskSortUtils.sortSmart(filteredTasks);
 
-          if (sortedTasks.isEmpty) {
-            return _buildFilteredEmptyState(context);
-          }
+            if (sortedTasks.isEmpty) {
+              return _buildFilteredEmptyState(context);
+            }
 
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: sortedTasks.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final task = sortedTasks[index];
+            return ListView.separated(
+              // Leave room to scroll the final tile above the floating action.
+              padding: const EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                56 + 2 * kFloatingActionButtonMargin,
+              ),
+              itemCount: sortedTasks.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final task = sortedTasks[index];
 
-              final isMutating = ref.watch(taskMutationProvider(task.id));
+                final isMutating = ref.watch(taskMutationProvider(task.id));
 
-              return Dismissible(
-                key: ValueKey(task.id),
+                return Dismissible(
+                  key: ValueKey(task.id),
 
-                direction: isMutating
-                    ? DismissDirection.none
-                    : DismissDirection.endToStart,
+                  direction: isMutating
+                      ? DismissDirection.none
+                      : DismissDirection.endToStart,
 
-                confirmDismiss: (_) async {
-                  final shouldDelete = await _confirmDelete(context, task);
+                  confirmDismiss: (_) async {
+                    final shouldDelete = await _confirmDelete(context, task);
 
-                  if (!shouldDelete) {
-                    return false;
-                  }
-
-                  try {
-                    await ref
-                        .read(taskNotifierProvider.notifier)
-                        .deleteTask(task.id);
-
-                    if (!context.mounted) {
-                      return true;
-                    }
-
-                    AppToast.success(
-                      context,
-                      'Task deleted successfully.',
-                      title: 'Task Deleted',
-                    );
-
-                    return true;
-                  } catch (_) {
-                    if (!context.mounted) {
+                    if (!shouldDelete) {
                       return false;
                     }
 
-                    AppToast.error(
-                      context,
-                      'Unable to delete task. Please try again.',
-                      title: 'Task Deletion Failed',
-                    );
-
-                    return false;
-                  }
-                },
-
-                onDismissed: (_) {},
-
-                background: Container(
-                  alignment: Alignment.centerRight,
-                  padding: const EdgeInsets.only(right: 20),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.error,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.delete_outline, color: Colors.white),
-                ),
-
-                child: _TaskTile(
-                  task: task,
-                  isMutating: isMutating,
-                  onLongPress: () =>
-                      openTaskSelection(context, initialId: task.id),
-
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) {
-                          return TaskDetailsScreen(task: task);
-                        },
-                      ),
-                    );
-                  },
-
-                  onToggle: () async {
                     try {
                       await ref
                           .read(taskNotifierProvider.notifier)
-                          .toggleTask(task);
+                          .deleteTask(task.id);
+
+                      if (!context.mounted) {
+                        return true;
+                      }
+
+                      AppToast.success(
+                        context,
+                        'Task deleted successfully.',
+                        title: 'Task Deleted',
+                      );
+
+                      return true;
                     } catch (_) {
                       if (!context.mounted) {
-                        return;
+                        return false;
                       }
 
                       AppToast.error(
                         context,
-                        'Unable to update task. Please try again.',
-                        title: 'Task Update Failed',
+                        'Unable to delete task. Please try again.',
+                        title: 'Task Deletion Failed',
                       );
+
+                      return false;
                     }
                   },
-                ),
-              );
-            },
-          );
-        },
+
+                  onDismissed: (_) {},
+
+                  background: Container(
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 20),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.error,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.delete_outline,
+                      color: Colors.white,
+                    ),
+                  ),
+
+                  child: _TaskTile(
+                    task: task,
+                    isMutating: isMutating,
+                    onLongPress: () =>
+                        openTaskSelection(context, initialId: task.id),
+
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) {
+                            return TaskDetailsScreen(task: task);
+                          },
+                        ),
+                      );
+                    },
+
+                    onToggle: () async {
+                      try {
+                        await ref
+                            .read(taskNotifierProvider.notifier)
+                            .toggleTask(task);
+                      } catch (_) {
+                        if (!context.mounted) {
+                          return;
+                        }
+
+                        AppToast.error(
+                          context,
+                          'Unable to update task. Please try again.',
+                          title: 'Task Update Failed',
+                        );
+                      }
+                    },
+                  ),
+                );
+              },
+            );
+          },
+        ),
       ),
 
       floatingActionButton: taskState.hasValue && !taskState.isLoading
-          ? FloatingActionButton.extended(
-              onPressed: () {
-                showTaskCreationMenu(context, ref);
-              },
-              icon: const Icon(Icons.add),
-              label: const Text('Add Task'),
-            )
+          ? useCompactAddButton
+                ? FloatingActionButton(
+                    tooltip: 'Add Task',
+                    onPressed: openAddMenu,
+                    child: const Icon(Icons.add),
+                  )
+                : FloatingActionButton.extended(
+                    onPressed: openAddMenu,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add Task'),
+                  )
           : null,
     );
   }
@@ -339,70 +360,66 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
     final theme = Theme.of(context);
 
     if (_searchQuery.trim().isNotEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.search_off_outlined,
-                size: 56,
-                color: theme.colorScheme.primary,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'No matching tasks',
-                style: theme.textTheme.titleLarge,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Try a different search term or change your filters.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 20),
-              OutlinedButton(
-                onPressed: _closeSearch,
-                child: const Text('Clear search'),
-              ),
-            ],
-          ),
+      return CenteredScrollableContent(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.search_off_outlined,
+              size: 56,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'No matching tasks',
+              style: theme.textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Try a different search term or change your filters.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 20),
+            OutlinedButton(
+              onPressed: _closeSearch,
+              child: const Text('Clear search'),
+            ),
+          ],
         ),
       );
     }
 
     final isCompleted = _taskFilter.status == TaskStatusFilter.completed;
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              isCompleted
-                  ? Icons.check_circle_outline
-                  : Icons.pending_actions_outlined,
-              size: 56,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              isCompleted ? 'No completed tasks' : 'No pending tasks',
-              style: theme.textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isCompleted
-                  ? 'Complete a task and it will appear here.'
-                  : 'You have no pending tasks right now.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
-            ),
-          ],
-        ),
+    return CenteredScrollableContent(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            isCompleted
+                ? Icons.check_circle_outline
+                : Icons.pending_actions_outlined,
+            size: 56,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            isCompleted ? 'No completed tasks' : 'No pending tasks',
+            style: theme.textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            isCompleted
+                ? 'Complete a task and it will appear here.'
+                : 'You have no pending tasks right now.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium,
+          ),
+        ],
       ),
     );
   }
@@ -412,7 +429,7 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
       context: context,
       useRootNavigator: false,
       builder: (context) {
-        return AlertDialog(
+        return ResponsiveAlertDialog(
           title: const Text('Delete task?'),
 
           content: Text(
@@ -441,63 +458,59 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
   }
 
   Widget _buildEmptyState(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.task_alt,
-              size: 56,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(height: 16),
-            Text('No tasks yet', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(
-              'Add something you want to accomplish.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ],
-        ),
+    return CenteredScrollableContent(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.task_alt,
+            size: 56,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(height: 16),
+          Text('No tasks yet', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text(
+            'Add something you want to accomplish.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildErrorState(BuildContext context, WidgetRef ref, Object error) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: 48,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Unable to load tasks',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Something went wrong while loading your tasks.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 20),
-            OutlinedButton(
-              onPressed: () {
-                ref.invalidate(taskNotifierProvider);
-              },
-              child: const Text('Try Again'),
-            ),
-          ],
-        ),
+    return CenteredScrollableContent(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.error_outline,
+            size: 48,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Unable to load tasks',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Something went wrong while loading your tasks.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 20),
+          OutlinedButton(
+            onPressed: () {
+              ref.invalidate(taskNotifierProvider);
+            },
+            child: const Text('Try Again'),
+          ),
+        ],
       ),
     );
   }
@@ -573,27 +586,31 @@ class _TaskTile extends StatelessWidget {
               if (task.description != null && task.description!.isNotEmpty)
                 const SizedBox(height: 8),
 
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   TaskPriorityBadge(priority: task.priority),
 
-                  if (task.dueDate != null && !task.isCompleted) ...[
-                    const SizedBox(width: 8),
-                    Icon(
-                      Icons.calendar_today_outlined,
-                      size: 14,
-                      color: theme.colorScheme.onSurfaceVariant,
+                  if (task.dueDate != null && !task.isCompleted)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 4,
+                      children: [
+                        Icon(
+                          Icons.calendar_today_outlined,
+                          size: 14,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        Flexible(
+                          child: Text(
+                            TaskDateUtils.formatTaskDueDate(task),
+                            style: theme.textTheme.labelMedium,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        TaskDateUtils.formatTaskDueDate(task),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ],

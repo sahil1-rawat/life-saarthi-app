@@ -50,110 +50,126 @@ class InsightsScreen extends ConsumerWidget {
     );
     return Scaffold(
       appBar: AppBar(title: const Text('Insights')),
-      body: tasks.isEmpty
-          ? InsightsEmptyState()
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                DropdownButtonFormField<InsightsPeriod>(
-                  initialValue: selectedPeriod,
-                  decoration: const InputDecoration(
-                    labelText: 'Time Period',
-                    border: OutlineInputBorder(),
+      body: SafeArea(
+        top: false,
+        child: tasks.isEmpty
+            ? InsightsEmptyState()
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  DropdownButtonFormField<InsightsPeriod>(
+                    initialValue: selectedPeriod,
+                    isExpanded: true,
+                    itemHeight: null,
+                    decoration: const InputDecoration(
+                      labelText: 'Time Period',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: InsightsPeriod.values.map((period) {
+                      return DropdownMenuItem(
+                        value: period,
+                        child: Text(period.label),
+                      );
+                    }).toList(),
+                    onChanged: (period) {
+                      if (period == null) {
+                        return;
+                      }
+
+                      ref.read(insightsPeriodProvider.notifier).state = period;
+                    },
                   ),
-                  items: InsightsPeriod.values.map((period) {
-                    return DropdownMenuItem(
-                      value: period,
-                      child: Text(period.label),
-                    );
-                  }).toList(),
-                  onChanged: (period) {
-                    if (period == null) {
-                      return;
-                    }
+                  const SizedBox(height: 16),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cards = [
+                        InsightCard(
+                          icon: Icons.task_alt,
+                          label: 'Total Tasks',
+                          value: statistics.total.toString(),
+                        ),
+                        InsightCard(
+                          icon: Icons.check_circle_outline,
+                          label: 'Completed',
+                          value: statistics.completed.toString(),
+                        ),
+                        InsightCard(
+                          icon: Icons.pending_actions_outlined,
+                          label: 'Pending',
+                          value: statistics.pending.toString(),
+                        ),
+                        InsightCard(
+                          icon: Icons.warning_amber_rounded,
+                          label: 'Overdue',
+                          value: overdueAnalysis.totalOverdue.toString(),
+                        ),
+                      ];
 
-                    ref.read(insightsPeriodProvider.notifier).state = period;
-                  },
-                ),
-                const SizedBox(height: 16),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: 4,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    mainAxisExtent: 96,
+                      final useColumns =
+                          constraints.maxWidth >= 272 &&
+                          MediaQuery.textScalerOf(context).scale(16) <= 22;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 12,
+                        children: useColumns
+                            ? [
+                                for (var i = 0; i < cards.length; i += 2)
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    spacing: 12,
+                                    children: [
+                                      Expanded(child: cards[i]),
+                                      Expanded(child: cards[i + 1]),
+                                    ],
+                                  ),
+                              ]
+                            : cards,
+                      );
+                    },
                   ),
-                  itemBuilder: (context, index) {
-                    final cards = [
-                      InsightCard(
-                        icon: Icons.task_alt,
-                        label: 'Total Tasks',
-                        value: statistics.total.toString(),
-                      ),
-                      InsightCard(
-                        icon: Icons.check_circle_outline,
-                        label: 'Completed',
-                        value: statistics.completed.toString(),
-                      ),
-                      InsightCard(
-                        icon: Icons.pending_actions_outlined,
-                        label: 'Pending',
-                        value: statistics.pending.toString(),
-                      ),
-                      InsightCard(
-                        icon: Icons.warning_amber_rounded,
-                        label: 'Overdue',
-                        value: overdueAnalysis.totalOverdue.toString(),
-                      ),
-                    ];
-
-                    return cards[index];
-                  },
-                ),
-                const SizedBox(height: 12),
-
-                InsightCard(
-                  icon: Icons.percent,
-                  label: 'Completion Rate',
-                  value: '${statistics.completionRate.toStringAsFixed(0)}%',
-                ),
-                const SizedBox(height: 20),
-                WeeklyProductivityChart(
-                  productivity: weeklyProductivity,
-                  period: selectedPeriod,
-                ),
-                const SizedBox(height: 12),
-
-                ProductivitySummaryCard(
-                  summary: summary,
-                  period: selectedPeriod,
-                ),
-                const SizedBox(height: 12),
-
-                PriorityBreakdownCard(
-                  breakdown: priorityBreakdown,
-                  period: selectedPeriod,
-                ),
-                const SizedBox(height: 12),
-                ProductivityConsistencyCard(
-                  consistency: consistency,
-                  period: selectedPeriod,
-                ),
-                const SizedBox(height: 12),
-
-                OverdueAnalysisCard(analysis: overdueAnalysis),
-                if (completionTrend.hasEnoughData) ...[
                   const SizedBox(height: 12),
-                  CompletionTrendCard(
-                    trend: completionTrend,
+
+                  InsightCard(
+                    icon: Icons.percent,
+                    label: 'Completion Rate',
+                    value: '${statistics.completionRate.toStringAsFixed(0)}%',
+                  ),
+                  const SizedBox(height: 20),
+                  WeeklyProductivityChart(
+                    productivity: weeklyProductivity,
                     period: selectedPeriod,
                   ),
+                  const SizedBox(height: 12),
+
+                  ProductivitySummaryCard(
+                    summary: summary,
+                    period: selectedPeriod,
+                  ),
+                  const SizedBox(height: 12),
+
+                  PriorityBreakdownCard(
+                    breakdown: priorityBreakdown,
+                    period: selectedPeriod,
+                  ),
+                  const SizedBox(height: 12),
+                  ProductivityConsistencyCard(
+                    consistency: consistency,
+                    period: selectedPeriod,
+                  ),
+                  const SizedBox(height: 12),
+
+                  OverdueAnalysisCard(analysis: overdueAnalysis),
+                  if (completionTrend.hasEnoughData) ...[
+                    const SizedBox(height: 12),
+                    CompletionTrendCard(
+                      trend: completionTrend,
+                      period: selectedPeriod,
+                    ),
+                  ],
                 ],
-              ],
-            ),
+              ),
+      ),
     );
   }
 }

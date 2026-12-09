@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_saarthi_app/core/widgets/layout/responsive_alert_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/services/time_service.dart';
@@ -10,25 +11,30 @@ import '../providers/task_notifier.dart';
 import 'add_task_bottom_sheet.dart';
 
 Future<void> showTaskCreationMenu(BuildContext context, WidgetRef ref) async {
+  FocusScope.of(context).unfocus();
   final bulk = await showModalBottomSheet<bool>(
     context: context,
     useRootNavigator: false,
     useSafeArea: true,
+    isScrollControlled: true,
     builder: (sheetContext) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.add_task),
-            title: const Text('Add single task'),
-            onTap: () => Navigator.of(sheetContext).pop(false),
-          ),
-          ListTile(
-            leading: const Icon(Icons.playlist_add),
-            title: const Text('Add multiple tasks'),
-            onTap: () => Navigator.of(sheetContext).pop(true),
-          ),
-        ],
+      top: false,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.add_task),
+              title: const Text('Add single task'),
+              onTap: () => Navigator.of(sheetContext).pop(false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.playlist_add),
+              title: const Text('Add multiple tasks'),
+              onTap: () => Navigator.of(sheetContext).pop(true),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -68,7 +74,7 @@ Future<bool> _confirmDelete(
     (await showDialog<bool>(
       context: context,
       useRootNavigator: false,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => ResponsiveAlertDialog(
         title: Text(all ? 'Delete all tasks?' : 'Delete selected tasks?'),
         content: Text(
           'Delete $count ${count == 1 ? 'task' : 'tasks'} from this device? This cannot be undone. Cloud deletion is queued and conflicts may require review.${all ? ' Only tasks currently saved on this device are included. Sync first to include cloud-only tasks.' : ''}',
@@ -426,148 +432,176 @@ class _BulkTaskSelectionScreenState
         .toList();
     final ids = visible.map((task) => task.id).toSet();
     final selected = _selected.intersection(ids);
+    final allSelected = ids.isNotEmpty && selected.length == ids.length;
+    final selectionLabel = allSelected ? 'Deselect all' : 'Select all shown';
+    final toggleSelection = _busy || ids.isEmpty
+        ? null
+        : () => setState(() {
+            _selected.clear();
+            if (!allSelected) _selected.addAll(ids);
+          });
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 20;
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
         appBar: AppBar(
           title: Text('${selected.length} selected'),
           actions: [
-            TextButton(
-              onPressed: _busy || ids.isEmpty
-                  ? null
-                  : () => setState(() {
-                      if (selected.length == ids.length) {
-                        _selected.clear();
-                      } else {
-                        _selected
-                          ..clear()
-                          ..addAll(ids);
-                      }
-                    }),
-              child: Text(
-                ids.isNotEmpty && selected.length == ids.length
-                    ? 'Deselect all'
-                    : 'Select all shown',
+            if (largeText)
+              IconButton(
+                onPressed: toggleSelection,
+                tooltip: selectionLabel,
+                icon: Icon(allSelected ? Icons.deselect : Icons.select_all),
+              )
+            else
+              TextButton(
+                onPressed: toggleSelection,
+                child: Text(selectionLabel),
               ),
-            ),
           ],
         ),
         body: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: TextField(
-                  enabled: !_busy,
-                  decoration: const InputDecoration(
-                    labelText: 'Search tasks',
-                    prefixIcon: Icon(Icons.search),
+          top: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final footer = _buildSelectionActions(selected);
+              final scrollFooter =
+                  constraints.maxHeight < (largeText ? 320 : 240);
+              final content = CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: TextField(
+                        enabled: !_busy,
+                        decoration: const InputDecoration(
+                          labelText: 'Search tasks',
+                          prefixIcon: Icon(Icons.search),
+                        ),
+                        onChanged: (value) => setState(() {
+                          _query = value;
+                          _selected.clear();
+                        }),
+                      ),
+                    ),
                   ),
-                  onChanged: (value) => setState(() {
-                    _query = value;
-                    _selected.clear();
-                  }),
-                ),
-              ),
-              if (_busy) const LinearProgressIndicator(),
-              Expanded(
-                child: state.isLoading
-                    ? const Center(child: CircularProgressIndicator())
-                    : state.hasError
-                    ? Center(
+                  if (_busy)
+                    const SliverToBoxAdapter(child: LinearProgressIndicator()),
+                  if (state.isLoading)
+                    const SliverToBoxAdapter(
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (state.hasError)
+                    SliverToBoxAdapter(
+                      child: Center(
                         child: TextButton(
                           onPressed: _busy
                               ? null
                               : () => ref.invalidate(taskNotifierProvider),
                           child: const Text('Retry loading tasks'),
                         ),
-                      )
-                    : visible.isEmpty
-                    ? const Center(child: Text('No matching tasks'))
-                    : ListView.builder(
-                        itemCount: visible.length,
-                        itemBuilder: (context, index) {
-                          final task = visible[index];
-                          return CheckboxListTile(
-                            key: ValueKey(task.id),
-                            value: selected.contains(task.id),
-                            onChanged: _busy
-                                ? null
-                                : (checked) => setState(() {
-                                    if (checked == true) {
-                                      _selected.add(task.id);
-                                    } else {
-                                      _selected.remove(task.id);
-                                    }
-                                  }),
-                            title: Text(task.title),
-                            subtitle: Text(
-                              '${task.status.name} · ${task.priority.name}',
-                            ),
-                          );
-                        },
                       ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: PopupMenuButton<_SelectionAction>(
-                        enabled: !_busy && selected.isNotEmpty,
-                        onSelected: (action) => _apply(action, selected),
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(
-                            value: _SelectionAction.complete,
-                            child: Text('Mark completed'),
+                    )
+                  else if (visible.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Center(child: Text('No matching tasks')),
+                    )
+                  else
+                    SliverList.builder(
+                      itemCount: visible.length,
+                      itemBuilder: (context, index) {
+                        final task = visible[index];
+                        return CheckboxListTile(
+                          key: ValueKey(task.id),
+                          value: selected.contains(task.id),
+                          onChanged: _busy
+                              ? null
+                              : (checked) => setState(() {
+                                  if (checked == true) {
+                                    _selected.add(task.id);
+                                  } else {
+                                    _selected.remove(task.id);
+                                  }
+                                }),
+                          title: Text(task.title),
+                          subtitle: Text(
+                            '${task.status.name} · ${task.priority.name}',
                           ),
-                          PopupMenuItem(
-                            value: _SelectionAction.pending,
-                            child: Text('Mark pending'),
-                          ),
-                          PopupMenuItem(
-                            value: _SelectionAction.low,
-                            child: Text('Low priority'),
-                          ),
-                          PopupMenuItem(
-                            value: _SelectionAction.medium,
-                            child: Text('Medium priority'),
-                          ),
-                          PopupMenuItem(
-                            value: _SelectionAction.high,
-                            child: Text('High priority'),
-                          ),
-                          PopupMenuItem(
-                            value: _SelectionAction.date,
-                            child: Text('Change due date'),
-                          ),
-                          PopupMenuItem(
-                            value: _SelectionAction.clearDate,
-                            child: Text('Clear due date'),
-                          ),
-                        ],
-                        child: const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: Text('Update selected'),
-                        ),
-                      ),
+                        );
+                      },
                     ),
-                    FilledButton.icon(
-                      onPressed: _busy || selected.isEmpty
-                          ? null
-                          : () => _apply(_SelectionAction.delete, selected),
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('Delete'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+                  if (scrollFooter) SliverToBoxAdapter(child: footer),
+                ],
+              );
+              if (scrollFooter) return content;
+              return Column(
+                children: [
+                  Expanded(child: content),
+                  footer,
+                ],
+              );
+            },
           ),
         ),
       ),
     );
   }
+
+  Widget _buildSelectionActions(Set<String> selected) => Padding(
+    padding: const EdgeInsets.all(12),
+    child: OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      spacing: 8,
+      overflowSpacing: 8,
+      children: [
+        PopupMenuButton<_SelectionAction>(
+          enabled: !_busy && selected.isNotEmpty,
+          onSelected: (action) => _apply(action, selected),
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: _SelectionAction.complete,
+              child: Text('Mark completed'),
+            ),
+            PopupMenuItem(
+              value: _SelectionAction.pending,
+              child: Text('Mark pending'),
+            ),
+            PopupMenuItem(
+              value: _SelectionAction.low,
+              child: Text('Low priority'),
+            ),
+            PopupMenuItem(
+              value: _SelectionAction.medium,
+              child: Text('Medium priority'),
+            ),
+            PopupMenuItem(
+              value: _SelectionAction.high,
+              child: Text('High priority'),
+            ),
+            PopupMenuItem(
+              value: _SelectionAction.date,
+              child: Text('Change due date'),
+            ),
+            PopupMenuItem(
+              value: _SelectionAction.clearDate,
+              child: Text('Clear due date'),
+            ),
+          ],
+          child: const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('Update selected'),
+          ),
+        ),
+        FilledButton.icon(
+          onPressed: _busy || selected.isEmpty
+              ? null
+              : () => _apply(_SelectionAction.delete, selected),
+          icon: const Icon(Icons.delete_outline),
+          label: const Text('Delete'),
+        ),
+      ],
+    ),
+  );
 }
 
 class DeleteAllTasksTile extends ConsumerStatefulWidget {

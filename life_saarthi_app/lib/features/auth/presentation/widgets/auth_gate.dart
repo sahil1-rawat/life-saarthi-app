@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:life_saarthi_app/app/app_shell.dart';
 import 'package:life_saarthi_app/core/session/user_session_scope.dart';
 import 'package:life_saarthi_app/core/widgets/app_toast.dart';
+import 'package:life_saarthi_app/core/widgets/layout/centered_scrollable_content.dart';
 import 'package:life_saarthi_app/features/auth/presentation/providers/auth_controller.dart';
 import 'package:life_saarthi_app/features/auth/presentation/screens/email_verification_screen.dart';
 import 'package:life_saarthi_app/features/auth/presentation/screens/forgot_password_screen.dart';
@@ -26,21 +27,25 @@ class AuthGate extends ConsumerWidget {
           const Scaffold(body: Center(child: CircularProgressIndicator())),
 
       error: (error, stackTrace) => Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text('Unable to restore your session.'),
+        body: SafeArea(
+          child: CenteredScrollableContent(
+            child: Column(
+              children: [
+                const Text(
+                  'Unable to restore your session.',
+                  textAlign: TextAlign.center,
+                ),
 
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-              OutlinedButton(
-                onPressed: () {
-                  ref.invalidate(authStateProvider);
-                },
-                child: const Text('Try Again'),
-              ),
-            ],
+                OutlinedButton(
+                  onPressed: () {
+                    ref.invalidate(authStateProvider);
+                  },
+                  child: const Text('Try Again'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

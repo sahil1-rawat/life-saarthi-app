@@ -38,30 +38,28 @@ class _TaskFilterBottomSheetState extends State<TaskFilterBottomSheet> {
     return Material(
       color: theme.colorScheme.surface,
       child: SafeArea(
+        top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // _buildTopHandle(context),
             _buildHeader(context),
 
-            // CHANGED:
-            // Kept the original two-pane layout.
-            SizedBox(
-              height: 300,
-              child: Row(
-                children: [
-                  // CHANGED: Smaller portion for filter categories.
-                  Expanded(flex: 3, child: _buildCategoryPanel(context)),
+            Flexible(
+              child: SizedBox(
+                height: 300,
+                child: Row(
+                  children: [
+                    Expanded(flex: 3, child: _buildCategoryPanel(context)),
 
-                  VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: theme.colorScheme.outlineVariant,
-                  ),
+                    VerticalDivider(
+                      width: 1,
+                      thickness: 1,
+                      color: theme.colorScheme.outlineVariant,
+                    ),
 
-                  // CHANGED: Larger portion for filter options.
-                  Expanded(flex: 7, child: _buildOptionsPanel(context)),
-                ],
+                    Expanded(flex: 7, child: _buildOptionsPanel(context)),
+                  ],
+                ),
               ),
             ),
 
@@ -95,13 +93,14 @@ class _TaskFilterBottomSheetState extends State<TaskFilterBottomSheet> {
       padding: const EdgeInsets.fromLTRB(4, 10, 8, 8),
       child: Row(
         children: [
-          Text(
-            'Filters',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
+          Expanded(
+            child: Text(
+              'Filters',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          const Spacer(),
           IconButton(
             tooltip: 'Close',
             onPressed: () {
@@ -196,8 +195,6 @@ class _TaskFilterBottomSheetState extends State<TaskFilterBottomSheet> {
                   Expanded(
                     child: Text(
                       title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: isSelected
@@ -218,8 +215,6 @@ class _TaskFilterBottomSheetState extends State<TaskFilterBottomSheet> {
                     Expanded(
                       child: Text(
                         value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelSmall?.copyWith(
                           fontSize: 10,
                           color: isSelected
@@ -436,8 +431,6 @@ class _TaskFilterBottomSheetState extends State<TaskFilterBottomSheet> {
     return RadioListTile<T>(
       value: value,
       contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-      dense: true,
-      visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
       title: Text(
         title,
         style: theme.textTheme.labelMedium?.copyWith(
@@ -446,8 +439,6 @@ class _TaskFilterBottomSheetState extends State<TaskFilterBottomSheet> {
       ),
       subtitle: Text(
         description,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
         style: theme.textTheme.labelSmall?.copyWith(
           fontSize: 9,
           color: theme.colorScheme.onSurfaceVariant,

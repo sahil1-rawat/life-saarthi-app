@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_saarthi_app/core/widgets/layout/responsive_alert_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../utils/auth_error_mapper.dart';
@@ -146,40 +147,36 @@ class _ProfileNameEditorState extends State<ProfileNameEditor> {
   Widget build(BuildContext context) {
     return PopScope<Object?>(
       canPop: !_saving,
-      child: AlertDialog(
+      child: ResponsiveAlertDialog(
         title: const Text('Edit Profile'),
         content: Form(
           key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextFormField(
-                  key: const Key('profile-full-name'),
-                  controller: _controller,
-                  enabled: !_saving,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.done,
-                  autofillHints: const [AutofillHints.name],
-                  decoration: const InputDecoration(labelText: 'Full name'),
-                  validator: ProfileName.validate,
-                  onFieldSubmitted: (_) => _save(),
-                ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                key: const Key('profile-full-name'),
+                controller: _controller,
+                enabled: !_saving,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.done,
+                autofillHints: const [AutofillHints.name],
+                decoration: const InputDecoration(labelText: 'Full name'),
+                validator: ProfileName.validate,
+                onFieldSubmitted: (_) => _save(),
+              ),
+              const SizedBox(height: 12),
+              const Text('Your first name will appear on Home.'),
+              if (_saving) const LinearProgressIndicator(),
+              if (_error != null) ...[
                 const SizedBox(height: 12),
-                const Text('Your first name will appear on Home.'),
-                if (_saving) const LinearProgressIndicator(),
-                if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ],
-            ),
+            ],
           ),
         ),
         actions: [

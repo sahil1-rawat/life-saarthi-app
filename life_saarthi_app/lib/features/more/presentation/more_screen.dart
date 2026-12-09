@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:life_saarthi_app/core/widgets/layout/responsive_alert_dialog.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/widgets/task_manual_sync_card.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/widgets/task_bulk_actions.dart';
 import 'package:life_saarthi_app/features/auth/presentation/widgets/profile_name_widgets.dart';
@@ -22,7 +23,7 @@ class MoreScreen extends StatelessWidget {
       context: context,
       useRootNavigator: false,
       builder: (dialogContext) {
-        return AlertDialog(
+        return ResponsiveAlertDialog(
           title: const Text('Sign out?'),
 
           content: const Text(
