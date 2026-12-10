@@ -86,9 +86,9 @@ Paths in this table are relative to `life_saarthi_app/`. Verification for comple
 
 ## Working tree and current milestone
 
-- The unstaged application change in `finance_category.dart` adds `toMap`, `fromMap`, and `copyWith`, including timestamp conversion and validation of integer flags. Local file history contains the original Finance model commit. The mapping and copyWith diff remains uncommitted.
+- The unstaged application change in `finance_category.dart` adds `toMap`, `fromMap`, and `copyWith`, including timestamp conversion and validation of integer flags. Local file history contains the original Finance model commit. That historical edit was unpublished and is absent from this checkpoint.
 - Root `AGENTS.md`, `docs/ROADMAP.md`, and this log record the project's development standards and verification history.
-- The current milestone is **9.14 — Finance Account Providers, UI & Navigation**. Steps 9.14.01 through 9.14.09 and Steps 9.14.05A, 9.14.05B and 9.14.04A are complete. The approved sequence from 9.14.05 is **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. The developer reported passing all nine Edit Account Android checks and completing M-07 and Archive and Restore Android verification. Milestone-wide integration testing and final Android verification remain pending. See [ROADMAP.md](ROADMAP.md) for the full requirements and acceptance criteria.
+- The Finance Account Management milestone is **9.14 — Finance Account Providers, UI & Navigation**. Steps 9.14.01 through 9.14.09 and Steps 9.14.05A, 9.14.05B and 9.14.04A are complete. The approved sequence from 9.14.05 is **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. The developer reported passing all nine Edit Account Android checks and completing M-07 and Archive and Restore Android verification. Steps 9.14.10 through 9.14.12 are complete. The final evidence appears in the entries below. See [ROADMAP.md](ROADMAP.md) for the full requirements and acceptance criteria.
 - M-04, M-05, M-06, 9.30-A and 9.30-B remain planned. The roadmap retains every original substep.
 
 ## 9.14.01 — Finance Account Repository Provider
@@ -287,7 +287,57 @@ The developer reported Archive and Restore Android verification complete on 2026
 - The full checkpoint snapshot passed **437 Flutter regression tests**, an increase of **142** from the developer-reported 295 before Finance UI development. The 235 focused Finance, navigation and session tests passed again. Flutter analyzer reported zero issues. Formatting checked all 49 checkpoint Dart files, and Git whitespace checks passed. The isolated verification excluded the separate, unfinished `finance_category.dart` edit.
 - The developer confirmed all nine Edit Account Android results listed above and reported that M-07 and Archive and Restore Android verification is complete. Device details and individual M-07 and Archive and Restore scenario results were not separately reported. Milestone-wide Android verification and live Firebase sign-out coverage remain outstanding.
 - The checkpoint's application commits are `896dfd4` for M-07 responsive layouts and `7213c2c` for Finance account management.
-- Start the next development session with **9.14.10 — Automated Finance Integration Tests**, then proceed to **9.14.11 — Final Android Verification** and **9.14.12 — Final Finance Milestone Closure**.
+- At this checkpoint, the remaining sequence was **9.14.10 — Automated Finance Integration Tests**, **9.14.11 — Final Android Verification**, and **9.14.12 — Final Finance Milestone Closure**.
+
+## 9.14.10 — Automated Finance Integration Tests
+
+Verified on 2026-12-10 on the personal PC from checkpoint `25113de` using Flutter 3.47.5 and Dart 3.13.4.
+
+- Reviewed the existing Finance repository, schema, money, provider, notifier, screen, navigation, and session tests. The new coverage connects production routes and forms to persisted SQLite state, including errors and recovery paths that had previously been exercised with repository doubles or at a single layer.
+- Added seven widget integration tests in `life_saarthi_app/test/features/finance/integration/finance_account_integration_test.dart`. The Dashboard Expense action opens Finance, and the session Navigator presents Add and Edit. The tests verify account creation, edit, archive, database reopen and restore, stable IDs and original account metadata, exact paise totals and overflow recovery, normalized duplicate and future-date rejection, transfer history arriving during editing, and stale draft recovery after a concurrent committed update.
+- Tested committed create and archive operations with a targeted failure of the next repository read. Both writes use the real SQLite path. The screen retains the committed result and recovers through Retry. The widget harness runs production Finance providers and notifier with an injected clock and a temporary SQLite database via sqflite FFI. The shell test substitutes the unrelated Task and profile boundaries.
+- Added one test to `life_saarthi_app/test/core/session/finance_session_lifecycle_test.dart`. It uses production `UserSession` with the existing Firebase platform stubs, proves that two authenticated users can save the same account identity in separate database files and containers, and reloads the original user's edited record after reopening their session.
+- On the final test sources, both consecutive integration and session runs passed **15 tests** each, including the eight new tests. The focused Finance, navigation, responsive layout and session run passed **243 tests**. `flutter analyze` reported zero issues. `flutter test` passed **445 tests**, eight above the 437-test baseline. Dart formatting verification and Git whitespace checks passed.
+- The change is limited to tests and development records. No production defect required a fix. These checks ran on the host with SQLite FFI and stubbed Firebase. Git reported three pre-existing generated plugin entries, and their bytes matched the checkpoint. At this verification checkpoint, Steps 9.14.11 and 9.14.12 were pending.
+
+## 9.14.11 — Final Android Verification
+
+The developer reported the following results from real Android testing. **20 passed, 0 failed, 0 skipped (100%).** No additional observations were reported. Device and Android version details were not supplied.
+
+1. PASS — Application launches without crashing.
+2. PASS — Firebase login works correctly.
+3. PASS — Dashboard Expense shortcut opens Finance.
+4. PASS — Finance tab and Android Back navigation work correctly.
+5. PASS — Create Account works correctly.
+6. PASS — Edit Account works correctly.
+7. PASS — Archive and Restore work with confirmation.
+8. PASS — Duplicate account name and type are rejected.
+9. PASS — Future opening balance dates are rejected.
+10. PASS — Opening balance summary updates after every operation.
+11. PASS — Negative, zero and decimal balances display correctly.
+12. PASS — List and Grid layouts work correctly.
+13. PASS — Account data persists after app restart.
+14. PASS — Finance operations work offline within an authenticated session.
+15. PASS — Separate authenticated users have isolated financial records.
+16. PASS — Light and dark themes render correctly.
+17. PASS — Keyboard does not obstruct Create Account or Save Changes.
+18. PASS — Gesture and three-button navigation do not obstruct buttons.
+19. PASS — Large text and landscape layouts remain usable.
+20. PASS — Existing Task Module functionality works correctly.
+
+## 9.14.12 — Final Finance Milestone Closure
+
+Milestone **9.14 — Finance Account Providers, UI & Navigation** was closed on **2026-12-10**. The previous published checkpoint was `25113de`. Published implementation history includes `7213c2c` for Finance Account Management and `896dfd4` for M-07 responsive layout and Safe Area fixes.
+
+- Completed the repository provider (9.14.01), reactive account state (9.14.02), authenticated session wiring (9.14.03), Accounts screen (9.14.04), Add (9.14.05), Edit (9.14.06), Archive and Restore (9.14.07), opening balance summary (9.14.08), navigation (9.14.09), automated integration (9.14.10), and final Android verification (9.14.11). Corrective steps 9.14.04A, 9.14.05A, and 9.14.05B cover the premium account layouts and form, normalized duplicate checks, and opening date restrictions.
+- Acceptance review confirmed Finance tab and Dashboard Expense entry, active and archived account views, create and edit, confirmed archive and restore, accurate active opening totals, persistence across restart, and isolation between authenticated users.
+- The implementation preserves integer paise, aggregate overflow protection, normalized identity and future date validation, transaction history and its references, optimistic concurrency, and safe session disposal. The screens prevent duplicate submissions and handle loading, empty, error and success states. M-07 and the Finance refinements support light and dark themes, insets, keyboards, and responsive layouts.
+- Final host verification on Flutter 3.47.5 and Dart 3.13.4 passed **445 regression tests**, compared with the developer-reported pre-Finance baseline of **295** and the published baseline of **437**. The analyzer found zero issues. Both changed Dart files passed formatting verification, and Git whitespace checks passed. Step 9.14.10 previously passed **243 focused tests** and two consecutive runs of **15 integration and session tests** each, including **eight new tests**. These tests use real SQLite via FFI and stubbed Firebase boundaries. The separate Android results are developer-reported.
+- The checkpoint contains the two test files and the roadmap and development log. Production code, dependencies, the SQLite schema, and AGENTS.md remain at the published baseline. The closure checkpoint targets GitHub `origin/main`.
+
+### Finance scope and remaining work
+
+The summary totals the recorded opening balances of active accounts. Current balances derived from transactions and net worth are outside this milestone. Future work includes the Finance Category and Transaction repositories, income and expense entry, transfers, monthly budgeting, financial analytics, bank statement imports, Finance cloud synchronization, Razorpay, and UPI. Future transaction UI workflows require their own end-to-end verification.
 
 ## Before implementation
 

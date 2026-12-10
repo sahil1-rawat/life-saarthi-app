@@ -1,0 +1,606 @@
+﻿import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:life_saarthi_app/app/app_shell.dart';
+import 'package:life_saarthi_app/app/theme/app_theme.dart';
+import 'package:life_saarthi_app/core/providers/database_provider.dart';
+import 'package:life_saarthi_app/core/services/database_service.dart';
+import 'package:life_saarthi_app/core/session/user_session_lifecycle.dart';
+import 'package:life_saarthi_app/core/widgets/app_toast.dart';
+import 'package:life_saarthi_app/features/auth/presentation/providers/profile_providers.dart';
+import 'package:life_saarthi_app/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_account.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_account_validation_error.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
+import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_notifier.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/add_finance_account_screen.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/edit_finance_account_screen.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
+import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_account_type_tile.dart';
+import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_opening_balance_summary.dart';
+import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
+import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repository_provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../../tasks/fakes/fake_task_repository.dart';
+import '../data/repositories/finance_account_repository_test.dart'
+    show insertTransfer, makeAccount;
+
+final _today = DateTime(2026, 12, 10, 12);
+final _add = find.byTooltip('Add Account');
+final _create = find.widgetWithText(FilledButton, 'Create Account');
+final _save = find.widgetWithText(FilledButton, 'Save Changes');
+const _nameLabel = 'Account name';
+const _amountLabel = 'Opening balance';
+
+Finder _field(String label) => find.byWidgetPredicate(
+  (widget) => widget is TextField && widget.decoration?.labelText == label,
+);
+
+TextField _textField(WidgetTester tester, String label) =>
+    tester.widget<TextField>(_field(label));
+
+Finder _dateButton() => find.descendant(
+  of: find.byType(FormField<DateTime>),
+  matching: find.byType(TextButton),
+);
+
+Future<void> _settle(WidgetTester tester) => tester.pumpAndSettle(
+  const Duration(milliseconds: 50),
+  EnginePhase.sendSemanticsUpdate,
+  const Duration(seconds: 5),
+);
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await _settle(tester);
+  await tester.tap(target);
+  await _settle(tester);
+}
+
+Future<void> _enter(WidgetTester tester, String label, String value) async {
+  final field = _field(label);
+  await tester.ensureVisible(field);
+  await tester.enterText(field, value);
+  await _settle(tester);
+}
+
+Future<void> _draft(
+  WidgetTester tester,
+  String name,
+  String type,
+  String amount,
+) async {
+  await _tap(tester, _add);
+  await _enter(tester, _nameLabel, name);
+  await _tap(tester, find.widgetWithText(FinanceAccountTypeTile, type));
+  await _enter(tester, _amountLabel, amount);
+}
+
+Future<void> _action(WidgetTester tester, String account, String action) async {
+  await _tap(tester, find.byTooltip('Actions for $account'));
+  await _tap(tester, find.text('$action account'));
+  if (action == 'Archive' || action == 'Restore') {
+    await _tap(tester, find.widgetWithText(FilledButton, '$action Account'));
+  }
+}
+
+void _expectSummary(int paise, {required int active, required int archived}) {
+  final summary = find.byType(FinanceOpeningBalanceSummary);
+  for (final label in [
+    'Total opening balance',
+    MoneyUtils.formatPaise(paise),
+    'Active accounts: $active',
+    'Archived accounts: $archived',
+  ]) {
+    expect(
+      find.descendant(of: summary, matching: find.text(label)),
+      findsOneWidget,
+    );
+  }
+}
+
+// Only the read immediately following a real SQLite mutation fails.
+class _ReadFailureRepository extends FinanceAccountRepository {
+  _ReadFailureRepository({
+    required super.databaseService,
+    required super.clock,
+  });
+
+  bool failNextRead = false;
+  int failures = 0;
+
+  @override
+  Future<List<FinanceAccount>> getAccounts({
+    FinanceAccountFilter filter = FinanceAccountFilter.active,
+  }) async {
+    if (failNextRead) {
+      failNextRead = false;
+      failures++;
+      throw StateError('Injected post-commit read failure');
+    }
+    return super.getAccounts(filter: filter);
+  }
+}
+
+class _FinanceHarness {
+  _FinanceHarness(this.database);
+
+  final DatabaseService database;
+  final navigator = GlobalKey<NavigatorState>();
+  final lifecycle = UserSessionLifecycle();
+  DateTime now = _today;
+  ProviderContainer? _container;
+
+  ProviderContainer get container => _container!;
+  FinanceAccountRepository get repository =>
+      container.read(financeAccountRepositoryProvider);
+
+  Future<void> mount(
+    WidgetTester tester, {
+    bool dashboard = false,
+    FinanceAccountRepository? repository,
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1200);
+    _container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(database),
+        financeAccountClockProvider.overrideWithValue(() => now),
+        userSessionLifecycleProvider.overrideWithValue(lifecycle),
+        if (repository != null)
+          financeAccountRepositoryProvider.overrideWithValue(repository),
+        if (dashboard)
+          taskRepositoryProvider.overrideWithValue(FakeTaskRepository()),
+        if (dashboard)
+          profileAccountProvider.overrideWith((ref) => Stream.value(null)),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: UncontrolledProviderScope(
+          container: container,
+          child: Navigator(
+            key: navigator,
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (_) => dashboard
+                  ? AppShell(
+                      email: 'finance@example.test',
+                      onSignOut: () async {},
+                    )
+                  : const FinanceAccountsScreen(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _settle(tester);
+  }
+
+  Future<void> unmount(WidgetTester tester) async {
+    AppToast.dismiss();
+    await tester.pumpWidget(const SizedBox.shrink());
+    lifecycle.beginClose();
+    _container?.dispose();
+    _container = null;
+    await tester.runAsync(database.close);
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  }
+
+  Future<List<Map<String, Object?>>> rows(String table) =>
+      database.runOperation((db) => db.query(table, orderBy: 'id'));
+
+  Future<List<FinanceAccount>> accounts() async => (await rows(
+    FinanceSchema.accountsTable,
+  )).map(FinanceAccount.fromMap).toList();
+}
+
+void main() {
+  sqfliteFfiInit();
+  late Directory directory;
+  late DatabaseFactory? previousFactory;
+  late _FinanceHarness harness;
+
+  setUp(() async {
+    previousFactory = databaseFactoryOrNull;
+    directory = await Directory.systemTemp.createTemp('finance_integration_');
+    // Use a dedicated factory so the native SQLite callbacks run in the widget
+    // test isolate and the tests can settle frames without wall-clock polling.
+    final factory = createDatabaseFactoryFfi(noIsolate: true);
+    await factory.setDatabasesPath(directory.path);
+    databaseFactory = factory;
+    harness = _FinanceHarness(DatabaseService.forUser('finance-test'));
+    await harness.database.database;
+    addTearDown(() async {
+      try {
+        await harness.database.close();
+      } finally {
+        databaseFactory = previousFactory;
+        await directory.delete(recursive: true);
+      }
+    });
+  });
+
+  void financeTest(
+    String description,
+    Future<void> Function(WidgetTester tester) body,
+  ) {
+    testWidgets(description, (tester) async {
+      try {
+        await body(tester);
+      } finally {
+        await harness.unmount(tester);
+      }
+    });
+  }
+
+  financeTest(
+    'Dashboard launches the persisted account lifecycle on the session Navigator',
+    (tester) async {
+      await harness.mount(tester, dashboard: true);
+      expect(find.byType(DashboardScreen), findsOneWidget);
+      final expense = find.text('Expense');
+      await tester.scrollUntilVisible(
+        expense,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(DashboardScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await _tap(tester, expense);
+      expect(find.text('No active accounts'), findsOneWidget);
+      _expectSummary(0, active: 0, archived: 0);
+
+      await _draft(tester, 'Savings reserve', 'Savings', '10000.01');
+      expect(
+        Navigator.of(tester.element(find.byType(AddFinanceAccountScreen))),
+        same(harness.navigator.currentState),
+      );
+      await _tap(tester, find.widgetWithText(InkWell, 'Bank details'));
+      await _enter(tester, 'Bank name (optional)', 'Test bank');
+      await _enter(tester, 'Last four digits (optional)', '0042');
+      await _tap(tester, _create);
+      final savings = (await harness.accounts()).single;
+      expect(savings.name, 'Savings reserve');
+      expect(savings.type, FinanceAccountType.savings);
+      expect(savings.bankName, 'Test bank');
+      expect(savings.lastFourDigits, '0042');
+      expect(savings.createdAt, _today.toUtc());
+      expect(savings.openingBalanceDate, DateTime.utc(2026, 12, 10));
+      expect(savings.openingBalancePaise, 1000001);
+
+      await _draft(tester, 'Daily cash', 'Cash', '2000');
+      await _tap(tester, _create);
+      final cash = (await harness.accounts()).singleWhere(
+        (account) => account.name == 'Daily cash',
+      );
+      expect(cash.type, FinanceAccountType.cash);
+      expect(cash.openingBalancePaise, 200000);
+      _expectSummary(1200001, active: 2, archived: 0);
+      expect(await harness.rows(FinanceSchema.transactionsTable), isEmpty);
+
+      await _action(tester, savings.name, 'Edit');
+      expect(
+        Navigator.of(tester.element(find.byType(EditFinanceAccountScreen))),
+        same(harness.navigator.currentState),
+      );
+      await _enter(tester, _amountLabel, '15000.01');
+      await _tap(tester, _save);
+      _expectSummary(1700001, active: 2, archived: 0);
+
+      await _action(tester, savings.name, 'Archive');
+      _expectSummary(200000, active: 1, archived: 1);
+      final beforeReopen = await harness.rows(FinanceSchema.accountsTable);
+      final archived = FinanceAccount.fromMap(
+        beforeReopen.singleWhere((row) => row['id'] == savings.id),
+      );
+      expect(
+        archived.toMap(),
+        savings
+            .copyWith(
+              openingBalancePaise: 1500001,
+              isArchived: true,
+              updatedAt: archived.updatedAt,
+            )
+            .toMap(),
+      );
+      expect(
+        beforeReopen.singleWhere((row) => row['id'] == cash.id),
+        cash.toMap(),
+      );
+
+      await harness.unmount(tester);
+      harness = _FinanceHarness(DatabaseService.forUser('finance-test'));
+      await tester.runAsync(() => harness.database.database);
+      await harness.mount(tester);
+      expect(await harness.rows(FinanceSchema.accountsTable), beforeReopen);
+      _expectSummary(200000, active: 1, archived: 1);
+      await _tap(tester, find.text('Archived (1)'));
+      await _action(tester, savings.name, 'Restore');
+      _expectSummary(1700001, active: 2, archived: 0);
+      final restored = (await harness.accounts()).singleWhere(
+        (account) => account.id == savings.id,
+      );
+      expect(
+        restored.toMap(),
+        archived
+            .copyWith(isArchived: false, updatedAt: restored.updatedAt)
+            .toMap(),
+      );
+      expect(await harness.rows(FinanceSchema.transactionsTable), isEmpty);
+    },
+  );
+
+  financeTest(
+    'archiving and restoring one persisted paise changes aggregate overflow',
+    (tester) async {
+      await harness.mount(tester);
+      await _draft(
+        tester,
+        'Maximum savings',
+        'Savings',
+        MoneyUtils.toPlainRupees(MoneyUtils.maxAbsPaise),
+      );
+      await _tap(tester, _create);
+      _expectSummary(MoneyUtils.maxAbsPaise, active: 1, archived: 0);
+      await _draft(tester, 'One paise', 'Cash', '0.01');
+      await _tap(tester, _create);
+      expect(find.text('Total unavailable'), findsOneWidget);
+      expect(
+        find.text('The total exceeds the supported amount range.'),
+        findsOneWidget,
+      );
+      final before = await harness.accounts();
+      expect(
+        before.map((account) => account.openingBalancePaise),
+        unorderedEquals([MoneyUtils.maxAbsPaise, 1]),
+      );
+
+      await _action(tester, 'One paise', 'Archive');
+      _expectSummary(MoneyUtils.maxAbsPaise, active: 1, archived: 1);
+      await _tap(tester, find.text('Archived (1)'));
+      await _action(tester, 'One paise', 'Restore');
+      expect(find.text('Total unavailable'), findsOneWidget);
+      final after = await harness.accounts();
+      expect(
+        after.map((account) => account.id),
+        before.map((account) => account.id),
+      );
+      expect(
+        after.map((account) => account.openingBalancePaise),
+        before.map((account) => account.openingBalancePaise),
+      );
+      expect(after.where((account) => account.isArchived), isEmpty);
+    },
+  );
+
+  financeTest(
+    'normalized duplicate creation and edits leave SQLite rows intact',
+    (tester) async {
+      await harness.mount(tester);
+      final original = await harness.repository.createAccount(
+        makeAccount('first', name: 'Travel Fund'),
+      );
+      final other = await harness.repository.createAccount(
+        makeAccount('second', name: 'Emergency Fund'),
+      );
+      await _tap(tester, find.byTooltip('Refresh accounts'));
+      final before = await harness.rows(FinanceSchema.accountsTable);
+      const duplicate = 'An account with this name and type already exists.';
+
+      await _draft(tester, '  trAVEL   fund  ', 'Savings', '0.01');
+      await _tap(tester, _create);
+      expect(find.text(duplicate), findsOneWidget);
+      expect(await harness.rows(FinanceSchema.accountsTable), before);
+      await _enter(tester, _nameLabel, 'Holiday Fund');
+      await _tap(tester, _create);
+      expect(
+        (await harness.accounts())
+            .singleWhere((account) => account.name == 'Holiday Fund')
+            .openingBalancePaise,
+        1,
+      );
+
+      await _action(tester, other.name, 'Edit');
+      await _enter(tester, _nameLabel, ' TRAVEL   FUND ');
+      final beforeEdit = await harness.rows(FinanceSchema.accountsTable);
+      await _tap(tester, _save);
+      expect(find.text(duplicate), findsOneWidget);
+      expect(await harness.rows(FinanceSchema.accountsTable), beforeEdit);
+      expect(await harness.repository.getAccountById(original.id), isNotNull);
+    },
+  );
+
+  financeTest(
+    'a future opening date is rejected by the form and SQLite repository',
+    (tester) async {
+      await harness.mount(tester);
+      await _draft(tester, 'Yesterday savings', 'Savings', '1.23');
+      harness.now = DateTime(2026, 12, 9, 23, 50);
+      await _tap(tester, _create);
+      expect(
+        find.text('Opening balance date cannot be in the future.'),
+        findsOneWidget,
+      );
+      expect(await harness.accounts(), isEmpty);
+
+      final notifier = harness.container.read(
+        financeAccountNotifierProvider.notifier,
+      );
+      await expectLater(
+        notifier.createAccount(
+          makeAccount(
+            'future',
+          ).copyWith(openingBalanceDate: DateTime.utc(2026, 12, 10)),
+        ),
+        throwsA(FinanceAccountValidationError.futureOpeningBalanceDate),
+      );
+      expect(await harness.accounts(), isEmpty);
+      expect(
+        _textField(tester, _nameLabel).controller!.text,
+        'Yesterday savings',
+      );
+      await _tap(tester, _dateButton());
+      final picker = tester.widget<DatePickerDialog>(
+        find.byType(DatePickerDialog),
+      );
+      expect(picker.lastDate, DateTime(2026, 12, 9));
+      await _tap(tester, find.text('OK'));
+      await _tap(tester, _create);
+      final saved = (await harness.accounts()).single;
+      expect(saved.openingBalanceDate, DateTime.utc(2026, 12, 9));
+      expect(saved.openingBalancePaise, 123);
+    },
+  );
+
+  financeTest(
+    'a transfer arriving during Edit protects both opening fields and transaction references',
+    (tester) async {
+      await harness.mount(tester);
+      final source = await harness.repository.createAccount(
+        makeAccount('source', name: 'Source savings'),
+      );
+      final destination = await harness.repository.createAccount(
+        makeAccount('destination', name: 'Destination savings'),
+      );
+      await _tap(tester, find.byTooltip('Refresh accounts'));
+      await _action(tester, destination.name, 'Edit');
+      expect(_textField(tester, _amountLabel).enabled, isTrue);
+      expect(tester.widget<TextButton>(_dateButton()).onPressed, isNotNull);
+      await _enter(tester, _nameLabel, 'Renamed destination');
+      await _enter(tester, _amountLabel, '123.45');
+      await harness.database.runOperation(
+        (db) =>
+            insertTransfer(db, source: source.id, destination: destination.id),
+      );
+      final history = await harness.rows(FinanceSchema.transactionsTable);
+      final before = await harness.rows(FinanceSchema.accountsTable);
+      await _tap(tester, _save);
+      expect(find.text('Opening balance protected'), findsOneWidget);
+      expect(_textField(tester, _amountLabel).enabled, isFalse);
+      expect(tester.widget<TextButton>(_dateButton()).onPressed, isNull);
+      expect(_textField(tester, _amountLabel).controller!.text, '123.45');
+      expect(await harness.rows(FinanceSchema.accountsTable), before);
+
+      await _tap(
+        tester,
+        find.widgetWithText(TextButton, 'Use saved opening details'),
+      );
+      await _tap(tester, _save);
+      final changed = (await harness.accounts()).singleWhere(
+        (account) => account.id == destination.id,
+      );
+      expect(changed.name, 'Renamed destination');
+      expect(changed.openingBalancePaise, destination.openingBalancePaise);
+      expect(changed.openingBalanceDate, destination.openingBalanceDate);
+      await _action(tester, source.name, 'Edit');
+      expect(_textField(tester, _amountLabel).enabled, isFalse);
+      expect(tester.widget<TextButton>(_dateButton()).onPressed, isNull);
+      harness.navigator.currentState!.pop();
+      await _settle(tester);
+
+      await _action(tester, changed.name, 'Archive');
+      await _tap(tester, find.text('Archived (1)'));
+      await _action(tester, changed.name, 'Restore');
+      expect(await harness.rows(FinanceSchema.transactionsTable), history);
+      expect(history.single['account_id'], source.id);
+      expect(history.single['destination_account_id'], destination.id);
+    },
+  );
+
+  financeTest(
+    'a real concurrent write rejects the stale draft until confirmed reload',
+    (tester) async {
+      await harness.mount(tester);
+      final original = await harness.repository.createAccount(
+        makeAccount('reserve', name: 'Original reserve'),
+      );
+      await _tap(tester, find.byTooltip('Refresh accounts'));
+      await _action(tester, original.name, 'Edit');
+      await _enter(tester, _nameLabel, 'Unsaved draft');
+      final latest = await harness.repository.updateAccount(
+        original.copyWith(name: 'Concurrent edit', openingBalancePaise: 123456),
+      );
+      await _tap(tester, _save);
+      expect(find.text('Account changed'), findsOneWidget);
+      expect(_textField(tester, _nameLabel).controller!.text, 'Unsaved draft');
+      expect(await harness.rows(FinanceSchema.accountsTable), [latest.toMap()]);
+
+      final reload = find.widgetWithText(TextButton, 'Reload account');
+      await _tap(tester, reload);
+      expect(find.text('Reload account?'), findsOneWidget);
+      await _tap(tester, find.widgetWithText(TextButton, 'Keep editing'));
+      expect(_textField(tester, _nameLabel).controller!.text, 'Unsaved draft');
+      await _tap(tester, reload);
+      await _tap(
+        tester,
+        find.widgetWithText(FilledButton, 'Discard and reload'),
+      );
+      expect(_textField(tester, _nameLabel).controller!.text, latest.name);
+      expect(_textField(tester, _amountLabel).controller!.text, '1234.56');
+      await _enter(tester, _nameLabel, 'Recovered reserve');
+      await _tap(tester, _save);
+      final recovered = (await harness.accounts()).single;
+      expect(
+        recovered.toMap(),
+        latest
+            .copyWith(name: 'Recovered reserve', updatedAt: recovered.updatedAt)
+            .toMap(),
+      );
+      _expectSummary(123456, active: 1, archived: 0);
+    },
+  );
+
+  financeTest(
+    'committed creates and archives stay visible after failed refresh and recover on retry',
+    (tester) async {
+      final repository = _ReadFailureRepository(
+        databaseService: harness.database,
+        clock: () => harness.now,
+      );
+      await harness.mount(tester, repository: repository);
+      await _draft(tester, 'Offline cash', 'Cash', '-20.01');
+      repository.failNextRead = true;
+      await _tap(tester, _create);
+
+      final error = find.text('Unable to refresh accounts.');
+      expect(error, findsOneWidget);
+      expect(find.byType(AddFinanceAccountScreen), findsNothing);
+      expect(find.text('Offline cash'), findsOneWidget);
+      _expectSummary(-2001, active: 1, archived: 0);
+      final saved = (await harness.accounts()).single;
+      expect(saved.openingBalancePaise, -2001);
+      await _tap(tester, find.widgetWithText(TextButton, 'Retry'));
+      expect(error, findsNothing);
+      expect(await harness.rows(FinanceSchema.accountsTable), [saved.toMap()]);
+
+      repository.failNextRead = true;
+      await _action(tester, saved.name, 'Archive');
+      expect(error, findsOneWidget);
+      _expectSummary(0, active: 0, archived: 1);
+      final archived = (await harness.accounts()).single;
+      expect(
+        archived.toMap(),
+        saved.copyWith(isArchived: true, updatedAt: archived.updatedAt).toMap(),
+      );
+      await _tap(tester, find.widgetWithText(TextButton, 'Retry'));
+      expect(error, findsNothing);
+      await _tap(tester, find.text('Archived (1)'));
+      expect(find.text(saved.name), findsOneWidget);
+      expect(await harness.rows(FinanceSchema.accountsTable), [
+        archived.toMap(),
+      ]);
+      expect(repository.failures, 2);
+    },
+  );
+}

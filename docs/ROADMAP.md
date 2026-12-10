@@ -1,6 +1,6 @@
 # Life Saarthi — Development Roadmap
 
-## Current development milestone
+## Completed development milestone
 
 ### 9.14 — Finance Account Providers, UI & Navigation
 
@@ -28,11 +28,11 @@ Implement the first visible Finance Module using Riverpod, the existing Finance 
 - [x] Support light and dark themes.
 - [x] Prevent duplicate form submissions.
 - [x] Add provider, widget and navigation regression tests for the implemented steps.
-- [ ] 9.14.10 — Automated Finance Integration Tests.
-- [ ] 9.14.11 — Final Android Verification.
-- [ ] 9.14.12 — Final Finance Milestone Closure.
+- [x] 9.14.10 — Automated Finance Integration Tests. See [verification results](DEVELOPMENT_LOG.md#91410--automated-finance-integration-tests).
+- [x] 9.14.11 — Final Android Verification. The developer reported 20 of 20 checks passed. See the [Android results](DEVELOPMENT_LOG.md#91411--final-android-verification).
+- [x] 9.14.12 — Final Finance Milestone Closure. See the [closure record](DEVELOPMENT_LOG.md#91412--final-finance-milestone-closure).
 
-Acceptance criteria: Users can open the Finance tab and successfully create, view, edit, archive and restore financial accounts while maintaining financial data integrity and user isolation.
+Milestone 9.14 closed on **2026-12-10**. Acceptance review verified both Finance entry points, the full account lifecycle, accurate opening balance totals, persistence and user isolation. Final host verification passed **445 regression tests** with zero analyzer issues and clean Dart formatting and Git whitespace checks. Step 9.14.10 passed **243 focused tests** and two consecutive **15-test integration and session runs**.
 
 Approved execution order from 9.14.05 onward: **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. Step 9.14.08 was advanced alongside the Finance Accounts visual refinement. The Add Account visual refinement followed under the existing Step 9.14.05B identifier.
 
@@ -150,7 +150,7 @@ Do not begin either milestone until explicitly approved.
 
 ## Roadmap management
 
-- Step 9.14 is the next planned implementation milestone.
+- Milestone 9.14 is complete. M-04 Task Protection is the first pending enhancement listed in the roadmap. No execution order has been approved for the subsequent enhancements.
 - The execution order of subsequent enhancements requires user approval.
 - Additional recovered requirements may be appended later.
 - Do not invent missing historical milestones.

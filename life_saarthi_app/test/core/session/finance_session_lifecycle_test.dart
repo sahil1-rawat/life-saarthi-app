@@ -274,6 +274,63 @@ void main() {
     },
   );
 
+  test(
+    'Finance saves independently in two authenticated files and reloads the original account',
+    () async {
+      final first = await openSession('isolation-a');
+      expect((await loadAccounts(first)).accounts, isEmpty);
+      final fixture = makeAccount(
+        'same-id',
+        name: 'Shared savings',
+      ).copyWith(openingBalanceDate: DateTime.utc(2020));
+      final original = await notifierOf(first).createAccount(fixture);
+      final updated = await notifierOf(first).updateAccount(
+        original.copyWith(openingBalancePaise: 123456, lastFourDigits: '0042'),
+      );
+      final firstPath = await first.databaseService.runOperation(
+        (db) async => db.path,
+      );
+      final firstRepository = repositoryOf(first);
+      await first.close();
+      await expectLater(firstRepository.getAccounts(), sessionEnded);
+
+      final second = await openSession('isolation-b');
+      expect(second.container, isNot(same(first.container)));
+      expect((await loadAccounts(second)).accounts, isEmpty);
+      final other = await notifierOf(
+        second,
+      ).createAccount(fixture.copyWith(openingBalancePaise: -321));
+      final secondPath = await second.databaseService.runOperation(
+        (db) async => db.path,
+      );
+      expect(secondPath, isNot(firstPath));
+      expect(await File(firstPath).exists(), isTrue);
+      expect(await File(secondPath).exists(), isTrue);
+      expect(
+        (await loadAccounts(second)).accounts.single.toMap(),
+        other.toMap(),
+      );
+      await second.close();
+
+      final reopened = await openSession('isolation-a');
+      expect(reopened.container, isNot(same(first.container)));
+      expect(
+        await reopened.databaseService.runOperation((db) async => db.path),
+        firstPath,
+      );
+      expect(
+        (await loadAccounts(reopened)).accounts.single.toMap(),
+        updated.toMap(),
+      );
+      expect(
+        await reopened.databaseService.runOperation(
+          (db) => db.query(FinanceSchema.accountsTable),
+        ),
+        [updated.toMap()],
+      );
+    },
+  );
+
   for (final archive in [true, false]) {
     test(
       'session close drains an admitted ${archive ? 'archive' : 'restore'}',
