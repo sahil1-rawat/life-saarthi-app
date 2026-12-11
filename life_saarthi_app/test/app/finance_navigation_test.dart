@@ -153,6 +153,9 @@ Future<void> _expense(WidgetTester tester) async {
         )
         .first,
   );
+  await tester.ensureVisible(expense);
+  await tester.pumpAndSettle();
+  expect(expense.hitTestable(), findsOneWidget);
   await tester.tap(expense);
   await tester.pumpAndSettle();
 }
