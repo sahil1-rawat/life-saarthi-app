@@ -540,6 +540,14 @@ The developer confirmed **TC-01 through TC-24 all passed** on a physical Android
 
 The final checkpoint rerun passed **597 Flutter tests**. Analysis reported zero issues, all seven changed Dart files passed formatting verification, and Git whitespace checks passed. Review against `feed0fe70b75648919bda59350c9b06fe7aefc83` confirmed that the implementation uses the existing local repository and session architecture. The intermediate Edit checkpoint is retained in history.
 
+## 2026-12-12 — Parent-level Android QA and app-wide coverage
+
+- Approved sub-steps now finish with focused and full host verification, source review, and a local implementation checkpoint. Physical Android testing is requested once at the parent roadmap gate, after approved implementation and integration work. The parent gate includes the full automated suites, a security and data-integrity review, a verified release APK, and a consolidated physical checklist. The final stable checkpoint follows recorded physical verification.
+- The [test coverage matrix](TEST_COVERAGE_MATRIX.md) inventories implemented app modules, shared SQLite and session infrastructure, Firestore, and the Python backend. It distinguishes existing host coverage, open gaps, and physical or external verification. Prior Android evidence remains in its original entries, including the combined 24/24 result for 9.15.10 and 9.15.11.
+- This checkpoint adds host regressions for authentication duplicate submission and disposal, the time API and backend UTC timestamp contract, and Insights local date boundaries. The tests use fakes, a mock HTTP client, or the local handler. No API requests, Firestore operations, dependencies, schema changes, or Firebase rules changes were introduced.
+- The existing Firestore emulator suite was inventoried. Its Node test dependencies and emulator were not provisioned in this checkout. No physical test was requested for this policy checkpoint. Parent-level Android QA for 9.15 remains pending.
+- Verification passed for **8 focused Flutter tests**, **605 full Flutter regression tests** (597 baseline plus eight new cases), and **1 Python backend test** with `python -B -m unittest -v` from `life_saarthi_backend/`. `flutter analyze --no-pub` reported zero issues. Formatting passed on all three new Dart files, and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

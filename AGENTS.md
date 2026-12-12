@@ -117,27 +117,31 @@ package:life_saarthi_app/core/utils/app_logger_utils.dart
 
 ## 10. Testing standards
 
-Add meaningful tests for new functionality, including relevant:
-- Unit tests
-- Repository tests
-- Riverpod provider tests
-- Widget tests
-- Navigation tests
-- Database migration tests
-- Session lifecycle and user-isolation tests
+Maintain the [app-wide test coverage matrix](docs/TEST_COVERAGE_MATRIX.md). Review every implemented module and record tested scenarios, missing coverage, host environment requirements, and physical-device limitations. Prioritize gaps by user impact and risk.
 
-Test success cases, failure cases, boundary values, concurrency, and disposal behavior where applicable.
+Use unit, widget, integration, provider, and SQLite-backed tests where appropriate. Cover authentication and session management, CRUD and persistence, migrations, offline behavior, navigation and duplicate actions, validation and recovery, security and cross-account isolation, responsive layouts and accessibility, light and dark themes, resource disposal and unnecessary rebuilds, concurrency and stale operations, and existing APIs and Firebase contracts where applicable. Use isolated fixtures and host-supported mocks or emulators.
 
-From life_saarthi_app/, use:
-- dart format on changed Dart files
-- flutter analyze
-- flutter test
+### Individual roadmap sub-steps
 
-Run Firestore security tests when changes affect Firestore rules or synchronization contracts.
+1. Implement the approved scope and add meaningful automated coverage for its applicable acceptance criteria.
+2. From `life_saarthi_app/`, run focused tests and the complete `flutter test --no-pub` regression suite. Run relevant host-supported integration suites, including Firestore security tests when rules or sync contracts are affected.
+3. Run `dart format` on changed Dart files, `flutter analyze --no-pub`, and `git diff --check`.
+4. Review security, performance, data integrity, session isolation, and disposal of resources.
+5. After host checks pass, create a local implementation checkpoint and record the actual results.
+6. Keep physical verification pending at the parent roadmap step. Continue through the next approved sub-step without requesting physical Android testing.
 
-Do not remove or weaken existing tests merely to make the suite pass.
+Pause for a blocking regression, an unsafe architectural change, or a decision that requires approval.
 
-Never report tests as passed unless they were actually executed successfully. Distinguish automated verification from manual Android verification.
+### Major roadmap completion gate
+
+After the approved implementation sub-steps of a major roadmap step such as 9.15, 9.16, or 9.17 are complete:
+
+1. Run the complete app regression suite and all available integration suites. Record any blocked or skipped checks with reasons.
+2. Review security, performance, data integrity, and unnecessary API calls, Firestore operations, or database queries. Run Flutter analysis, Dart formatting verification, and Git whitespace checks.
+3. Build and verify one final Android release APK. Prepare one consolidated physical Android checklist covering the major step and relevant app-wide regressions.
+4. Request physical Android verification only at this gate. Record actual device results before creating the final local stable checkpoint.
+
+Preserve existing test assertions and prior physical QA history. Add scenarios with clear acceptance or regression value. Report only checks actually executed successfully as passed. Record host and physical Android evidence separately.
 
 ## 11. Git safety
 
@@ -145,7 +149,7 @@ Never report tests as passed unless they were actually executed successfully. Di
 - Preserve existing uncommitted user changes.
 - Do not use destructive Git commands without explicit approval.
 - Review changed files and diffs before proposing a commit.
-- Do not commit or push unless explicitly authorized.
+- Create the local implementation and final stable checkpoints required by the approved QA workflow. Other commits, pushing, and publishing require explicit authorization.
 - Use descriptive Conventional Commit messages.
 - Do not commit secrets, temporary files, or accidental generated artifacts.
 

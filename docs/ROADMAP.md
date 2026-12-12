@@ -2,6 +2,8 @@
 
 ## Active development milestone
 
+Each approved sub-step closes with host verification and a local implementation checkpoint. Physical Android QA happens once per major roadmap step, after implementation and automated integration checks. See the [QA workflow](../AGENTS.md#10-testing-standards) and [app-wide coverage matrix](TEST_COVERAGE_MATRIX.md).
+
 ### 9.15 — Finance Category Management
 
 - [x] 9.15.01 — Category Model Serialization and Validation. See [verification results](DEVELOPMENT_LOG.md#91501--finance-category-model-serialization-and-validation).
@@ -17,10 +19,10 @@
 - [x] 9.15.11 — Archive and Restore Categories. Verified version-checked actions, transaction reference preservation, and all 24 combined Android cases, including the archived-duplicate follow-up. See the [combined Android QA](DEVELOPMENT_LOG.md#combined-physical-android-qa).
 - [ ] 9.15.12 — Search, Filtering and Navigation.
 - [ ] 9.15.13 — Automated Integration Tests.
-- [ ] 9.15.14 — Android Verification.
-- [ ] 9.15.15 — Final Milestone Closure and Git Push.
+- [ ] 9.15.14 — Android Verification for the full 9.15 milestone. After 9.15.12 and 9.15.13, run the full host gate, verify one release APK, and request one consolidated physical Android QA run.
+- [ ] 9.15.15 — Final Milestone Closure and Git Push. Create the final local stable checkpoint after physical verification. Push only with explicit authorization.
 
-Eleven of the 15 Category Management steps are complete. The next planned step is 9.15.12 — Search, Filtering and Navigation.
+Eleven of the 15 Category Management steps are complete. The next planned step is 9.15.12 — Search, Filtering and Navigation. Physical verification is pending at the 9.15 parent gate. The earlier 24/24 Android run remains part of the QA history for Steps 9.15.10 and 9.15.11.
 
 ## Completed development milestone
 
