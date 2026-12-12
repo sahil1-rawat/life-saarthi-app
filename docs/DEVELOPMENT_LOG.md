@@ -97,7 +97,7 @@ Paths in this table are relative to `life_saarthi_app/`. Verification for comple
 - Root `AGENTS.md`, `docs/ROADMAP.md`, and this log record the project's development standards and verification history.
 - The Finance Account Management milestone is **9.14 — Finance Account Providers, UI & Navigation**. Steps 9.14.01 through 9.14.09 and Steps 9.14.05A, 9.14.05B and 9.14.04A are complete. The approved sequence from 9.14.05 is **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. The developer reported passing all nine Edit Account Android checks and completing M-07 and Archive and Restore Android verification. Steps 9.14.10 through 9.14.12 are complete. The final evidence appears in the entries below. See [ROADMAP.md](ROADMAP.md) for the full requirements and acceptance criteria.
 - M-04, M-05, M-06, 9.30-A and 9.30-B remain planned. The roadmap retains every original substep.
-- The active Finance milestone is **9.15 — Finance Category Management**. Steps 9.15.01 through 9.15.08 are verified. Steps 9.15.09 through 9.15.15 are pending.
+- The active Finance milestone is **9.15 — Finance Category Management**. Steps 9.15.01 through 9.15.09 are complete. Steps 9.15.10 through 9.15.15 remain pending, including the deferred TC-09 physical check in 9.15.11.
 
 ## 9.14.01 — Finance Account Repository Provider
 
@@ -474,6 +474,38 @@ Individual outcomes for the other checks and device details were not supplied. T
 - Lifecycle review found no retained route-owned resources or new manual subscriptions. The session disposes its provider container and drains accepted database work. Automated coverage exercises provider disposal, pending requests, and switching sessions. This review used source and automated tests. Android heap and live network profiling were outside this run.
 - Tapping an already selected filter or layout now leaves the screen state unchanged. The screen test verifies that the summary widget is retained across those taps.
 - Final checkpoint verification on 2026-12-12 passed all **575 Flutter regression tests**. `flutter analyze --no-pub` reported zero issues. Dart formatting and Git whitespace checks passed. The checkpoint includes the local Step 9.15.07 session prerequisite and Step 9.15.08, based on `93a99d8`.
+
+## 9.15.09 — Add Custom Category and Icon Selection
+
+Implementation builds on local checkpoint `1d5522b9d32d702f3664681e5c97e36a931011a4`.
+
+- The Add Category route starts with the current Income or Expense filter and a generic icon. The form, icon sheet, and discard dialog use the existing authenticated session Navigator. The sheet offers all 22 catalog icons plus the generic choice with explicit labels and selected states. The registry retains constant Material icons and existing persisted string keys, including the fallback for unknown legacy keys.
+- Draft values stay local. The form confirms discard only when a name, type, or icon differs from its initial value. It preserves draft values after validation and write failures. Active and archived name conflicts get separate messages. User Back and repeated Save taps are guarded during a pending write, and mounted and session checks suppress late navigation.
+- Saving uses the existing UUID dependency, category notifier, and SQLite v6 repository transaction. The form returns the committed row and Categories selects its Active type while keeping the List/Grid preference. The notifier merges the row before reconciliation, so a failed list refresh exposes its own retry and leaves the save successful. No schema, Firebase, networking, or dependency changes were needed.
+- Regression coverage exercises draft discard and cancellation, picker and route guards, a refresh failure after commit, retry after a rejected write, account switching, persisted icon keys, narrow and short displays, keyboard and system insets, and 2× text. The production session integration tests use SQLite FFI and stubbed Firebase platform boundaries.
+- Added **11 tests**. The Categories, navigation, and SQLite session run passed **47 tests**. The final focused Finance, navigation, responsive layout, session, and database lifecycle run passed **390 tests**. The full `flutter test --no-pub` suite passed **586 tests**, up from 575. `flutter analyze --no-pub` reported zero issues. Dart formatting and `git diff --check` passed.
+- `flutter build apk --release --no-pub` produced a local 56.9 MB APK using the existing signing configuration. Android SDK tools verified the APK signature and the arm64-v8a, armeabi-v7a, and x86_64 libraries. Release icon tree shaking reduced Material Icons from 1,645,184 to 16,664 bytes. Flutter reported future support warnings for the existing Gradle 8.14.0 and Android Gradle Plugin 8.11.1.
+- Source review confirmed that the route disposes its text controller, guards late modal callbacks, and keeps draft changes out of the category provider. All 22 stored keys, icon constants, and accents match the stable checkpoint.
+
+### Final Android QA
+
+The developer reported **19 physical Android cases**, with **18 passed, 0 failed, 1 skipped, and 0 pending** for this run.
+
+| Case | Reported outcome |
+|---|---|
+| TC-09 — Archived duplicate | Skipped. Physical verification deferred to Step 9.15.11. |
+| TC-11 — Rapid taps | Pass |
+| TC-13 — Offline creation | Pass |
+| TC-14 — Persistence | Pass |
+| TC-15 — Account isolation | Pass |
+| TC-18 — Navigation stack | Pass |
+
+The other passing cases are recorded in the reported aggregate. TC-09 retains automated coverage in the category repository and Add Category widget tests. During Step 9.15.11, archive a category on Android and attempt to add a category with the same normalized name and type. Verify the archived-specific error, retention of the form values, and absence of a new row. Record the physical result against TC-09.
+
+### Local checkpoint verification
+
+- The full Flutter regression rerun passed **586 tests**. `flutter analyze --no-pub` reported zero issues. Dart formatting passed on all seven changed Dart files, and `git diff --check` passed.
+- Review against `1d5522b9d32d702f3664681e5c97e36a931011a4` found no added API requests, Firestore operations, dependencies, SQLite schema changes, or Firebase rules changes. The Add form uses the existing session-scoped category notifier and SQLite path. The three pre-existing generated plugin entries were kept outside the checkpoint.
 
 ## Before implementation
 

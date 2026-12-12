@@ -9,6 +9,7 @@ import '../providers/finance_category_notifier.dart';
 import '../widgets/finance_category_card.dart';
 import '../widgets/finance_category_summary.dart';
 import '../widgets/finance_dashboard_colors.dart';
+import 'add_finance_category_screen.dart';
 
 class FinanceCategoriesScreen extends ConsumerStatefulWidget {
   const FinanceCategoriesScreen({super.key});
@@ -24,6 +25,7 @@ class _FinanceCategoriesScreenState
   FinanceCategoryLayout _layout = FinanceCategoryLayout.grid;
   bool _archived = false;
   bool _retryingDefaults = false;
+  bool _openingAdd = false;
 
   bool _canRequest(
     FinanceCategoryState categories,
@@ -46,6 +48,35 @@ class _FinanceCategoriesScreenState
   Future<void> _refresh() async {
     if (!_canRequestNow()) return;
     await ref.read(financeCategoryNotifierProvider.notifier).refresh();
+  }
+
+  Future<void> _openAdd() async {
+    if (_openingAdd || !_canRequestNow()) return;
+    if (ref.read(financeCategoryInitializationProvider).status ==
+        FinanceCategoryInitializationStatus.idle) {
+      return;
+    }
+    final lifecycle = ref.read(userSessionLifecycleProvider);
+    final initialType = _type;
+    setState(() => _openingAdd = true);
+    FinanceCategory? committed;
+    try {
+      committed = await Navigator.of(context).push<FinanceCategory>(
+        MaterialPageRoute(
+          builder: (_) => AddFinanceCategoryScreen(initialType: initialType),
+        ),
+      );
+    } finally {
+      if (mounted && !lifecycle.isClosing) {
+        setState(() {
+          _openingAdd = false;
+          if (committed != null) {
+            _type = committed.type;
+            _archived = false;
+          }
+        });
+      }
+    }
   }
 
   Future<void> _retryDefaults() async {
@@ -113,6 +144,9 @@ class _FinanceCategoriesScreenState
                         children: [
                           _CategoryHeader(
                             onRefresh: canRequest ? _refresh : null,
+                            onAdd: canRequest && !isPreparing && !_openingAdd
+                                ? _openAdd
+                                : null,
                           ),
                           if (hasSnapshot && showCollection)
                             FinanceCategorySummary(
@@ -313,9 +347,10 @@ class _FinanceCategoriesScreenState
 }
 
 class _CategoryHeader extends StatelessWidget {
-  const _CategoryHeader({this.onRefresh});
+  const _CategoryHeader({this.onRefresh, this.onAdd});
 
   final VoidCallback? onRefresh;
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -348,6 +383,18 @@ class _CategoryHeader extends StatelessWidget {
               onPressed: onRefresh,
               style: buttonStyle,
               icon: const Icon(Icons.refresh_rounded),
+            ),
+            IconButton.filled(
+              tooltip: 'Add Category',
+              onPressed: onAdd,
+              style: IconButton.styleFrom(
+                backgroundColor: colors.accent,
+                foregroundColor: colors.onAccent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: const Icon(Icons.add_rounded),
             ),
           ],
         ),

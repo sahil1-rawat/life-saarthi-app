@@ -4,16 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_saarthi_app/app/theme/app_theme.dart';
+import 'package:life_saarthi_app/core/session/user_session_lifecycle.dart';
 import 'package:life_saarthi_app/features/finance/data/constants/default_finance_categories.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category_initialization_result.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_category_validation_error.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_category_repository.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_initialization_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_notifier.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/add_finance_category_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_categories_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_category_card.dart';
+import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_category_icon_picker.dart';
+import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_category_icons.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_category_summary.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_dashboard_colors.dart';
 
@@ -42,6 +47,8 @@ class _CategoriesRepository extends Fake implements FinanceCategoryRepository {
   List<FinanceCategory> rows;
   int reads = 0;
   int seeds = 0;
+  int writes = 0;
+  Future<void> Function()? nextWrite;
   Future<List<FinanceCategory>> Function()? nextRead;
   Future<FinanceCategoryInitializationResult> Function()? nextSeed;
 
@@ -74,6 +81,10 @@ class _CategoriesRepository extends Fake implements FinanceCategoryRepository {
 
   @override
   Future<FinanceCategory> createCategory(FinanceCategory category) async {
+    writes++;
+    final write = nextWrite;
+    nextWrite = null;
+    await write?.call();
     rows = [...rows, category];
     return category;
   }
@@ -83,6 +94,7 @@ ProviderContainer _container(_CategoriesRepository repository) =>
     ProviderContainer.test(
       overrides: [
         financeCategoryRepositoryProvider.overrideWithValue(repository),
+        financeCategoryClockProvider.overrideWithValue(() => _time),
       ],
     );
 
@@ -117,6 +129,12 @@ Future<void> _mount(
 Finder _card(FinanceCategory category) => find.byKey(ValueKey(category.id));
 Finder get _summary => find.byType(FinanceCategorySummary);
 Finder get _scroller => find.byType(Scrollable);
+Finder get _add => find.byTooltip('Add Category');
+Finder get _formScreen => find.byType(AddFinanceCategoryScreen);
+Finder get _name => find.byType(TextFormField);
+Finder get _save => find.widgetWithText(FilledButton, 'Save Category');
+Finder get _chooseIcon => find.widgetWithText(FilledButton, 'Choose icon');
+Finder get _picker => find.byType(FinanceCategoryIconPicker);
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   if (finder.evaluate().isEmpty) {
@@ -137,6 +155,332 @@ void _expectSelected(WidgetTester tester, String label) {
 }
 
 void main() {
+  testWidgets(
+    'creates once, returns to matching Active List and preserves a committed save after read failure',
+    (tester) async {
+      final repository = _CategoriesRepository([
+        _custom('Archived expense', archived: true),
+      ]);
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(tester, container);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byTooltip('List view'));
+      await _tap(tester, find.widgetWithText(TextButton, 'Archived'));
+      await tester.ensureVisible(_add);
+      await tester.pumpAndSettle();
+      final open = tester
+          .widget<IconButton>(
+            find.widgetWithIcon(IconButton, Icons.add_rounded),
+          )
+          .onPressed!;
+      open();
+      open();
+      await tester.pumpAndSettle();
+      expect(_formScreen, findsOneWidget);
+      expect(
+        tester
+            .widget<SegmentedButton<FinanceCategoryType>>(
+              find.byType(SegmentedButton<FinanceCategoryType>),
+            )
+            .selected,
+        {FinanceCategoryType.expense},
+      );
+      await tester.enterText(_name, '  My income  ');
+      await _tap(tester, find.text('Income'));
+
+      final pick = tester.widget<FilledButton>(_chooseIcon).onPressed!;
+      pick();
+      pick();
+      await tester.pumpAndSettle();
+      expect(_picker, findsOneWidget);
+      expect(
+        find.byType(ChoiceChip),
+        findsNWidgets(FinanceCategoryIcons.byKey.length + 1),
+      );
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.widgetWithText(ChoiceChip, 'General category'),
+            )
+            .selected,
+        isTrue,
+      );
+      final choose = tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Gifts'))
+          .onSelected!;
+      choose(true);
+      choose(true);
+      await tester.pumpAndSettle();
+      expect(_picker, findsNothing);
+      expect(find.text('Gifts'), findsOneWidget);
+      expect(repository.reads, 1);
+      expect(repository.writes, 0);
+
+      repository.nextRead = () async =>
+          throw StateError('Read failed after commit');
+      await _tap(tester, _save);
+      expect(_formScreen, findsNothing);
+      expect(find.text('Discard changes?'), findsNothing);
+      expect(
+        find.text('Could not save the category. Try again.'),
+        findsNothing,
+      );
+      expect(find.text('Unable to refresh categories.'), findsOneWidget);
+      final saved = repository.rows.singleWhere(
+        (row) => row.name == 'My income',
+      );
+      expect(saved.type, FinanceCategoryType.income);
+      expect(saved.iconKey, 'gifts');
+      expect(saved.isSystem || saved.isArchived, isFalse);
+      expect(
+        tester.widget<FinanceCategoryCard>(_card(saved)).layout,
+        FinanceCategoryLayout.list,
+      );
+      expect(find.text('Income (1)'), findsOneWidget);
+      expect(find.text('Archived expense'), findsNothing);
+      expect(find.text('Custom category'), findsOneWidget);
+      expect(repository.writes, 1);
+      expect(repository.reads, 2);
+      expect(repository.seeds, 1);
+    },
+  );
+
+  testWidgets(
+    'Back leaves an unchanged or reverted draft without confirmation',
+    (tester) async {
+      final repository = _CategoriesRepository();
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(tester, container);
+      await tester.pumpAndSettle();
+      await _tap(tester, _add);
+      await _tap(tester, find.byType(BackButton));
+      expect(_formScreen, findsNothing);
+      expect(find.text('Discard changes?'), findsNothing);
+      await _tap(tester, _add);
+      await tester.enterText(_name, 'temporary');
+      await tester.enterText(_name, '');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_formScreen, findsNothing);
+      expect(find.text('Discard changes?'), findsNothing);
+      expect(repository.writes, 0);
+    },
+  );
+
+  testWidgets(
+    'dirty draft confirms on header and system Back, and picker cancellation preserves its value',
+    (tester) async {
+      final repository = _CategoriesRepository();
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(tester, container);
+      await tester.pumpAndSettle();
+      await _tap(tester, _add);
+      await tester.enterText(_name, 'Keep this draft');
+      await _tap(tester, find.text('Income'));
+      await _tap(tester, _chooseIcon);
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Gifts'));
+      await _tap(tester, _chooseIcon);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Gifts'))
+            .selected,
+        isTrue,
+      );
+      await _tap(tester, find.byType(CloseButton));
+      expect(find.text('Gifts'), findsOneWidget);
+
+      await _tap(tester, find.byType(BackButton));
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await _tap(tester, find.text('Keep editing'));
+      expect(find.text('Keep this draft'), findsOneWidget);
+      expect(find.text('Gifts'), findsOneWidget);
+      expect(
+        tester
+            .widget<SegmentedButton<FinanceCategoryType>>(
+              find.byType(SegmentedButton<FinanceCategoryType>),
+            )
+            .selected,
+        {FinanceCategoryType.income},
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await _tap(tester, find.widgetWithText(FilledButton, 'Discard changes'));
+      expect(_formScreen, findsNothing);
+      expect(repository.writes, 0);
+    },
+  );
+
+  for (final (error, message) in [
+    (
+      FinanceCategoryValidationError.duplicateNameAndType,
+      'An active category already has this name and type.',
+    ),
+    (
+      FinanceCategoryValidationError.archivedDuplicateNameAndType,
+      'An archived category already has this name and type.',
+    ),
+  ]) {
+    testWidgets('rejects blank input and retains draft after ${error.name}', (
+      tester,
+    ) async {
+      final repository = _CategoriesRepository();
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(tester, container);
+      await tester.pumpAndSettle();
+      await _tap(tester, _add);
+      await tester.enterText(_name, '  ');
+      await _tap(tester, _save);
+      expect(find.text('Enter a category name.'), findsOneWidget);
+      expect(repository.writes, 0);
+      await tester.enterText(_name, 'Taken');
+      await _tap(tester, _chooseIcon);
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Gifts'));
+      repository.nextWrite = () async => throw error;
+      await _tap(tester, _save);
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('Taken'), findsOneWidget);
+      expect(find.text('Gifts'), findsOneWidget);
+      expect(repository.rows, isEmpty);
+
+      await _tap(tester, find.text('Income'));
+      expect(find.text(message), findsNothing);
+      await _tap(tester, _save);
+      expect(repository.rows.single.type, FinanceCategoryType.income);
+      expect(repository.rows.single.iconKey, 'gifts');
+    });
+  }
+
+  testWidgets(
+    'a pending save blocks repeat taps and user Back, and failure permits retry',
+    (tester) async {
+      final repository = _CategoriesRepository();
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(tester, container);
+      await tester.pumpAndSettle();
+      await _tap(tester, _add);
+      await tester.enterText(_name, 'Retry me');
+      final pending = Completer<void>();
+      repository.nextWrite = () => pending.future;
+      final save = tester.widget<FilledButton>(_save).onPressed!;
+      save();
+      save();
+      await tester.pumpAndSettle();
+      expect(repository.writes, 1);
+      expect(find.text('Saving category…'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byType(BackButton));
+      expect(_formScreen, findsOneWidget);
+      expect(find.text('Discard changes?'), findsNothing);
+
+      pending.completeError(StateError('Private storage detail'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Could not save the category. Try again.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Private storage detail'), findsNothing);
+      expect(find.text('Retry me'), findsOneWidget);
+      expect(find.text('General category'), findsOneWidget);
+      await _tap(tester, _save);
+      expect(repository.writes, 2);
+      expect(repository.rows.single.name, 'Retry me');
+      expect(repository.rows.single.iconKey, FinanceCategoryIcons.genericKey);
+      expect(_formScreen, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'session replacement during save suppresses stale form completion',
+    (tester) async {
+      final repository = _CategoriesRepository();
+      final first = _container(repository);
+      await _seed(first);
+      await _mount(tester, first);
+      await tester.pumpAndSettle();
+      await _tap(tester, _add);
+      await tester.enterText(_name, 'Private first category');
+      final pending = Completer<void>();
+      repository.nextWrite = () => pending.future;
+      await _tap(tester, _save);
+      first.read(userSessionLifecycleProvider).beginClose();
+      await tester.pumpWidget(const SizedBox());
+      first.dispose();
+
+      final secondRepository = _CategoriesRepository([
+        _custom('Second category'),
+      ]);
+      final second = _container(secondRepository);
+      await _seed(second);
+      await _mount(tester, second);
+      pending.complete();
+      await tester.pumpAndSettle();
+      expect(_formScreen, findsNothing);
+      expect(find.text('Discard changes?'), findsNothing);
+      expect(find.text('Private first category'), findsNothing);
+      expect(find.text('Second category'), findsOneWidget);
+      expect(secondRepository.writes, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final size in [const Size(320, 600), const Size(640, 340)]) {
+    testWidgets('form and picker fit $size with 2× text and system insets', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      tester.view.padding = const FakeViewPadding(
+        top: 20,
+        bottom: 32,
+        left: 24,
+        right: 20,
+      );
+      addTearDown(tester.view.reset);
+      final repository = _CategoriesRepository();
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(
+        tester,
+        container,
+        themeMode: ThemeMode.dark,
+        textScale: 2,
+        reduceMotion: true,
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, _add);
+      await tester.enterText(
+        _name,
+        'A long category name for responsive validation',
+      );
+      tester.view.viewInsets = const FakeViewPadding(bottom: 114);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(_save);
+      await tester.pumpAndSettle();
+      expect(_save.hitTestable(), findsOneWidget);
+      expect(
+        tester.getRect(_save).bottom,
+        lessThanOrEqualTo(size.height - 114),
+      );
+
+      tester.view.viewInsets = const FakeViewPadding();
+      await tester.pumpAndSettle();
+      await _tap(tester, _chooseIcon);
+      final last = find.widgetWithText(ChoiceChip, 'Other expenses');
+      await _tap(tester, last);
+      expect(find.text('Other expenses'), findsOneWidget);
+      await _tap(tester, _save);
+      expect(repository.rows.single.iconKey, 'other_expenses');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('shows all default categories and their live counts in Grid', (
     tester,
   ) async {
@@ -163,7 +507,14 @@ void main() {
     expect(find.text('14 categories'), findsOneWidget);
     expect(find.text('Default category'), findsWidgets);
     expect(find.text('Custom category'), findsNothing);
-    expect(find.byTooltip('Add Category'), findsNothing);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.widgetWithIcon(IconButton, Icons.add_rounded),
+          )
+          .onPressed,
+      isNotNull,
+    );
     expect(find.byType(PopupMenuButton), findsNothing);
     expect(find.byType(TextField), findsNothing);
 

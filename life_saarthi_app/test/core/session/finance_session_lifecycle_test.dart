@@ -17,6 +17,8 @@ import 'package:life_saarthi_app/features/finance/data/constants/default_finance
 import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category_initialization_result.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_category_validation_error.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_category_repository.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_notifier.dart';
@@ -177,6 +179,65 @@ void main() {
     addTearDown(session.close);
     return session;
   }
+
+  test(
+    'custom category creation persists icon keys only in the owning session',
+    () async {
+      final first = await openSession('category-owner');
+      await automaticCategoryResult(first);
+      final notifier = first.container.read(
+        financeCategoryNotifierProvider.notifier,
+      );
+      final draft = FinanceCategory(
+        id: 'custom-category',
+        name: '  Weekend   market  ',
+        type: FinanceCategoryType.expense,
+        iconKey: 'groceries',
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+      );
+      final saved = await notifier.createCategory(draft);
+      expect(
+        first.container
+            .read(financeCategoryNotifierProvider)
+            .activeExpenseCategories
+            .singleWhere((row) => row.id == saved.id)
+            .toMap(),
+        saved.toMap(),
+      );
+      await expectLater(
+        notifier.createCategory(
+          FinanceCategory(
+            id: 'duplicate-custom-category',
+            name: 'weekend market',
+            type: draft.type,
+            iconKey: 'category',
+            createdAt: draft.createdAt,
+            updatedAt: draft.updatedAt,
+          ),
+        ),
+        throwsA(FinanceCategoryValidationError.duplicateNameAndType),
+      );
+      await first.close();
+
+      final second = await openSession('category-other-user');
+      await automaticCategoryResult(second);
+      expect(
+        await second.container
+            .read(financeCategoryRepositoryProvider)
+            .getCategoryById(saved.id),
+        isNull,
+      );
+      await second.close();
+
+      final reopened = await openSession('category-owner');
+      await automaticCategoryResult(reopened);
+      final stored = await reopened.container
+          .read(financeCategoryRepositoryProvider)
+          .getCategoryById(saved.id);
+      expect(stored!.toMap(), saved.toMap());
+    },
+  );
 
   test(
     'workspace opens during automatic seeding and returning users keep their data',

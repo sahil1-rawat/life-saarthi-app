@@ -18,9 +18,11 @@ import 'package:life_saarthi_app/features/finance/presentation/providers/finance
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_initialization_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_repository_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/add_finance_account_screen.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/add_finance_category_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_categories_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_account_type_tile.dart';
+import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_category_icon_picker.dart';
 import 'package:life_saarthi_app/features/insights/presentation/insights_screen.dart';
 import 'package:life_saarthi_app/features/more/presentation/more_screen.dart';
 import 'package:life_saarthi_app/features/tasks/data/repositories/task_sync_queue_repository.dart';
@@ -211,6 +213,43 @@ Future<void> _back(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'Add Category and its modal routes use the authenticated Navigator',
+    (tester) async {
+      final container = _container(
+        _AccountRepository(),
+        categories: _CategoryRepository('Existing category'),
+      );
+      await container
+          .read(financeCategoryInitializationProvider.notifier)
+          .retry();
+      final navigator = await _mount(tester, container);
+      await _select(tester, 'Finance');
+      await tester.tap(find.byTooltip('Categories'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add Category'));
+      await tester.pumpAndSettle();
+      final form = tester.element(find.byType(AddFinanceCategoryScreen));
+      expect(Navigator.of(form), same(navigator.currentState));
+      expect(ProviderScope.containerOf(form, listen: false), same(container));
+      await tester.tap(find.text('Choose icon'));
+      await tester.pumpAndSettle();
+      final picker = tester.element(find.byType(FinanceCategoryIconPicker));
+      expect(Navigator.of(picker), same(navigator.currentState));
+      expect(ProviderScope.containerOf(picker, listen: false), same(container));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Gifts'));
+      await tester.pumpAndSettle();
+      await _back(tester);
+      final dialog = tester.element(find.text('Discard changes?'));
+      expect(Navigator.of(dialog), same(navigator.currentState));
+      await tester.tap(find.widgetWithText(FilledButton, 'Discard changes'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FinanceCategoriesScreen), findsOneWidget);
+      await _back(tester);
+      expect(find.byType(FinanceAccountsScreen), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'Categories opens in the session Navigator and uses its categories',
     (tester) async {
