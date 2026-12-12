@@ -611,6 +611,12 @@ Added `FinanceTransaction` SQLite row encoding and decoding with the existing v6
 
 Host verification passed 31 focused model and schema tests and 617 full Flutter tests. Analysis reported zero issues. Formatting passed on both changed Dart files and Git whitespace checks passed. Physical verification remains at the parent gate.
 
+## 9.16.02 — Atomic creation and editing
+
+Implemented ordinary transaction creation and edits using the session database operation boundary and SQLite transactions. Commands supply a stable ID for retry. A repeated ID is a typed conflict. Amounts remain positive integer paise and the persisted clock version advances monotonically. Creation checks account and category eligibility in the write transaction. Archived references and transactions referenced by refunds or reversals allow note amendments. New, moved or redated rows must satisfy the target account opening date. Failed or stale mutations preserve the committed row.
+
+Eight focused real SQLite cases passed, including duplicate and stale concurrency, archive ordering, opening-balance protection, and rejected changes. The full Flutter suite passed 625 tests, with zero analysis issues. Formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

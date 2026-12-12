@@ -11,7 +11,7 @@ Each approved sub-step closes with host verification and a local implementation 
 Implement an offline, session-scoped repository for ordinary Income and Expense transactions using SQLite v6. Transaction UI and special transaction operations require separate approval.
 
 - [x] 9.16.01 — SQLite mapping and validation. Verified existing row formats, exact paise and UTC millisecond timestamps.
-- [ ] 9.16.02 — Atomic creation and editing. Enforce eligibility, immutable fields, historical references, duplicate identity and optimistic concurrency in SQLite transactions.
+- [x] 9.16.02 — Atomic creation and editing. Verified eligibility, immutable fields, historical references, duplicate identity and optimistic concurrency in SQLite transactions.
 - [ ] 9.16.03 — Lookup, filtered history, and pagination. Use bounded, parameterized queries with stable ordering and review index usage.
 - [ ] 9.16.04 — Derived account balance. Calculate signed balances from stored rows and opening balances, using exact arithmetic and typed unavailable or overflow results.
 - [ ] 9.16.05 — Session integration and parent verification. Verify authenticated scoping, persistence, shutdown and the app-wide host gate. Evaluate applicable Android release smoke checks at the parent level.
