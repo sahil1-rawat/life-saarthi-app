@@ -16,7 +16,9 @@ import 'package:life_saarthi_app/core/session/user_session.dart';
 import 'package:life_saarthi_app/features/finance/data/constants/default_finance_categories.dart';
 import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_category_eligibility.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category_initialization_result.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_category_update_error.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category_validation_error.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
@@ -179,6 +181,204 @@ void main() {
     addTearDown(session.close);
     return session;
   }
+
+  test(
+    'the full category lifecycle preserves history, defaults and account isolation',
+    () async {
+      const owner = 'lifecycle-owner';
+      final session = await openSession(owner);
+      await automaticCategoryResult(session);
+      final notifier = session.container.read(
+        financeCategoryNotifierProvider.notifier,
+      );
+      final repository = session.container.read(
+        financeCategoryRepositoryProvider,
+      );
+      await notifier.refresh();
+      final timestamp = DateTime.utc(2026).millisecondsSinceEpoch;
+      final category = await notifier.createCategory(
+        FinanceCategory(
+          id: 'lifecycle-custom',
+          name: 'Travel fixture',
+          type: FinanceCategoryType.expense,
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        ),
+      );
+      await repositoryOf(
+        session,
+      ).createAccount(makeAccount('lifecycle-account'));
+      final transaction = <String, Object?>{
+        'id': 'lifecycle-expense',
+        'account_id': 'lifecycle-account',
+        'category_id': category.id,
+        'transaction_type': 'expense',
+        'amount_paise': 5000,
+        'transaction_date_ms': timestamp,
+        'created_at_ms': timestamp,
+        'updated_at_ms': timestamp,
+      };
+      await session.databaseService.runOperation(
+        (db) => db.insert(FinanceSchema.transactionsTable, transaction),
+      );
+      final edited = await notifier.updateCategory(
+        category.copyWith(name: 'Renamed travel fixture', iconKey: 'travel'),
+      );
+      final archived = await notifier.archiveCategory(
+        edited.id,
+        expectedUpdatedAt: edited.updatedAt,
+      );
+      expect(await repository.hasTransactions(archived.id), isTrue);
+      expect(
+        (await repository.getCategories()).map((row) => row.id),
+        isNot(contains(archived.id)),
+      );
+      expect(
+        evaluateOrdinaryTransactionCategory(
+          transactionType: FinanceTransactionType.expense,
+          category: archived,
+        ),
+        FinanceCategoryEligibility.archived,
+      );
+      await expectLater(
+        notifier.restoreCategory(
+          archived.id,
+          expectedUpdatedAt: edited.updatedAt,
+        ),
+        throwsA(
+          isA<FinanceCategoryUpdateError>().having(
+            (error) => error.issue,
+            'issue',
+            FinanceCategoryUpdateIssue.stale,
+          ),
+        ),
+      );
+      final restored = await notifier.restoreCategory(
+        archived.id,
+        expectedUpdatedAt: archived.updatedAt,
+      );
+      expect(
+        evaluateOrdinaryTransactionCategory(
+          transactionType: FinanceTransactionType.expense,
+          category: restored,
+        ),
+        FinanceCategoryEligibility.eligible,
+      );
+      final finalCategory = await notifier.updateCategory(
+        restored.copyWith(name: 'Final travel fixture'),
+      );
+      expect(
+        finalCategory.toMap(),
+        category
+            .copyWith(
+              name: 'Final travel fixture',
+              iconKey: 'travel',
+              updatedAt: finalCategory.updatedAt,
+            )
+            .toMap(),
+      );
+
+      final defaults = await repository.getCategories();
+      final first = defaults.firstWhere((row) => row.isSystem);
+      final second = defaults.firstWhere(
+        (row) => row.isSystem && row.id != first.id,
+      );
+      final renamedDefault = await notifier.updateCategory(
+        first.copyWith(name: 'Renamed system fixture'),
+      );
+      final archivedDefault = await notifier.archiveCategory(
+        second.id,
+        expectedUpdatedAt: second.updatedAt,
+      );
+      await session.close();
+
+      final other = await openSession('lifecycle-other');
+      await automaticCategoryResult(other);
+      final otherRepository = other.container.read(
+        financeCategoryRepositoryProvider,
+      );
+      expect(await otherRepository.getCategoryById(category.id), isNull);
+      expect(
+        (await otherRepository.getCategoryById(first.id))!.name,
+        first.name,
+      );
+      expect(
+        (await otherRepository.getCategoryById(second.id))!.isArchived,
+        isFalse,
+      );
+      await other.close();
+
+      final reopened = await openSession(owner);
+      final initialized = await automaticCategoryResult(reopened);
+      final persisted = reopened.container.read(
+        financeCategoryRepositoryProvider,
+      );
+      expect(
+        initialized.result!.outcomesById.values,
+        everyElement(FinanceCategoryInitializationOutcome.alreadyInitialized),
+      );
+      expect(
+        (await persisted.getCategoryById(finalCategory.id))!.toMap(),
+        finalCategory.toMap(),
+      );
+      expect(
+        (await persisted.getCategoryById(renamedDefault.id))!.toMap(),
+        renamedDefault.toMap(),
+      );
+      expect(
+        (await persisted.getCategoryById(archivedDefault.id))!.toMap(),
+        archivedDefault.toMap(),
+      );
+      expect(
+        (await persisted.getCategories(
+          filter: FinanceCategoryFilter.all,
+        )).length,
+        23,
+      );
+      final stored = await reopened.databaseService.runOperation(
+        (db) => db.query(FinanceSchema.transactionsTable),
+      );
+      for (final entry in transaction.entries) {
+        expect(stored.single, containsPair(entry.key, entry.value));
+      }
+    },
+  );
+
+  test(
+    'competing edit and archive with the same version admit only one write',
+    () async {
+      final session = await openSession('category-concurrency');
+      await automaticCategoryResult(session);
+      final repository = session.container.read(
+        financeCategoryRepositoryProvider,
+      );
+      final original = (await repository.getCategories()).first;
+      Future<Object> outcome(Future<FinanceCategory> operation) => operation
+          .then<Object>((saved) => saved, onError: (Object error) => error);
+      final results = await Future.wait([
+        outcome(
+          repository.updateCategory(original.copyWith(name: 'Concurrent edit')),
+        ),
+        outcome(
+          repository.archiveCategory(
+            original.id,
+            expectedUpdatedAt: original.updatedAt,
+          ),
+        ),
+      ]);
+      final saved = results.whereType<FinanceCategory>().single;
+      final rejected = results.whereType<FinanceCategoryUpdateError>().single;
+      expect(
+        rejected.issue == FinanceCategoryUpdateIssue.stale ||
+            rejected.issue == FinanceCategoryUpdateIssue.archived,
+        isTrue,
+      );
+      expect(
+        (await repository.getCategoryById(original.id))!.toMap(),
+        saved.toMap(),
+      );
+    },
+  );
 
   test(
     'custom category creation persists icon keys only in the owning session',

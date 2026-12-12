@@ -7,7 +7,9 @@ import 'finance_dashboard_colors.dart';
 enum FinanceCategoryLayout { list, grid }
 
 enum FinanceCategoryAction {
-  edit('Edit category', Icons.edit_outlined);
+  edit('Edit category', Icons.edit_outlined),
+  archive('Archive category', Icons.archive_outlined),
+  restore('Restore category', Icons.unarchive_outlined);
 
   const FinanceCategoryAction(this.label, this.icon);
   final String label;

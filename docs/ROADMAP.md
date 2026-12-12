@@ -12,15 +12,15 @@
 - [x] 9.15.06 — Riverpod Providers and Reactive State. Verified scoped repository injection, immutable category state, committed-write recovery, and protection against stale results. See the [provider contract and verification](DEVELOPMENT_LOG.md#91506--finance-category-riverpod-providers-and-reactive-state).
 - [x] 9.15.07 — Authenticated Session Integration. Verified automatic, non-blocking seeding for verified sessions, observable conflicts and retry, category list refresh, and safe shutdown. See the [session integration and verification](DEVELOPMENT_LOG.md#91507--finance-category-authenticated-session-integration).
 - [x] 9.15.08 — Premium Categories Screen. Verified live counts and distribution, responsive Grid and List views, independent filters, recovery actions, and navigation from Finance Accounts. See the [screen verification](DEVELOPMENT_LOG.md#91508--premium-finance-categories-screen).
-- [x] 9.15.09 — Add Custom Category and Icon Selection. Android QA reported 18 passed and 1 skipped. TC-09, the archived-duplicate check, retains automated coverage and is deferred for physical verification in Step 9.15.11. See the [final QA results](DEVELOPMENT_LOG.md#91509--add-custom-category-and-icon-selection).
-- [ ] 9.15.10 — Edit Category. Implementation and host checks passed. Physical Android verification is pending. See the [Edit checkpoint verification](DEVELOPMENT_LOG.md#91510--edit-category).
-- [ ] 9.15.11 — Archive and Restore Categories. Include the deferred physical Android check TC-09 for creating a duplicate of an archived category.
+- [x] 9.15.09 — Add Custom Category and Icon Selection. The original Android run reported 18 passed and 1 skipped. Archived-duplicate case TC-09 later passed physically as TC-14 in the combined Android run. See the [QA history](DEVELOPMENT_LOG.md#91509--add-custom-category-and-icon-selection).
+- [x] 9.15.10 — Edit Category. Verified the shared form, version-checked editing, and Android Add and Edit coverage. See the [Edit checkpoint](DEVELOPMENT_LOG.md#91510--edit-category) and [combined Android QA](DEVELOPMENT_LOG.md#combined-physical-android-qa).
+- [x] 9.15.11 — Archive and Restore Categories. Verified version-checked actions, transaction reference preservation, and all 24 combined Android cases, including the archived-duplicate follow-up. See the [combined Android QA](DEVELOPMENT_LOG.md#combined-physical-android-qa).
 - [ ] 9.15.12 — Search, Filtering and Navigation.
 - [ ] 9.15.13 — Automated Integration Tests.
 - [ ] 9.15.14 — Android Verification.
 - [ ] 9.15.15 — Final Milestone Closure and Git Push.
 
-Nine of the 15 Category Management steps are complete. The next planned step is 9.15.10 — Edit Category.
+Eleven of the 15 Category Management steps are complete. The next planned step is 9.15.12 — Search, Filtering and Navigation.
 
 ## Completed development milestone
 

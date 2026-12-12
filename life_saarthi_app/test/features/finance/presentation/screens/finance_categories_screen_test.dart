@@ -113,6 +113,39 @@ class _CategoriesRepository extends Fake implements FinanceCategoryRepository {
     rows = [for (final row in rows) row.id == saved.id ? saved : row];
     return saved;
   }
+
+  @override
+  Future<FinanceCategory> archiveCategory(
+    String id, {
+    DateTime? expectedUpdatedAt,
+  }) => _setArchived(id, true, expectedUpdatedAt);
+
+  @override
+  Future<FinanceCategory> restoreCategory(
+    String id, {
+    DateTime? expectedUpdatedAt,
+  }) => _setArchived(id, false, expectedUpdatedAt);
+
+  Future<FinanceCategory> _setArchived(
+    String id,
+    bool archived,
+    DateTime? expectedUpdatedAt,
+  ) async {
+    writes++;
+    final current = rows.singleWhere((row) => row.id == id);
+    if (current.updatedAt != expectedUpdatedAt) {
+      throw FinanceCategoryUpdateError(FinanceCategoryUpdateIssue.stale);
+    }
+    final write = nextWrite;
+    nextWrite = null;
+    await write?.call();
+    final saved = current.copyWith(
+      isArchived: archived,
+      updatedAt: current.updatedAt.add(const Duration(milliseconds: 1)),
+    );
+    rows = [for (final row in rows) row.id == id ? saved : row];
+    return saved;
+  }
 }
 
 ProviderContainer _container(_CategoriesRepository repository) =>
@@ -180,6 +213,204 @@ void _expectSelected(WidgetTester tester, String label) {
 }
 
 void main() {
+  for (final layout in FinanceCategoryLayout.values) {
+    testWidgets(
+      'archives and restores in ${layout.name} without repeating a committed mutation',
+      (tester) async {
+        final original = layout == FinanceCategoryLayout.grid
+            ? _defaults.firstWhere(
+                (row) => row.type == FinanceCategoryType.expense,
+              )
+            : _custom('Local expense');
+        final repository = _CategoriesRepository([original]);
+        final container = _container(repository);
+        await _seed(container);
+        await _mount(tester, container);
+        await tester.pumpAndSettle();
+        if (layout == FinanceCategoryLayout.list) {
+          await _tap(tester, find.byTooltip('List view'));
+        }
+        final menu = find.byTooltip('Actions for ${original.name}');
+        await _tap(tester, menu);
+        await _tap(tester, find.text('Archive category'));
+        await _tap(tester, find.text('Cancel'));
+        expect(repository.writes, 0);
+        await _tap(tester, menu);
+        await _tap(tester, find.text('Archive category'));
+        final confirm = tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Archive category'),
+            )
+            .onPressed!;
+        repository.nextRead = () async =>
+            throw StateError('private read failure');
+        confirm();
+        confirm();
+        await tester.pumpAndSettle();
+        expect(repository.writes, 1);
+        expect(repository.rows.single.isArchived, isTrue);
+        expect(_card(original), findsNothing);
+        expect(find.text('Unable to refresh categories.'), findsOneWidget);
+        expect(find.text('Expenses (0)'), findsOneWidget);
+        expect(
+          tester.widget<FinanceCategorySummary>(_summary).archivedCount,
+          1,
+        );
+        await _tap(tester, find.widgetWithText(TextButton, 'Archived'));
+        expect(
+          tester.widget<FinanceCategoryCard>(_card(original)).layout,
+          layout,
+        );
+        await _tap(tester, menu);
+        expect(find.text('Edit category'), findsNothing);
+        await _tap(tester, find.text('Restore category'));
+        repository.nextRead = () async =>
+            throw StateError('private read failure');
+        await _tap(
+          tester,
+          find.widgetWithText(FilledButton, 'Restore category'),
+        );
+        expect(_card(original), findsNothing);
+        expect(
+          tester.widget<FinanceCategorySummary>(_summary).archivedCount,
+          0,
+        );
+        expect(repository.writes, 2);
+        expect(repository.rows.single.isArchived, isFalse);
+        await _tap(tester, find.text('Retry loading categories'));
+        expect(repository.writes, 2);
+        await _tap(tester, find.widgetWithText(TextButton, 'Active'));
+        expect(
+          tester.widget<FinanceCategoryCard>(_card(original)).layout,
+          layout,
+        );
+        expect(find.text('Expenses (1)'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets(
+    'a pending archive finishes without publishing into a replacement session',
+    (tester) async {
+      final row = _custom('First account expense');
+      final repository = _CategoriesRepository([row]);
+      final first = _container(repository);
+      await _seed(first);
+      await _mount(tester, first);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byTooltip('Actions for First account expense'));
+      await _tap(tester, find.text('Archive category'));
+      final pending = Completer<void>();
+      repository.nextWrite = () => pending.future;
+      await _tap(tester, find.widgetWithText(FilledButton, 'Archive category'));
+      expect(repository.writes, 1);
+      first.read(userSessionLifecycleProvider).beginClose();
+      await tester.pumpWidget(const SizedBox());
+      first.dispose();
+
+      final other = _CategoriesRepository([_custom('Second account expense')]);
+      final second = _container(other);
+      await _seed(second);
+      await _mount(tester, second);
+      pending.complete();
+      await tester.pumpAndSettle();
+      expect(repository.rows.single.isArchived, isTrue);
+      expect(find.text('First account expense'), findsNothing);
+      expect(find.text('Second account expense'), findsOneWidget);
+      expect(other.writes, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'stale archive and restore conflict leave the row in its original view',
+    (tester) async {
+      final active = _custom('Active expense');
+      final archived = _custom('Archived expense', archived: true);
+      final repository = _CategoriesRepository([active, archived]);
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(tester, container);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byTooltip('Actions for Active expense'));
+      await _tap(tester, find.text('Archive category'));
+      repository.rows = [
+        active.copyWith(updatedAt: _time.add(const Duration(seconds: 1))),
+        archived,
+      ];
+      await _tap(tester, find.widgetWithText(FilledButton, 'Archive category'));
+      expect(
+        find.text('This category changed. Refresh categories and try again.'),
+        findsOneWidget,
+      );
+      expect(_card(active), findsOneWidget);
+      expect(repository.writes, 1);
+
+      await _tap(tester, find.widgetWithText(TextButton, 'Archived'));
+      await _tap(tester, find.byTooltip('Actions for Archived expense'));
+      await _tap(tester, find.text('Restore category'));
+      repository.nextWrite = () async =>
+          throw FinanceCategoryValidationError.duplicateNameAndType;
+      await _tap(tester, find.widgetWithText(FilledButton, 'Restore category'));
+      expect(
+        find.text('An active category of this type already uses this name.'),
+        findsOneWidget,
+      );
+      expect(_card(archived), findsOneWidget);
+      expect(repository.rows.last.isArchived, isTrue);
+      expect(repository.writes, 2);
+    },
+  );
+
+  for (final size in [const Size(320, 620), const Size(640, 340)]) {
+    testWidgets('category actions and edit keyboard fit $size at 2× text', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      tester.view.padding = const FakeViewPadding(
+        top: 18,
+        bottom: 24,
+        left: 12,
+        right: 14,
+      );
+      addTearDown(tester.view.reset);
+      final row = _custom(
+        'long',
+        name: 'A long household category name that wraps across several lines',
+      );
+      final repository = _CategoriesRepository([row]);
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(
+        tester,
+        container,
+        themeMode: size.width == 320 ? ThemeMode.dark : ThemeMode.light,
+        textScale: 2,
+        reduceMotion: true,
+      );
+      await tester.pumpAndSettle();
+      final menu = find.byTooltip('Actions for ${row.name}');
+      await tester.scrollUntilVisible(menu, 85, scrollable: _scroller);
+      await _tap(tester, menu);
+      await _tap(tester, find.text('Archive category'));
+      await _tap(tester, find.text('Cancel'));
+      await _tap(tester, menu);
+      await _tap(tester, find.text('Edit category'));
+      await tester.enterText(_name, 'New category name');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 110);
+      await tester.pumpAndSettle();
+      final save = find.widgetWithText(FilledButton, 'Save Changes');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      expect(save.hitTestable(), findsOneWidget);
+      expect(tester.getRect(save).bottom, lessThanOrEqualTo(size.height - 110));
+      await _tap(tester, save);
+      expect(repository.rows.single.name, 'New category name');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final layout in FinanceCategoryLayout.values) {
     testWidgets(
       'edits an active category in ${layout.name} and preserves immutable fields',

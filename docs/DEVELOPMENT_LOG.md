@@ -97,7 +97,7 @@ Paths in this table are relative to `life_saarthi_app/`. Verification for comple
 - Root `AGENTS.md`, `docs/ROADMAP.md`, and this log record the project's development standards and verification history.
 - The Finance Account Management milestone is **9.14 — Finance Account Providers, UI & Navigation**. Steps 9.14.01 through 9.14.09 and Steps 9.14.05A, 9.14.05B and 9.14.04A are complete. The approved sequence from 9.14.05 is **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. The developer reported passing all nine Edit Account Android checks and completing M-07 and Archive and Restore Android verification. Steps 9.14.10 through 9.14.12 are complete. The final evidence appears in the entries below. See [ROADMAP.md](ROADMAP.md) for the full requirements and acceptance criteria.
 - M-04, M-05, M-06, 9.30-A and 9.30-B remain planned. The roadmap retains every original substep.
-- The active Finance milestone is **9.15 — Finance Category Management**. Steps 9.15.01 through 9.15.09 are complete. Steps 9.15.10 through 9.15.15 remain pending, including the deferred TC-09 physical check in 9.15.11.
+- The active Finance milestone is **9.15 — Finance Category Management**. Steps 9.15.01 through 9.15.11 are complete. Steps 9.15.12 through 9.15.15 remain pending.
 
 ## 9.14.01 — Finance Account Repository Provider
 
@@ -502,6 +502,8 @@ The developer reported **19 physical Android cases**, with **18 passed, 0 failed
 
 The other passing cases are recorded in the reported aggregate. TC-09 retains automated coverage in the category repository and Add Category widget tests. During Step 9.15.11, archive a category on Android and attempt to add a category with the same normalized name and type. Verify the archived-specific error, retention of the form values, and absence of a new row. Record the physical result against TC-09.
 
+**TC-09 follow-up.** The developer confirmed a physical pass for this scenario as TC-14 in the combined Step 9.15.10 and 9.15.11 Android run. The original Step 9.15.09 run totals and skipped result remain recorded above. See [combined physical Android QA](#combined-physical-android-qa).
+
 ### Local checkpoint verification
 
 - The full Flutter regression rerun passed **586 tests**. `flutter analyze --no-pub` reported zero issues. Dart formatting passed on all seven changed Dart files, and `git diff --check` passed.
@@ -511,8 +513,32 @@ The other passing cases are recorded in the reported aggregate. TC-09 retains au
 
 - The existing Add route delegates to a shared Add/Edit form. Active system and custom cards offer Edit in both layouts. The form preserves legacy icon keys until the user chooses a replacement and shows the category type as read-only.
 - A changed draft passes the original `updatedAt` to the existing transactional repository update. Unchanged and reverted drafts make no mutation call. A stale edit retains the draft and requires an explicit reload confirmation before continuing with a newer version. An archived or missing category cannot be saved.
-- The category notifier keeps a committed edit visible if its reconciliation read fails. Edit preserves the current category filters and List/Grid preference. Physical Android verification remains pending.
+- The category notifier keeps a committed edit visible if its reconciliation read fails. Edit preserves the current category filters and List/Grid preference. Physical coverage was confirmed in the [combined Android run](#combined-physical-android-qa).
 - The intermediate implementation checkpoint adds three tests. The focused Finance and lifecycle suite passed **393 tests**. The full suite passed **589 tests**, including the 586-test baseline. Analysis, five-file formatting verification, and Git whitespace checks passed. The Android release build completed with icon tree shaking enabled.
+
+## 9.15.11 — Archive and Restore Categories
+
+- Implemented on top of the Edit checkpoint `69a5ab1094848dad5267c26c27509ce940bd7fa9`. List and Grid share the category action menu. Active cards offer Edit and Archive. Archived cards offer Restore. Both archive-status actions use session-scoped confirmations.
+- The screen rechecks the displayed ID, state and version after confirmation and passes the snapshot version to the existing SQLite transaction. Stale actions and restore conflicts remain visible for recovery. A committed action moves the row between views and retains the source filters and layout. A failed reconciliation offers a list refresh and does not repeat the write.
+- The real SQLite lifecycle test verifies unchanged historical transaction values and references, archived-category ineligibility, reactivation after restore, persistence, and account isolation. Reopening the original session preserves renamed and archived defaults and keeps the catalog at its original count. A real concurrent edit/archive test verifies that only one mutation succeeds against the same version.
+- Widget tests cover archive cancellation, repeat confirmation taps, stale archive, restore conflicts, post-commit refresh failures, session replacement, and responsive menus and form actions with 2× text. The earlier assertion that Categories had no action menu now asserts the intended menu presence.
+- Phase B adds eight tests. The targeted Categories and session run passed **46 tests**, and the full combined regression run passed **597 tests**, 11 above the stable 586-test baseline. `flutter analyze --no-pub` reported zero issues. Formatting passed on all seven changed Dart files, and `git diff --check` passed. Source review found no added API calls, Firestore operations, dependencies, schema changes, or Firebase rules changes.
+- The final Android release APK signature verified. The APK includes arm64-v8a, armeabi-v7a, and x86_64. Material Icons tree shaking reduced the font from 1,645,184 to 16,664 bytes. The build uses the existing local signing configuration. The existing Gradle and Android Gradle Plugin future-support warnings remain.
+- The concurrency and forced failure tests use isolated fixtures.
+
+### Combined physical Android QA
+
+The developer confirmed **TC-01 through TC-24 all passed** on a physical Android device. Total **24**, passed **24**, failed **0**, skipped **0**, pending **0**.
+
+| Coverage | Result |
+|---|---:|
+| Add and Edit Category | 9/9 passed |
+| Archive and Restore | 9/9 passed |
+| Persistence, account isolation, responsive UI, and regression | 6/6 passed |
+
+**TC-14 — Archived duplicate passed physically**, closing the TC-09 deferral from Step 9.15.09. The earlier Android run retains its original results.
+
+The final checkpoint rerun passed **597 Flutter tests**. Analysis reported zero issues, all seven changed Dart files passed formatting verification, and Git whitespace checks passed. Review against `feed0fe70b75648919bda59350c9b06fe7aefc83` confirmed that the implementation uses the existing local repository and session architecture. The intermediate Edit checkpoint is retained in history.
 
 ## Before implementation
 

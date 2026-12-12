@@ -3,10 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/session/user_session_lifecycle.dart';
 import '../../data/models/finance_category.dart';
+import '../../data/models/finance_category_update_error.dart';
+import '../../data/models/finance_category_validation_error.dart';
 import '../../data/models/finance_enums.dart';
 import '../providers/finance_category_initialization_provider.dart';
 import '../providers/finance_category_notifier.dart';
 import '../widgets/finance_category_card.dart';
+import '../widgets/finance_category_archive_dialog.dart';
 import '../widgets/finance_category_summary.dart';
 import '../widgets/finance_dashboard_colors.dart';
 import 'add_finance_category_screen.dart';
@@ -27,6 +30,8 @@ class _FinanceCategoriesScreenState
   bool _archived = false;
   bool _retryingDefaults = false;
   bool _openingForm = false;
+  bool _changingArchiveStatus = false;
+  String? _categoryActionError;
 
   bool _canRequest(
     FinanceCategoryState categories,
@@ -47,12 +52,18 @@ class _FinanceCategoriesScreenState
       );
 
   Future<void> _refresh() async {
-    if (!_canRequestNow()) return;
+    if (_changingArchiveStatus || !_canRequestNow()) return;
+    if (_categoryActionError != null) {
+      setState(() => _categoryActionError = null);
+    }
     await ref.read(financeCategoryNotifierProvider.notifier).refresh();
   }
 
   Future<void> _openCategoryForm({FinanceCategory? category}) async {
-    if (_openingForm || !_canRequestNow() || category?.isArchived == true) {
+    if (_openingForm ||
+        _changingArchiveStatus ||
+        !_canRequestNow() ||
+        category?.isArchived == true) {
       return;
     }
     if (ref.read(financeCategoryInitializationProvider).status ==
@@ -89,10 +100,98 @@ class _FinanceCategoriesScreenState
     FinanceCategoryAction action,
   ) => switch (action) {
     FinanceCategoryAction.edit => _openCategoryForm(category: category),
+    FinanceCategoryAction.archive => _changeArchiveStatus(
+      category,
+      archive: true,
+    ),
+    FinanceCategoryAction.restore => _changeArchiveStatus(
+      category,
+      archive: false,
+    ),
   };
 
+  Future<void> _changeArchiveStatus(
+    FinanceCategory category, {
+    required bool archive,
+  }) async {
+    if (_changingArchiveStatus ||
+        _openingForm ||
+        category.isArchived == archive ||
+        !_canRequestNow()) {
+      return;
+    }
+    final lifecycle = ref.read(userSessionLifecycleProvider);
+    setState(() {
+      _changingArchiveStatus = true;
+      _categoryActionError = null;
+    });
+
+    const staleMessage =
+        'This category changed. Refresh categories and try again.';
+    try {
+      final confirmed = await showFinanceCategoryArchiveDialog(
+        context,
+        name: category.name,
+        archive: archive,
+      );
+      if (!mounted || lifecycle.isClosing || confirmed != true) return;
+      if (!_canRequestNow()) {
+        setState(
+          () => _categoryActionError =
+              'A category operation is in progress. Try again.',
+        );
+        return;
+      }
+      final stillCurrent = ref
+          .read(financeCategoryNotifierProvider)
+          .categories
+          .any(
+            (row) =>
+                row.id == category.id &&
+                row.updatedAt == category.updatedAt &&
+                row.isArchived == category.isArchived,
+          );
+      if (!stillCurrent) {
+        setState(() => _categoryActionError = staleMessage);
+        return;
+      }
+      final notifier = ref.read(financeCategoryNotifierProvider.notifier);
+      if (archive) {
+        await notifier.archiveCategory(
+          category.id,
+          expectedUpdatedAt: category.updatedAt,
+        );
+      } else {
+        await notifier.restoreCategory(
+          category.id,
+          expectedUpdatedAt: category.updatedAt,
+        );
+      }
+    } catch (error) {
+      if (!mounted || lifecycle.isClosing) return;
+      final message = switch (error) {
+        FinanceCategoryValidationError.duplicateNameAndType =>
+          'An active category of this type already uses this name.',
+        FinanceCategoryUpdateError(
+          issue: FinanceCategoryUpdateIssue.stale ||
+              FinanceCategoryUpdateIssue.missing,
+        ) =>
+          staleMessage,
+        _ =>
+          archive
+              ? 'Could not archive the category.'
+              : 'Could not restore the category.',
+      };
+      setState(() => _categoryActionError = message);
+    } finally {
+      if (mounted && !lifecycle.isClosing) {
+        setState(() => _changingArchiveStatus = false);
+      }
+    }
+  }
+
   Future<void> _retryDefaults() async {
-    if (!_canRequestNow()) return;
+    if (_changingArchiveStatus || !_canRequestNow()) return;
     final lifecycle = ref.read(userSessionLifecycleProvider);
     setState(() => _retryingDefaults = true);
     try {
@@ -110,6 +209,7 @@ class _FinanceCategoriesScreenState
     final status = ref.watch(financeCategoryInitializationProvider).status;
     final canRequest =
         !ref.watch(userSessionLifecycleProvider).isClosing &&
+        !_changingArchiveStatus &&
         _canRequest(state, status);
     final activeIncome = state.activeIncomeCategories;
     final activeExpenses = state.activeExpenseCategories;
@@ -204,6 +304,13 @@ class _FinanceCategoriesScreenState
                             const _CategoryNotice(
                               icon: Icons.sync_rounded,
                               title: 'Refreshing categories…',
+                              announce: true,
+                            ),
+                          if (_categoryActionError case final message?)
+                            _CategoryNotice(
+                              icon: Icons.error_outline_rounded,
+                              title: message,
+                              isError: true,
                               announce: true,
                             ),
                           if (state.loadFailure !=
@@ -527,14 +634,14 @@ class _CategoryCollection extends StatelessWidget {
       key: ValueKey(category.id),
       category: category,
       layout: layout,
-      action: category.isArchived
-          ? null
-          : FinanceCategoryActionMenu(
-              categoryName: category.name,
-              actions: const [FinanceCategoryAction.edit],
-              enabled: actionsEnabled,
-              onSelected: (action) => onAction(category, action),
-            ),
+      action: FinanceCategoryActionMenu(
+        categoryName: category.name,
+        actions: category.isArchived
+            ? const [FinanceCategoryAction.restore]
+            : const [FinanceCategoryAction.edit, FinanceCategoryAction.archive],
+        enabled: actionsEnabled,
+        onSelected: (action) => onAction(category, action),
+      ),
     );
   }
 
