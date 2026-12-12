@@ -548,6 +548,12 @@ The final checkpoint rerun passed **597 Flutter tests**. Analysis reported zero 
 - The existing Firestore emulator suite was inventoried. Its Node test dependencies and emulator were not provisioned in this checkout. No physical test was requested for this policy checkpoint. Parent-level Android QA for 9.15 remains pending.
 - Verification passed for **8 focused Flutter tests**, **605 full Flutter regression tests** (597 baseline plus eight new cases), and **1 Python backend test** with `python -B -m unittest -v` from `life_saarthi_backend/`. `flutter analyze --no-pub` reported zero issues. Formatting passed on all three new Dart files, and Git whitespace checks passed.
 
+## 9.15.12 — Search, Filtering and Navigation
+
+- The Categories heading opens a local name search with a clear action. Matching trims the query and compares case-insensitively. It intersects the selected Income/Expense and Active/Archived filters in both layouts. Typing performs no repository operation. Summary and type totals retain their existing meanings, while the collection reports its search matches separately.
+- Query state belongs to the Categories route. Filter and layout preferences belong to the authenticated session and survive an Accounts round trip. Back dismisses search focus first. Edit, Archive, and Restore preserve the query and re-evaluate it against committed rows. Add retains a matching query and clears a query that would hide the new category.
+- The **57 focused Flutter tests** and **608 full regression tests** passed, including three new search and navigation tests. Analysis reported zero issues. Formatting and Git whitespace checks passed. Physical Android verification remains at the 9.15 parent gate.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

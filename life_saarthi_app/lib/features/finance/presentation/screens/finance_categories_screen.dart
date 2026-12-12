@@ -15,6 +15,39 @@ import '../widgets/finance_dashboard_colors.dart';
 import 'add_finance_category_screen.dart';
 import 'finance_category_form_screen.dart';
 
+typedef _CategoryView = ({
+  FinanceCategoryType type,
+  FinanceCategoryLayout layout,
+  bool archived,
+});
+
+final _categoryViewProvider =
+    NotifierProvider<_CategoryViewNotifier, _CategoryView>(
+      _CategoryViewNotifier.new,
+    );
+
+// The authenticated ProviderContainer owns these preferences across routes.
+class _CategoryViewNotifier extends Notifier<_CategoryView> {
+  @override
+  _CategoryView build() => (
+    type: FinanceCategoryType.expense,
+    layout: FinanceCategoryLayout.grid,
+    archived: false,
+  );
+
+  void select({
+    FinanceCategoryType? type,
+    FinanceCategoryLayout? layout,
+    bool? archived,
+  }) {
+    state = (
+      type: type ?? state.type,
+      layout: layout ?? state.layout,
+      archived: archived ?? state.archived,
+    );
+  }
+}
+
 class FinanceCategoriesScreen extends ConsumerStatefulWidget {
   const FinanceCategoriesScreen({super.key});
 
@@ -25,13 +58,51 @@ class FinanceCategoriesScreen extends ConsumerStatefulWidget {
 
 class _FinanceCategoriesScreenState
     extends ConsumerState<FinanceCategoriesScreen> {
-  FinanceCategoryType _type = FinanceCategoryType.expense;
-  FinanceCategoryLayout _layout = FinanceCategoryLayout.grid;
-  bool _archived = false;
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  String _query = '';
+  bool _showSearch = false;
   bool _retryingDefaults = false;
   bool _openingForm = false;
   bool _changingArchiveStatus = false;
   String? _categoryActionError;
+
+  String get _searchTerm => _query.trim().toLowerCase();
+
+  @override
+  void initState() {
+    super.initState();
+    _searchFocus.addListener(_onSearchFocusChanged);
+  }
+
+  void _onSearchFocusChanged() => setState(() {});
+
+  @override
+  void dispose() {
+    _searchFocus.removeListener(_onSearchFocusChanged);
+    _searchFocus.dispose();
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    setState(() => _query = '');
+  }
+
+  void _toggleSearch() {
+    if (_showSearch) {
+      _searchFocus.unfocus();
+      _search.clear();
+      setState(() {
+        _showSearch = false;
+        _query = '';
+      });
+    } else {
+      setState(() => _showSearch = true);
+      _searchFocus.requestFocus();
+    }
+  }
 
   bool _canRequest(
     FinanceCategoryState categories,
@@ -71,7 +142,8 @@ class _FinanceCategoriesScreenState
       return;
     }
     final lifecycle = ref.read(userSessionLifecycleProvider);
-    final initialType = _type;
+    final initialType = ref.read(_categoryViewProvider).type;
+    _searchFocus.unfocus();
     setState(() => _openingForm = true);
     FinanceCategory? committed;
     try {
@@ -84,13 +156,16 @@ class _FinanceCategoriesScreenState
       );
     } finally {
       if (mounted && !lifecycle.isClosing) {
-        setState(() {
-          _openingForm = false;
-          if (category == null && committed != null) {
-            _type = committed.type;
-            _archived = false;
+        setState(() => _openingForm = false);
+        if (category == null && committed != null) {
+          ref
+              .read(_categoryViewProvider.notifier)
+              .select(type: committed.type, archived: false);
+          // Reveal a new category even when its name falls outside this search.
+          if (!committed.name.toLowerCase().contains(_searchTerm)) {
+            _clearSearch();
           }
-        });
+        }
       }
     }
   }
@@ -121,6 +196,7 @@ class _FinanceCategoriesScreenState
       return;
     }
     final lifecycle = ref.read(userSessionLifecycleProvider);
+    _searchFocus.unfocus();
     setState(() {
       _changingArchiveStatus = true;
       _categoryActionError = null;
@@ -206,6 +282,7 @@ class _FinanceCategoriesScreenState
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(financeCategoryNotifierProvider);
+    final view = ref.watch(_categoryViewProvider);
     final status = ref.watch(financeCategoryInitializationProvider).status;
     final canRequest =
         !ref.watch(userSessionLifecycleProvider).isClosing &&
@@ -213,12 +290,18 @@ class _FinanceCategoriesScreenState
         _canRequest(state, status);
     final activeIncome = state.activeIncomeCategories;
     final activeExpenses = state.activeExpenseCategories;
-    final matching = switch ((_type, _archived)) {
+    final filtered = switch ((view.type, view.archived)) {
       (FinanceCategoryType.income, false) => activeIncome,
       (FinanceCategoryType.expense, false) => activeExpenses,
       (FinanceCategoryType.income, true) => state.archivedIncomeCategories,
       (FinanceCategoryType.expense, true) => state.archivedExpenseCategories,
     };
+    final term = _searchTerm;
+    final matching = term.isEmpty
+        ? filtered
+        : filtered
+              .where((category) => category.name.toLowerCase().contains(term))
+              .toList();
     final hasSnapshot = state.hasLoadedCategories;
     final isPreparing =
         status == FinanceCategoryInitializationStatus.idle ||
@@ -233,130 +316,178 @@ class _FinanceCategoriesScreenState
         state.loadFailure == FinanceCategoryLoadFailure.none;
     final colors = FinanceDashboardColors.of(context);
 
-    return Scaffold(
-      backgroundColor: colors.page,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: RefreshIndicator.noSpinner(
-              onRefresh: _refresh,
-              notificationPredicate: (notification) =>
-                  canRequest &&
-                  defaultScrollNotificationPredicate(notification),
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                    sliver: SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 12,
-                        children: [
-                          _CategoryHeader(
-                            onRefresh: canRequest ? _refresh : null,
-                            onAdd: canRequest && !isPreparing && !_openingForm
-                                ? _openCategoryForm
-                                : null,
-                          ),
-                          if (hasSnapshot && showCollection)
-                            FinanceCategorySummary(
-                              activeIncomeCount: activeIncome.length,
-                              activeExpenseCount: activeExpenses.length,
-                              archivedCount: state.archivedCategories.length,
-                            ),
-                          if (isPreparing)
-                            const _CategoryNotice(
-                              icon: Icons.category_outlined,
-                              title: 'Preparing your categories…',
-                              announce: true,
-                            ),
-                          if (status ==
-                              FinanceCategoryInitializationStatus
-                                  .readyWithConflicts)
-                            _CategoryNotice(
-                              icon: Icons.info_outline_rounded,
-                              title: 'Some defaults could not be added',
-                              detail:
-                                  'Existing categories already use their names or identifiers.',
-                              actionLabel: 'Recheck defaults',
-                              onAction: canRequest ? _retryDefaults : null,
-                              announce: true,
-                            ),
-                          if (status ==
-                              FinanceCategoryInitializationStatus.failed)
-                            _CategoryNotice(
-                              icon: Icons.error_outline_rounded,
-                              title: 'Unable to prepare default categories.',
-                              actionLabel: 'Retry defaults',
-                              onAction: canRequest ? _retryDefaults : null,
-                              isError: true,
-                              announce: true,
-                            ),
-                          if (state.isInitialLoading && !isPreparing)
-                            const _CategoryNotice(
-                              icon: Icons.sync_rounded,
-                              title: 'Loading categories…',
-                              announce: true,
-                            ),
-                          if (state.isRefreshing)
-                            const _CategoryNotice(
-                              icon: Icons.sync_rounded,
-                              title: 'Refreshing categories…',
-                              announce: true,
-                            ),
-                          if (_categoryActionError case final message?)
-                            _CategoryNotice(
-                              icon: Icons.error_outline_rounded,
-                              title: message,
-                              isError: true,
-                              announce: true,
-                            ),
-                          if (state.loadFailure !=
-                              FinanceCategoryLoadFailure.none)
-                            _CategoryNotice(
-                              icon: Icons.error_outline_rounded,
-                              title:
-                                  state.loadFailure ==
-                                      FinanceCategoryLoadFailure.initialLoad
-                                  ? 'Unable to load categories.'
-                                  : 'Unable to refresh categories.',
-                              detail: hasSnapshot
-                                  ? 'Showing the last available categories.'
-                                  : showCollection
-                                  ? 'Showing available categories. Totals will appear after a successful load.'
+    return PopScope(
+      canPop: !_searchFocus.hasFocus,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _searchFocus.hasFocus) _searchFocus.unfocus();
+      },
+      child: Scaffold(
+        backgroundColor: colors.page,
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: RefreshIndicator.noSpinner(
+                onRefresh: _refresh,
+                notificationPredicate: (notification) =>
+                    canRequest &&
+                    defaultScrollNotificationPredicate(notification),
+                child: CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [
+                            _CategoryHeader(
+                              onRefresh: canRequest ? _refresh : null,
+                              onAdd: canRequest && !isPreparing && !_openingForm
+                                  ? _openCategoryForm
                                   : null,
-                              actionLabel: 'Retry loading categories',
-                              onAction: canRequest ? _refresh : null,
-                              isError: true,
-                              announce: true,
+                              onSearch: showCollection ? _toggleSearch : null,
+                              searchOpen: _showSearch,
                             ),
-                          if (showCollection)
-                            _buildControls(
-                              colors: colors,
-                              expenses: hasSnapshot
-                                  ? activeExpenses.length
-                                  : null,
-                              income: hasSnapshot ? activeIncome.length : null,
-                              matches: hasSnapshot ? matching.length : null,
-                            ),
-                          if (showEmpty) _buildEmpty(),
-                        ],
+                            if (hasSnapshot && showCollection)
+                              FinanceCategorySummary(
+                                activeIncomeCount: activeIncome.length,
+                                activeExpenseCount: activeExpenses.length,
+                                archivedCount: state.archivedCategories.length,
+                              ),
+                            if (isPreparing)
+                              const _CategoryNotice(
+                                icon: Icons.category_outlined,
+                                title: 'Preparing your categories…',
+                                announce: true,
+                              ),
+                            if (status ==
+                                FinanceCategoryInitializationStatus
+                                    .readyWithConflicts)
+                              _CategoryNotice(
+                                icon: Icons.info_outline_rounded,
+                                title: 'Some defaults could not be added',
+                                detail:
+                                    'Existing categories already use their names or identifiers.',
+                                actionLabel: 'Recheck defaults',
+                                onAction: canRequest ? _retryDefaults : null,
+                                announce: true,
+                              ),
+                            if (status ==
+                                FinanceCategoryInitializationStatus.failed)
+                              _CategoryNotice(
+                                icon: Icons.error_outline_rounded,
+                                title: 'Unable to prepare default categories.',
+                                actionLabel: 'Retry defaults',
+                                onAction: canRequest ? _retryDefaults : null,
+                                isError: true,
+                                announce: true,
+                              ),
+                            if (state.isInitialLoading && !isPreparing)
+                              const _CategoryNotice(
+                                icon: Icons.sync_rounded,
+                                title: 'Loading categories…',
+                                announce: true,
+                              ),
+                            if (state.isRefreshing)
+                              const _CategoryNotice(
+                                icon: Icons.sync_rounded,
+                                title: 'Refreshing categories…',
+                                announce: true,
+                              ),
+                            if (_categoryActionError case final message?)
+                              _CategoryNotice(
+                                icon: Icons.error_outline_rounded,
+                                title: message,
+                                isError: true,
+                                announce: true,
+                              ),
+                            if (state.loadFailure !=
+                                FinanceCategoryLoadFailure.none)
+                              _CategoryNotice(
+                                icon: Icons.error_outline_rounded,
+                                title:
+                                    state.loadFailure ==
+                                        FinanceCategoryLoadFailure.initialLoad
+                                    ? 'Unable to load categories.'
+                                    : 'Unable to refresh categories.',
+                                detail: hasSnapshot
+                                    ? 'Showing the last available categories.'
+                                    : showCollection
+                                    ? 'Showing available categories. Totals will appear after a successful load.'
+                                    : null,
+                                actionLabel: 'Retry loading categories',
+                                onAction: canRequest ? _refresh : null,
+                                isError: true,
+                                announce: true,
+                              ),
+                            if (showCollection) ...[
+                              if (_showSearch)
+                                TextField(
+                                  controller: _search,
+                                  focusNode: _searchFocus,
+                                  onChanged: (value) =>
+                                      setState(() => _query = value),
+                                  textInputAction: TextInputAction.search,
+                                  decoration: InputDecoration(
+                                    labelText: 'Search categories',
+                                    filled: true,
+                                    fillColor: colors.surface,
+                                    prefixIcon: const Icon(Icons.search),
+                                    suffixIcon: _query.isEmpty
+                                        ? null
+                                        : IconButton(
+                                            tooltip: 'Clear search',
+                                            onPressed: _clearSearch,
+                                            icon: const Icon(Icons.clear),
+                                          ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                ),
+                              _buildControls(
+                                view: view,
+                                colors: colors,
+                                expenses: hasSnapshot
+                                    ? activeExpenses.length
+                                    : null,
+                                income: hasSnapshot
+                                    ? activeIncome.length
+                                    : null,
+                                matches: hasSnapshot ? matching.length : null,
+                                searching: term.isNotEmpty,
+                              ),
+                            ],
+                            if (showEmpty)
+                              if (term.isNotEmpty)
+                                const _CategoryNotice(
+                                  icon: Icons.search_off_outlined,
+                                  title: 'No matching categories',
+                                  detail:
+                                      'Try a different name or change the filters.',
+                                )
+                              else
+                                _buildEmpty(view),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    sliver: _CategoryCollection(
-                      categories: matching,
-                      layout: _layout,
-                      onAction: _onCategoryAction,
-                      actionsEnabled:
-                          canRequest && !isPreparing && !_openingForm,
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      sliver: _CategoryCollection(
+                        categories: matching,
+                        layout: view.layout,
+                        onAction: _onCategoryAction,
+                        actionsEnabled:
+                            canRequest && !isPreparing && !_openingForm,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -366,11 +497,14 @@ class _FinanceCategoriesScreenState
   }
 
   Widget _buildControls({
+    required _CategoryView view,
     required FinanceDashboardColors colors,
     required int? expenses,
     required int? income,
     required int? matches,
+    required bool searching,
   }) {
+    final select = ref.read(_categoryViewProvider.notifier).select;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -380,17 +514,15 @@ class _FinanceCategoriesScreenState
             Expanded(
               child: _CategoryChoice(
                 label: expenses == null ? 'Expenses' : 'Expenses ($expenses)',
-                selected: _type == FinanceCategoryType.expense,
-                onPressed: () =>
-                    setState(() => _type = FinanceCategoryType.expense),
+                selected: view.type == FinanceCategoryType.expense,
+                onPressed: () => select(type: FinanceCategoryType.expense),
               ),
             ),
             Expanded(
               child: _CategoryChoice(
                 label: income == null ? 'Income' : 'Income ($income)',
-                selected: _type == FinanceCategoryType.income,
-                onPressed: () =>
-                    setState(() => _type = FinanceCategoryType.income),
+                selected: view.type == FinanceCategoryType.income,
+                onPressed: () => select(type: FinanceCategoryType.income),
               ),
             ),
           ],
@@ -403,9 +535,12 @@ class _FinanceCategoriesScreenState
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  switch (matches) {
-                    null => 'Available categories',
-                    1 => '1 category',
+                  switch ((matches, searching)) {
+                    (null, true) => 'Available matches',
+                    (null, false) => 'Available categories',
+                    (1, true) => '1 match',
+                    (_, true) => '$matches matches',
+                    (1, false) => '1 category',
                     _ => '$matches categories',
                   },
                   style: Theme.of(
@@ -419,16 +554,14 @@ class _FinanceCategoriesScreenState
                 _CategoryChoice(
                   label: 'List view',
                   icon: Icons.view_agenda_outlined,
-                  selected: _layout == FinanceCategoryLayout.list,
-                  onPressed: () =>
-                      setState(() => _layout = FinanceCategoryLayout.list),
+                  selected: view.layout == FinanceCategoryLayout.list,
+                  onPressed: () => select(layout: FinanceCategoryLayout.list),
                 ),
                 _CategoryChoice(
                   label: 'Grid view',
                   icon: Icons.grid_view_rounded,
-                  selected: _layout == FinanceCategoryLayout.grid,
-                  onPressed: () =>
-                      setState(() => _layout = FinanceCategoryLayout.grid),
+                  selected: view.layout == FinanceCategoryLayout.grid,
+                  onPressed: () => select(layout: FinanceCategoryLayout.grid),
                 ),
               ],
             ),
@@ -439,15 +572,15 @@ class _FinanceCategoriesScreenState
             Expanded(
               child: _CategoryChoice(
                 label: 'Active',
-                selected: !_archived,
-                onPressed: () => setState(() => _archived = false),
+                selected: !view.archived,
+                onPressed: () => select(archived: false),
               ),
             ),
             Expanded(
               child: _CategoryChoice(
                 label: 'Archived',
-                selected: _archived,
-                onPressed: () => setState(() => _archived = true),
+                selected: view.archived,
+                onPressed: () => select(archived: true),
               ),
             ),
           ],
@@ -456,12 +589,12 @@ class _FinanceCategoriesScreenState
     );
   }
 
-  Widget _buildEmpty() {
-    final type = _type.name;
+  Widget _buildEmpty(_CategoryView view) {
+    final type = view.type.name;
     return _CategoryNotice(
-      icon: _archived ? Icons.archive_outlined : Icons.category_outlined,
-      title: 'No ${_archived ? 'archived' : 'active'} $type categories.',
-      detail: _archived
+      icon: view.archived ? Icons.archive_outlined : Icons.category_outlined,
+      title: 'No ${view.archived ? 'archived' : 'active'} $type categories.',
+      detail: view.archived
           ? 'Archived $type categories will appear here.'
           : 'Choose another filter to see other categories.',
     );
@@ -469,10 +602,17 @@ class _FinanceCategoriesScreenState
 }
 
 class _CategoryHeader extends StatelessWidget {
-  const _CategoryHeader({this.onRefresh, this.onAdd});
+  const _CategoryHeader({
+    this.onRefresh,
+    this.onAdd,
+    required this.onSearch,
+    required this.searchOpen,
+  });
 
   final VoidCallback? onRefresh;
   final VoidCallback? onAdd;
+  final VoidCallback? onSearch;
+  final bool searchOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -521,19 +661,40 @@ class _CategoryHeader extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        Semantics(
-          header: true,
-          child: Text(
-            'Categories',
-            style: typography.headlineMedium?.copyWith(
-              color: colors.text,
-              fontWeight: FontWeight.w800,
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Categories',
+                      style: typography.headlineMedium?.copyWith(
+                        color: colors.text,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'Give every transaction a purpose.',
+                    style: typography.bodyMedium?.copyWith(
+                      color: colors.detail,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
-        Text(
-          'Give every transaction a purpose.',
-          style: typography.bodyMedium?.copyWith(color: colors.detail),
+            IconButton(
+              tooltip: searchOpen
+                  ? 'Close category search'
+                  : 'Search categories',
+              onPressed: onSearch,
+              style: buttonStyle,
+              icon: Icon(searchOpen ? Icons.close : Icons.search),
+            ),
+          ],
         ),
       ],
     );

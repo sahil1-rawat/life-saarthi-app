@@ -214,6 +214,46 @@ Future<void> _back(WidgetTester tester) async {
 
 void main() {
   testWidgets(
+    'search Back dismisses focus and Accounts round trip keeps only view preferences',
+    (tester) async {
+      final first = _container(
+        _AccountRepository(),
+        categories: _CategoryRepository('First category'),
+      );
+      await first.read(financeCategoryInitializationProvider.notifier).retry();
+      await _mount(tester, first);
+      await _select(tester, 'Finance');
+      Future<void> open() async {
+        await tester.tap(find.byTooltip('Categories'));
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      final list = find.byTooltip('List view');
+      await tester.ensureVisible(list);
+      await tester.tap(list);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Search categories'));
+      await tester.pumpAndSettle();
+      final search = find.widgetWithText(TextField, 'Search categories');
+      await tester.ensureVisible(search);
+      await tester.enterText(search, 'first');
+      await tester.pumpAndSettle();
+      await _back(tester);
+      expect(find.byType(FinanceCategoriesScreen), findsOneWidget);
+      expect(find.text('first'), findsOneWidget);
+      await _back(tester);
+      expect(find.byType(FinanceAccountsScreen), findsOneWidget);
+      await open();
+      expect(find.byTooltip('Clear search'), findsNothing);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('List view')),
+        isSemantics(isSelected: true),
+      );
+    },
+  );
+
+  testWidgets(
     'Add Category and its modal routes use the authenticated Navigator',
     (tester) async {
       final container = _container(

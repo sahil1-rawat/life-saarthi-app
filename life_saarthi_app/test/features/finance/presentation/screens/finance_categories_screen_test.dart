@@ -186,7 +186,10 @@ Future<void> _mount(
 
 Finder _card(FinanceCategory category) => find.byKey(ValueKey(category.id));
 Finder get _summary => find.byType(FinanceCategorySummary);
-Finder get _scroller => find.byType(Scrollable);
+Finder get _scroller => find.byWidgetPredicate(
+  (widget) =>
+      widget is Scrollable && widget.axisDirection == AxisDirection.down,
+);
 Finder get _add => find.byTooltip('Add Category');
 Finder get _formScreen => find.byType(AddFinanceCategoryScreen);
 Finder get _name => find.byType(TextFormField);
@@ -213,6 +216,80 @@ void _expectSelected(WidgetTester tester, String label) {
 }
 
 void main() {
+  testWidgets(
+    'search intersects both filters without changing summary counts or querying',
+    (tester) async {
+      final active = _custom('active', name: 'Garden Expense');
+      final archived = _custom(
+        'archived',
+        name: 'Garden Income',
+        type: FinanceCategoryType.income,
+        archived: true,
+      );
+      final unrelated = _custom('other', name: 'Local transport');
+      final repository = _CategoriesRepository([active, archived, unrelated]);
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(tester, container);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byTooltip('Search categories'));
+      final search = find.widgetWithText(TextField, 'Search categories');
+      await tester.enterText(search, '  gArDeN  ');
+      await tester.pumpAndSettle();
+      expect(find.text('1 match'), findsOneWidget);
+      expect(_card(active), findsOneWidget);
+      expect(_card(unrelated), findsNothing);
+      expect(
+        tester.widget<FinanceCategorySummary>(_summary).activeExpenseCount,
+        2,
+      );
+      expect(find.text('Expenses (2)'), findsOneWidget);
+      await _tap(tester, find.byTooltip('List view'));
+      expect(
+        tester.widget<FinanceCategoryCard>(_card(active)).layout,
+        FinanceCategoryLayout.list,
+      );
+      await _tap(tester, find.text('Income (0)'));
+      expect(find.text('No matching categories'), findsOneWidget);
+      await _tap(tester, find.widgetWithText(TextButton, 'Archived'));
+      expect(_card(archived), findsOneWidget);
+      expect(find.text('1 match'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Clear search'));
+      expect(find.text('1 category'), findsOneWidget);
+      expect(repository.reads, 1);
+      expect(repository.writes, 0);
+    },
+  );
+
+  testWidgets(
+    'edit re-evaluates the search and Add clears a term that would hide its result',
+    (tester) async {
+      final row = _custom('old', name: 'Garden');
+      final repository = _CategoriesRepository([row]);
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(tester, container);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byTooltip('Search categories'));
+      final search = find.widgetWithText(TextField, 'Search categories');
+      await tester.enterText(search, 'garden');
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byTooltip('Actions for Garden'));
+      await _tap(tester, find.text('Edit category'));
+      await tester.enterText(_name, 'Flowers');
+      await _tap(tester, find.widgetWithText(FilledButton, 'Save Changes'));
+      expect(find.text('garden'), findsOneWidget);
+      expect(find.text('No matching categories'), findsOneWidget);
+      await _tap(tester, _add);
+      await tester.enterText(_name, 'New expense');
+      await _tap(tester, _save);
+      expect(find.byTooltip('Clear search'), findsNothing);
+      expect(find.text('New expense'), findsOneWidget);
+      expect(repository.writes, 2);
+      expect(repository.reads, 3);
+    },
+  );
+
   for (final layout in FinanceCategoryLayout.values) {
     testWidgets(
       'archives and restores in ${layout.name} without repeating a committed mutation',
