@@ -11,6 +11,7 @@ import 'package:life_saarthi_app/features/finance/data/models/finance_transactio
 import 'package:life_saarthi_app/features/finance/data/models/finance_transaction_error.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_transaction_repository.dart';
+import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 // Capture the production SQL for an EXPLAIN QUERY PLAN assertion.
 // ignore: depend_on_referenced_packages, implementation_imports
@@ -109,6 +110,218 @@ void main() {
   tearDown(() async {
     await service.close();
     await directory.delete(recursive: true);
+  });
+
+  group('derived balances', () {
+    test(
+      'opening balance and edits contribute exactly once to the correct account',
+      () async {
+        await service.runOperation(
+          (db) => db.update(
+            FinanceSchema.accountsTable,
+            {'opening_balance_paise': -3},
+            where: 'id = ?',
+            whereArgs: ['cash'],
+          ),
+        );
+        expect(await repository.getAccountBalancePaise('cash'), -3);
+        final credit = await repository.createTransaction(
+          _draft('credit', type: FinanceTransactionType.income, amount: 110),
+        );
+        final debit = await repository.createTransaction(
+          _draft('debit', amount: 150),
+        );
+        expect(await repository.getAccountBalancePaise('cash'), -43);
+        final amended = await repository.updateTransaction(
+          _draft('debit', amount: 201, version: debit.updatedAt),
+        );
+        expect(await repository.getAccountBalancePaise('cash'), -94);
+        await repository.updateTransaction(
+          _draft(
+            'debit',
+            account: 'bank',
+            amount: 201,
+            version: amended.updatedAt,
+          ),
+        );
+        expect(await repository.getAccountBalancePaise('cash'), 107);
+        expect(await repository.getAccountBalancePaise('bank'), -201);
+        await repository.updateTransaction(
+          _draft(
+            'credit',
+            account: 'bank',
+            type: FinanceTransactionType.income,
+            amount: 110,
+            version: credit.updatedAt,
+          ),
+        );
+        expect(await repository.getAccountBalancePaise('cash'), -3);
+        expect(await repository.getAccountBalancePaise('bank'), -91);
+        expect((await rows()).length, 2);
+      },
+    );
+
+    test('a SQLite write failure preserves both balances', () async {
+      final saved = await repository.createTransaction(_draft('tx'));
+      await service.runOperation(
+        (db) => db.execute(
+          "CREATE TEMP TRIGGER fail_transaction_edit BEFORE UPDATE ON "
+          "${FinanceSchema.transactionsTable} BEGIN SELECT RAISE(ABORT, 'test rejection'); END",
+        ),
+      );
+      await expectLater(
+        repository.updateTransaction(
+          _draft('tx', account: 'bank', amount: 3, version: saved.updatedAt),
+        ),
+        throwsA(isA<sqflite.DatabaseException>()),
+      );
+      expect(await repository.getAccountBalancePaise('cash'), -125);
+      expect(await repository.getAccountBalancePaise('bank'), 0);
+      expect(await rows(), [saved.toMap()]);
+    });
+
+    test(
+      'intermediate totals beyond SQLite int64 cancel to exact paise',
+      () async {
+        await service.runOperation((db) async {
+          await db.update(
+            FinanceSchema.accountsTable,
+            {'opening_balance_paise': 1},
+            where: 'id = ?',
+            whereArgs: ['cash'],
+          );
+          final batch = db.batch();
+          for (final type in [
+            FinanceTransactionType.income,
+            FinanceTransactionType.expense,
+          ]) {
+            for (var index = 0; index < 1025; index++) {
+              final row = _draft(
+                '${type.name}-$index',
+                type: type,
+                amount: MoneyUtils.maxAbsPaise,
+                date: _date.add(
+                  Duration(
+                    milliseconds: type == FinanceTransactionType.income
+                        ? index
+                        : 1025 + index,
+                  ),
+                ),
+              );
+              batch.insert(FinanceSchema.transactionsTable, row.toMap());
+            }
+          }
+          await batch.commit(noResult: true);
+        });
+        expect(await repository.getAccountBalancePaise('cash'), 1);
+      },
+    );
+
+    test(
+      'reports typed overflow for both positive and negative balances',
+      () async {
+        for (final (id, account, type, sign) in [
+          ('credit', 'cash', FinanceTransactionType.income, 1),
+          ('debit', 'bank', FinanceTransactionType.expense, -1),
+        ]) {
+          await repository.createTransaction(
+            _draft(
+              id,
+              account: account,
+              type: type,
+              amount: MoneyUtils.maxAbsPaise,
+            ),
+          );
+          expect(
+            await repository.getAccountBalancePaise(account),
+            sign * MoneyUtils.maxAbsPaise,
+          );
+          await repository.createTransaction(
+            _draft('$id-plus-one', account: account, type: type, amount: 1),
+          );
+          await expectLater(
+            repository.getAccountBalancePaise(account),
+            _issue(FinanceTransactionIssue.balanceOutOfRange),
+          );
+        }
+        await expectLater(
+          repository.getAccountBalancePaise('missing'),
+          _issue(FinanceTransactionIssue.accountMissing),
+        );
+      },
+    );
+
+    test(
+      'existing special rows make both sides of a transfer and other affected balances unavailable',
+      () async {
+        final original = await repository.createTransaction(_draft('original'));
+        for (final type in [
+          FinanceTransactionType.transfer,
+          FinanceTransactionType.expenseRefund,
+          FinanceTransactionType.incomeReversal,
+          FinanceTransactionType.balanceAdjustment,
+        ]) {
+          final row = FinanceTransaction(
+            id: type.name,
+            accountId: 'cash',
+            type: type,
+            amountPaise: 3,
+            destinationAccountId: type == FinanceTransactionType.transfer
+                ? 'bank'
+                : null,
+            categoryId: switch (type) {
+              FinanceTransactionType.expenseRefund => 'expense',
+              FinanceTransactionType.incomeReversal => 'income',
+              _ => null,
+            },
+            referenceTransactionId: switch (type) {
+              FinanceTransactionType.expenseRefund ||
+              FinanceTransactionType.incomeReversal => original.id,
+              _ => null,
+            },
+            adjustmentDirection:
+                type == FinanceTransactionType.balanceAdjustment
+                ? BalanceAdjustmentDirection.decrease
+                : null,
+            transactionDate: _date,
+            createdAt: now,
+            updatedAt: now,
+          );
+          await service.runOperation(
+            (db) => db.insert(FinanceSchema.transactionsTable, row.toMap()),
+          );
+          await expectLater(
+            repository.getAccountBalancePaise('cash'),
+            _issue(FinanceTransactionIssue.balanceUnavailable),
+          );
+          if (row.isTransfer) {
+            await expectLater(
+              repository.getAccountBalancePaise('bank'),
+              _issue(FinanceTransactionIssue.balanceUnavailable),
+            );
+          } else {
+            expect(await repository.getAccountBalancePaise('bank'), 0);
+          }
+          expect(await repository.getTransactionById(row.id), isNull);
+          expect(
+            (await repository.getHistory()).entries.single.id,
+            original.id,
+          );
+          expect(
+            await rows(),
+            unorderedEquals([original.toMap(), row.toMap()]),
+          );
+          await service.runOperation(
+            (db) => db.delete(
+              FinanceSchema.transactionsTable,
+              where: 'id = ?',
+              whereArgs: [row.id],
+            ),
+          );
+        }
+        expect(await repository.getAccountBalancePaise('cash'), -125);
+      },
+    );
   });
 
   group('lookup and history', () {

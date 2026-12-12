@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/services/database_service.dart';
 import '../../utils/finance_date_utils.dart';
+import '../../utils/money_utils.dart';
 import '../database/finance_schema.dart';
 import '../models/finance_account.dart';
 import '../models/finance_category.dart';
@@ -222,6 +223,60 @@ class FinanceTransactionRepository {
           : null;
       return FinanceTransactionPage._(entries, next);
     });
+  }
+
+  /// Derives the ordinary ledger balance from a single SQLite snapshot.
+  Future<int> getAccountBalancePaise(String accountId) async {
+    _requireNonblankId(accountId, 'accountId');
+    return _runOperation(
+      (db) => db.transaction((txn) async {
+        final account = await _findRow(
+          txn,
+          FinanceSchema.accountsTable,
+          accountId,
+        );
+        if (account == null) {
+          throw const FinanceTransactionError(
+            FinanceTransactionIssue.accountMissing,
+          );
+        }
+        var total = BigInt.from(account['opening_balance_paise'] as int);
+        // Each branch can use its own v6 index. The destination branch finds
+        // incoming transfers, which also make the account balance unavailable.
+        final cursor = await txn.rawQueryCursor(
+          'SELECT transaction_type, amount_paise FROM $_table '
+          'WHERE destination_account_id = ? '
+          'UNION ALL '
+          'SELECT transaction_type, amount_paise FROM $_table WHERE account_id = ?',
+          [accountId, accountId],
+          bufferSize: 128,
+        );
+        try {
+          while (await cursor.moveNext()) {
+            final row = cursor.current;
+            final amount = BigInt.from(row['amount_paise'] as int);
+            switch (row['transaction_type']) {
+              case 'income':
+                total += amount;
+              case 'expense':
+                total -= amount;
+              default:
+                throw const FinanceTransactionError(
+                  FinanceTransactionIssue.balanceUnavailable,
+                );
+            }
+          }
+        } finally {
+          await cursor.close();
+        }
+        if (total.abs() > BigInt.from(MoneyUtils.maxAbsPaise)) {
+          throw const FinanceTransactionError(
+            FinanceTransactionIssue.balanceOutOfRange,
+          );
+        }
+        return total.toInt();
+      }),
+    );
   }
 
   static void _requireNonblankId(String id, String parameter) {

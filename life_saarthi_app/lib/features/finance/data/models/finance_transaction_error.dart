@@ -11,6 +11,8 @@ enum FinanceTransactionIssue {
   categoryTypeMismatch,
   beforeOpeningDate,
   referenced,
+  balanceUnavailable,
+  balanceOutOfRange,
 }
 
 class FinanceTransactionError implements Exception {

@@ -625,6 +625,14 @@ The SQLite tests capture production queries and verify use of the existing accou
 
 Passed 12 focused SQLite tests and 629 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.16.04 — Derived account balance
+
+The new read derives a balance from the account opening amount and committed ordinary rows in one SQLite snapshot. Income adds and Expense subtracts. A bounded cursor uses the account and destination indexes and is released on completion or error. BigInt accumulation preserves exact paise even when intermediate totals exceed SQLite's signed integer range. The final value can be negative. A final out-of-range value or an existing special transaction on either side of the account produces a typed error. No balance column or write was added.
+
+SQLite coverage checks amount changes, reassignment in both directions, an injected database failure, positive and negative overflow, the cancellation of 2,050 large entries to one paise, and all existing special transaction types.
+
+Passed 17 focused SQLite tests and 634 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
