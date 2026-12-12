@@ -8,6 +8,7 @@ import 'package:life_saarthi_app/core/session/user_session_lifecycle.dart';
 import 'package:life_saarthi_app/features/finance/data/constants/default_finance_categories.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category_initialization_result.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_category_update_error.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category_validation_error.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_category_repository.dart';
@@ -48,6 +49,7 @@ class _CategoriesRepository extends Fake implements FinanceCategoryRepository {
   int reads = 0;
   int seeds = 0;
   int writes = 0;
+  int detailReads = 0;
   Future<void> Function()? nextWrite;
   Future<List<FinanceCategory>> Function()? nextRead;
   Future<FinanceCategoryInitializationResult> Function()? nextSeed;
@@ -87,6 +89,29 @@ class _CategoriesRepository extends Fake implements FinanceCategoryRepository {
     await write?.call();
     rows = [...rows, category];
     return category;
+  }
+
+  @override
+  Future<FinanceCategory?> getCategoryById(String id) async {
+    detailReads++;
+    return rows.where((row) => row.id == id).firstOrNull;
+  }
+
+  @override
+  Future<FinanceCategory> updateCategory(FinanceCategory category) async {
+    writes++;
+    final current = rows.singleWhere((row) => row.id == category.id);
+    if (current.updatedAt != category.updatedAt) {
+      throw FinanceCategoryUpdateError(FinanceCategoryUpdateIssue.stale);
+    }
+    final write = nextWrite;
+    nextWrite = null;
+    await write?.call();
+    final saved = category.copyWith(
+      updatedAt: current.updatedAt.add(const Duration(milliseconds: 1)),
+    );
+    rows = [for (final row in rows) row.id == saved.id ? saved : row];
+    return saved;
   }
 }
 
@@ -155,6 +180,107 @@ void _expectSelected(WidgetTester tester, String label) {
 }
 
 void main() {
+  for (final layout in FinanceCategoryLayout.values) {
+    testWidgets(
+      'edits an active category in ${layout.name} and preserves immutable fields',
+      (tester) async {
+        final original =
+            (layout == FinanceCategoryLayout.grid
+                    ? _defaults.firstWhere(
+                        (row) => row.type == FinanceCategoryType.expense,
+                      )
+                    : _custom('legacy'))
+                .copyWith(iconKey: '');
+        final repository = _CategoriesRepository([original]);
+        final container = _container(repository);
+        await _seed(container);
+        await _mount(
+          tester,
+          container,
+          themeMode: layout == FinanceCategoryLayout.list
+              ? ThemeMode.dark
+              : ThemeMode.light,
+        );
+        await tester.pumpAndSettle();
+        if (layout == FinanceCategoryLayout.list) {
+          await _tap(tester, find.byTooltip('List view'));
+        }
+        await _tap(tester, find.byTooltip('Actions for ${original.name}'));
+        await _tap(tester, find.text('Edit category'));
+        expect(find.text(original.name), findsOneWidget);
+        expect(find.text('Expense'), findsOneWidget);
+        expect(find.byType(SegmentedButton<FinanceCategoryType>), findsNothing);
+        final save = find.widgetWithText(FilledButton, 'Save Changes');
+        expect(tester.widget<FilledButton>(save).onPressed, isNull);
+        await tester.enterText(_name, 'Draft');
+        await tester.enterText(_name, original.name);
+        await tester.pump();
+        expect(tester.widget<FilledButton>(save).onPressed, isNull);
+        expect(repository.writes, 0);
+        await tester.enterText(_name, 'Renamed');
+        repository.nextRead = () async =>
+            throw StateError('read failed after commit');
+        await _tap(tester, save);
+        final saved = repository.rows.single;
+        expect(
+          saved.toMap(),
+          original
+              .copyWith(
+                name: 'Renamed',
+                updatedAt: original.updatedAt.add(
+                  const Duration(milliseconds: 1),
+                ),
+              )
+              .toMap(),
+        );
+        expect(tester.widget<FinanceCategoryCard>(_card(saved)).layout, layout);
+        expect(find.text('Unable to refresh categories.'), findsOneWidget);
+        expect(repository.writes, 1);
+        expect(repository.detailReads, 0);
+      },
+    );
+  }
+
+  testWidgets(
+    'stale edit retains the draft, requires explicit reload and uses the reloaded version',
+    (tester) async {
+      final original = _custom('Original');
+      final repository = _CategoriesRepository([original]);
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(tester, container);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byTooltip('Actions for Original'));
+      await _tap(tester, find.text('Edit category'));
+      await tester.enterText(_name, 'My draft');
+      final latest = original.copyWith(
+        name: 'Newer',
+        updatedAt: _time.add(const Duration(seconds: 1)),
+      );
+      repository.rows = [latest];
+      final save = find.widgetWithText(FilledButton, 'Save Changes');
+      await _tap(tester, save);
+      expect(find.text('My draft'), findsOneWidget);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      expect(repository.detailReads, 0);
+      await _tap(tester, find.text('Reload latest'));
+      await _tap(tester, find.text('Keep editing'));
+      expect(find.text('My draft'), findsOneWidget);
+      expect(repository.detailReads, 0);
+      await _tap(tester, find.text('Reload latest'));
+      await _tap(tester, find.text('Discard and reload'));
+      expect(find.text('Newer'), findsOneWidget);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await _tap(tester, _chooseIcon);
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Gifts'));
+      await _tap(tester, save);
+      expect(repository.detailReads, 1);
+      expect(repository.writes, 2);
+      expect(repository.rows.single.iconKey, 'gifts');
+      expect(repository.rows.single.name, 'Newer');
+    },
+  );
+
   testWidgets(
     'creates once, returns to matching Active List and preserves a committed save after read failure',
     (tester) async {
@@ -515,7 +641,7 @@ void main() {
           .onPressed,
       isNotNull,
     );
-    expect(find.byType(PopupMenuButton), findsNothing);
+    expect(find.byType(PopupMenuButton<FinanceCategoryAction>), findsWidgets);
     expect(find.byType(TextField), findsNothing);
 
     final expenses = _defaults.where(

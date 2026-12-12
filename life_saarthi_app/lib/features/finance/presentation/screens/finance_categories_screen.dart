@@ -10,6 +10,7 @@ import '../widgets/finance_category_card.dart';
 import '../widgets/finance_category_summary.dart';
 import '../widgets/finance_dashboard_colors.dart';
 import 'add_finance_category_screen.dart';
+import 'finance_category_form_screen.dart';
 
 class FinanceCategoriesScreen extends ConsumerStatefulWidget {
   const FinanceCategoriesScreen({super.key});
@@ -25,7 +26,7 @@ class _FinanceCategoriesScreenState
   FinanceCategoryLayout _layout = FinanceCategoryLayout.grid;
   bool _archived = false;
   bool _retryingDefaults = false;
-  bool _openingAdd = false;
+  bool _openingForm = false;
 
   bool _canRequest(
     FinanceCategoryState categories,
@@ -50,27 +51,31 @@ class _FinanceCategoriesScreenState
     await ref.read(financeCategoryNotifierProvider.notifier).refresh();
   }
 
-  Future<void> _openAdd() async {
-    if (_openingAdd || !_canRequestNow()) return;
+  Future<void> _openCategoryForm({FinanceCategory? category}) async {
+    if (_openingForm || !_canRequestNow() || category?.isArchived == true) {
+      return;
+    }
     if (ref.read(financeCategoryInitializationProvider).status ==
         FinanceCategoryInitializationStatus.idle) {
       return;
     }
     final lifecycle = ref.read(userSessionLifecycleProvider);
     final initialType = _type;
-    setState(() => _openingAdd = true);
+    setState(() => _openingForm = true);
     FinanceCategory? committed;
     try {
       committed = await Navigator.of(context).push<FinanceCategory>(
         MaterialPageRoute(
-          builder: (_) => AddFinanceCategoryScreen(initialType: initialType),
+          builder: (_) => category == null
+              ? AddFinanceCategoryScreen(initialType: initialType)
+              : FinanceCategoryFormScreen.edit(category: category),
         ),
       );
     } finally {
       if (mounted && !lifecycle.isClosing) {
         setState(() {
-          _openingAdd = false;
-          if (committed != null) {
+          _openingForm = false;
+          if (category == null && committed != null) {
             _type = committed.type;
             _archived = false;
           }
@@ -78,6 +83,13 @@ class _FinanceCategoriesScreenState
       }
     }
   }
+
+  Future<void> _onCategoryAction(
+    FinanceCategory category,
+    FinanceCategoryAction action,
+  ) => switch (action) {
+    FinanceCategoryAction.edit => _openCategoryForm(category: category),
+  };
 
   Future<void> _retryDefaults() async {
     if (!_canRequestNow()) return;
@@ -144,8 +156,8 @@ class _FinanceCategoriesScreenState
                         children: [
                           _CategoryHeader(
                             onRefresh: canRequest ? _refresh : null,
-                            onAdd: canRequest && !isPreparing && !_openingAdd
-                                ? _openAdd
+                            onAdd: canRequest && !isPreparing && !_openingForm
+                                ? _openCategoryForm
                                 : null,
                           ),
                           if (hasSnapshot && showCollection)
@@ -232,6 +244,9 @@ class _FinanceCategoriesScreenState
                     sliver: _CategoryCollection(
                       categories: matching,
                       layout: _layout,
+                      onAction: _onCategoryAction,
+                      actionsEnabled:
+                          canRequest && !isPreparing && !_openingForm,
                     ),
                   ),
                 ],
@@ -494,10 +509,17 @@ class _CategoryChoice extends StatelessWidget {
 }
 
 class _CategoryCollection extends StatelessWidget {
-  const _CategoryCollection({required this.categories, required this.layout});
+  const _CategoryCollection({
+    required this.categories,
+    required this.layout,
+    required this.onAction,
+    required this.actionsEnabled,
+  });
 
   final List<FinanceCategory> categories;
   final FinanceCategoryLayout layout;
+  final void Function(FinanceCategory, FinanceCategoryAction) onAction;
+  final bool actionsEnabled;
 
   FinanceCategoryCard _card(int index, FinanceCategoryLayout layout) {
     final category = categories[index];
@@ -505,6 +527,14 @@ class _CategoryCollection extends StatelessWidget {
       key: ValueKey(category.id),
       category: category,
       layout: layout,
+      action: category.isArchived
+          ? null
+          : FinanceCategoryActionMenu(
+              categoryName: category.name,
+              actions: const [FinanceCategoryAction.edit],
+              enabled: actionsEnabled,
+              onSelected: (action) => onAction(category, action),
+            ),
     );
   }
 

@@ -13,7 +13,7 @@
 - [x] 9.15.07 — Authenticated Session Integration. Verified automatic, non-blocking seeding for verified sessions, observable conflicts and retry, category list refresh, and safe shutdown. See the [session integration and verification](DEVELOPMENT_LOG.md#91507--finance-category-authenticated-session-integration).
 - [x] 9.15.08 — Premium Categories Screen. Verified live counts and distribution, responsive Grid and List views, independent filters, recovery actions, and navigation from Finance Accounts. See the [screen verification](DEVELOPMENT_LOG.md#91508--premium-finance-categories-screen).
 - [x] 9.15.09 — Add Custom Category and Icon Selection. Android QA reported 18 passed and 1 skipped. TC-09, the archived-duplicate check, retains automated coverage and is deferred for physical verification in Step 9.15.11. See the [final QA results](DEVELOPMENT_LOG.md#91509--add-custom-category-and-icon-selection).
-- [ ] 9.15.10 — Edit Category.
+- [ ] 9.15.10 — Edit Category. Implementation and host checks passed. Physical Android verification is pending. See the [Edit checkpoint verification](DEVELOPMENT_LOG.md#91510--edit-category).
 - [ ] 9.15.11 — Archive and Restore Categories. Include the deferred physical Android check TC-09 for creating a duplicate of an archived category.
 - [ ] 9.15.12 — Search, Filtering and Navigation.
 - [ ] 9.15.13 — Automated Integration Tests.

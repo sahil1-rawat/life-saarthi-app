@@ -507,6 +507,13 @@ The other passing cases are recorded in the reported aggregate. TC-09 retains au
 - The full Flutter regression rerun passed **586 tests**. `flutter analyze --no-pub` reported zero issues. Dart formatting passed on all seven changed Dart files, and `git diff --check` passed.
 - Review against `1d5522b9d32d702f3664681e5c97e36a931011a4` found no added API requests, Firestore operations, dependencies, SQLite schema changes, or Firebase rules changes. The Add form uses the existing session-scoped category notifier and SQLite path. The three pre-existing generated plugin entries were kept outside the checkpoint.
 
+## 9.15.10 — Edit Category
+
+- The existing Add route delegates to a shared Add/Edit form. Active system and custom cards offer Edit in both layouts. The form preserves legacy icon keys until the user chooses a replacement and shows the category type as read-only.
+- A changed draft passes the original `updatedAt` to the existing transactional repository update. Unchanged and reverted drafts make no mutation call. A stale edit retains the draft and requires an explicit reload confirmation before continuing with a newer version. An archived or missing category cannot be saved.
+- The category notifier keeps a committed edit visible if its reconciliation read fails. Edit preserves the current category filters and List/Grid preference. Physical Android verification remains pending.
+- The intermediate implementation checkpoint adds three tests. The focused Finance and lifecycle suite passed **393 tests**. The full suite passed **589 tests**, including the 586-test baseline. Analysis, five-file formatting verification, and Git whitespace checks passed. The Android release build completed with icon tree shaking enabled.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

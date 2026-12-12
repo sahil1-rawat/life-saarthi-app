@@ -6,6 +6,62 @@ import 'finance_dashboard_colors.dart';
 
 enum FinanceCategoryLayout { list, grid }
 
+enum FinanceCategoryAction {
+  edit('Edit category', Icons.edit_outlined);
+
+  const FinanceCategoryAction(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+class FinanceCategoryActionMenu extends StatelessWidget {
+  const FinanceCategoryActionMenu({
+    super.key,
+    required this.categoryName,
+    required this.actions,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final String categoryName;
+  final List<FinanceCategoryAction> actions;
+  final bool enabled;
+  final ValueChanged<FinanceCategoryAction> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = FinanceDashboardColors.of(context);
+    return PopupMenuButton<FinanceCategoryAction>(
+      tooltip: 'Actions for $categoryName',
+      icon: const Icon(Icons.more_horiz_rounded),
+      color: colors.surface,
+      enabled: enabled,
+      onSelected: onSelected,
+      popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
+      itemBuilder: (_) => [
+        for (final action in actions)
+          PopupMenuItem(
+            value: action,
+            child: Row(
+              spacing: 10,
+              children: [
+                Icon(action.icon, color: colors.accent, size: 20),
+                Expanded(
+                  child: Text(
+                    action.label,
+                    style: TextStyle(color: colors.text),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class FinanceCategoryCard extends StatelessWidget {
   const FinanceCategoryCard({
     super.key,
