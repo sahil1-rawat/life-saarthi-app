@@ -10,6 +10,20 @@ import '../models/finance_enums.dart';
 import '../models/finance_transaction.dart';
 import '../models/finance_transaction_error.dart';
 
+class FinanceTransactionCursor {
+  const FinanceTransactionCursor._(this._dateMs, this._id);
+
+  final int _dateMs;
+  final String _id;
+}
+
+class FinanceTransactionPage {
+  const FinanceTransactionPage._(this.entries, this.next);
+
+  final List<FinanceTransaction> entries;
+  final FinanceTransactionCursor? next;
+}
+
 class FinanceTransactionRepository {
   FinanceTransactionRepository({
     required DatabaseService databaseService,
@@ -20,6 +34,7 @@ class FinanceTransactionRepository {
        _isSessionClosing = isSessionClosing;
 
   static const _table = FinanceSchema.transactionsTable;
+  static const _ordinaryTypes = "transaction_type IN ('income', 'expense')";
   final DatabaseService _databaseService;
   final DateTime Function() _clock;
   final bool Function()? _isSessionClosing;
@@ -130,6 +145,87 @@ class FinanceTransactionRepository {
         return saved;
       }),
     );
+  }
+
+  /// Returns an ordinary transaction by exact ID, including archived references.
+  Future<FinanceTransaction?> getTransactionById(String id) async {
+    _requireNonblankId(id, 'id');
+    return _runOperation((db) async {
+      final rows = await db.query(
+        _table,
+        where: 'id = ? AND $_ordinaryTypes',
+        whereArgs: [id],
+        limit: 1,
+      );
+      final row = rows.singleOrNull;
+      return row == null ? null : FinanceTransaction.fromMap(row);
+    });
+  }
+
+  /// Reads the next page using the same filters and an optional prior cursor.
+  ///
+  /// A page has no snapshot dependency on earlier requests. An intervening edit
+  /// can move a row across the cursor, so refresh from the first page when the
+  /// caller knows the data changed. For local-day ranges, convert each calendar
+  /// boundary independently to UTC, including across daylight-saving changes.
+  Future<FinanceTransactionPage> getHistory({
+    String? accountId,
+    String? categoryId,
+    FinanceTransactionType? type,
+    DateTime? fromInclusive,
+    DateTime? beforeExclusive,
+    FinanceTransactionCursor? after,
+    int limit = 50,
+  }) async {
+    if (accountId != null) _requireNonblankId(accountId, 'accountId');
+    if (categoryId != null) _requireNonblankId(categoryId, 'categoryId');
+    if (type != null) _requireOrdinary(type);
+    RangeError.checkValueInInterval(limit, 1, 100, 'limit');
+    final from = fromInclusive?.millisecondsSinceEpoch;
+    final before = beforeExclusive?.millisecondsSinceEpoch;
+    if (from != null && before != null && from >= before) {
+      throw ArgumentError('History requires a nonempty date range.');
+    }
+    final conditions = [
+      if (type == null) _ordinaryTypes else 'transaction_type = ?',
+      if (accountId != null) 'account_id = ?',
+      if (categoryId != null) 'category_id = ?',
+      if (from != null) 'transaction_date_ms >= ?',
+      if (before != null) 'transaction_date_ms < ?',
+      if (after != null)
+        'transaction_date_ms <= ? AND (transaction_date_ms < ? OR id < ?)',
+    ];
+    final arguments = <Object>[
+      if (type != null) type.name,
+      ?accountId,
+      ?categoryId,
+      ?from,
+      ?before,
+      if (after != null) ...[after._dateMs, after._dateMs, after._id],
+    ];
+    return _runOperation((db) async {
+      final rows = await db.query(
+        _table,
+        where: conditions.join(' AND '),
+        whereArgs: arguments,
+        orderBy: 'transaction_date_ms DESC, id DESC',
+        limit: limit + 1,
+      );
+      final entries = List<FinanceTransaction>.unmodifiable(
+        rows.take(limit).map(FinanceTransaction.fromMap),
+      );
+      final next = rows.length > limit
+          ? FinanceTransactionCursor._(
+              entries.last.transactionDate.millisecondsSinceEpoch,
+              entries.last.id,
+            )
+          : null;
+      return FinanceTransactionPage._(entries, next);
+    });
+  }
+
+  static void _requireNonblankId(String id, String parameter) {
+    if (id.trim().isEmpty) throw ArgumentError('$parameter must not be blank.');
   }
 
   Future<T> _runOperation<T>(Future<T> Function(Database db) operation) {

@@ -617,6 +617,14 @@ Implemented ordinary transaction creation and edits using the session database o
 
 Eight focused real SQLite cases passed, including duplicate and stale concurrency, archive ordering, opening-balance protection, and rejected changes. The full Flutter suite passed 625 tests, with zero analysis issues. Formatting and Git whitespace checks passed.
 
+## 9.16.03 — Lookup, filtered history, and pagination
+
+Lookup and history cover ordinary transactions, including rows whose references have been archived. History combines exact account and category IDs, type and a half-open UTC millisecond date range. It uses a bounded keyset page ordered by date and ID descending. Reuse the cursor with the same filters. Pages read current data independently, so intervening edits can move rows across the cursor. Refresh from the first page after a known mutation. Local-day callers convert each midnight separately across offset changes.
+
+The SQLite tests capture production queries and verify use of the existing account/date, category/date, and date indexes against 1,600 rows. Focused coverage includes stable date ties, parameter binding, archived history, and 23- and 25-hour local-day bounds.
+
+Passed 12 focused SQLite tests and 629 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

@@ -12,6 +12,9 @@ import 'package:life_saarthi_app/features/finance/data/models/finance_transactio
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_transaction_repository.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
+// Capture the production SQL for an EXPLAIN QUERY PLAN assertion.
+// ignore: depend_on_referenced_packages, implementation_imports
+import 'package:sqflite_common/src/mixin/factory.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 final _date = DateTime(2026, 4, 12, 12);
@@ -106,6 +109,216 @@ void main() {
   tearDown(() async {
     await service.close();
     await directory.delete(recursive: true);
+  });
+
+  group('lookup and history', () {
+    test(
+      'parameterizes IDs, filters combined fields, and retains archived history',
+      () async {
+        const id = "expense' OR 1=1 --";
+        final date = DateTime(2026, 4, 16, 10);
+        final saved = await repository.createTransaction(
+          _draft(id, date: date),
+        );
+        await repository.createTransaction(
+          _draft('income', type: FinanceTransactionType.income, date: date),
+        );
+        await repository.createTransaction(
+          _draft('bank-expense', account: 'bank', date: date),
+        );
+        await repository.createTransaction(
+          _draft(
+            'before',
+            date: date.subtract(const Duration(milliseconds: 1)),
+          ),
+        );
+        final after = date.add(const Duration(milliseconds: 1));
+        await repository.createTransaction(_draft('after', date: after));
+        await FinanceAccountRepository(
+          databaseService: service,
+        ).archiveAccount('cash');
+        await service.runOperation(
+          (db) => db.update(
+            FinanceSchema.categoriesTable,
+            {'is_archived': 1},
+            where: 'id = ?',
+            whereArgs: ['expense'],
+          ),
+        );
+        expect(
+          (await repository.getTransactionById(id))?.toMap(),
+          saved.toMap(),
+        );
+        expect(await repository.getTransactionById("x' OR 1=1 --"), isNull);
+        final page = await repository.getHistory(
+          accountId: 'cash',
+          categoryId: 'expense',
+          type: FinanceTransactionType.expense,
+          fromInclusive: date,
+          beforeExclusive: after,
+        );
+        expect(page.entries.map((row) => row.id), [id]);
+        expect(page.next, isNull);
+      },
+    );
+
+    test(
+      'date ties and cursor transitions return every row in deterministic order',
+      () async {
+        for (final id in ['alpha', 'beta', 'gamma', 'delta', 'epsilon']) {
+          await repository.createTransaction(_draft(id));
+        }
+        await repository.createTransaction(
+          _draft('before', date: _date.subtract(const Duration(seconds: 1))),
+        );
+        final ids = <String>[];
+        FinanceTransactionCursor? next;
+        do {
+          final page = await repository.getHistory(
+            accountId: 'cash',
+            after: next,
+            limit: 2,
+          );
+          ids.addAll(page.entries.map((row) => row.id));
+          expect(page.entries.length, lessThanOrEqualTo(2));
+          next = page.next;
+        } while (next != null);
+        expect(ids, ['gamma', 'epsilon', 'delta', 'beta', 'alpha', 'before']);
+        await expectLater(repository.getHistory(limit: 0), throwsRangeError);
+        await expectLater(repository.getHistory(limit: 101), throwsRangeError);
+        await expectLater(
+          repository.getHistory(fromInclusive: _date, beforeExclusive: _date),
+          throwsArgumentError,
+        );
+      },
+    );
+
+    test('UTC bounds retain spring and fall local-day boundaries', () async {
+      // New York's November clock repeats 01:30, which produces two distinct rows.
+      final springStart = DateTime.parse('2027-03-14T00:00:00-05:00');
+      final springEnd = DateTime.parse('2027-03-15T00:00:00-04:00');
+      final fallStart = DateTime.parse('2026-11-01T00:00:00-04:00');
+      final fallEnd = DateTime.parse('2026-11-02T00:00:00-05:00');
+      expect(springEnd.difference(springStart).inHours, 23);
+      expect(fallEnd.difference(fallStart).inHours, 25);
+      for (final (id, date) in [
+        ('spring-first', springStart),
+        ('spring-last', springEnd.subtract(const Duration(milliseconds: 1))),
+        ('spring-after', springEnd),
+        ('fall-before', fallStart.subtract(const Duration(milliseconds: 1))),
+        ('fall-first', fallStart),
+        ('fall-early', DateTime.parse('2026-11-01T01:30:00-04:00')),
+        ('fall-late', DateTime.parse('2026-11-01T01:30:00-05:00')),
+        ('fall-last', fallEnd.subtract(const Duration(milliseconds: 1))),
+        ('fall-after', fallEnd),
+      ]) {
+        await repository.createTransaction(_draft(id, date: date));
+      }
+      final spring = await repository.getHistory(
+        fromInclusive: springStart,
+        beforeExclusive: springEnd,
+      );
+      final fall = await repository.getHistory(
+        fromInclusive: fallStart,
+        beforeExclusive: fallEnd,
+      );
+      expect(spring.entries.map((row) => row.id), [
+        'spring-last',
+        'spring-first',
+      ]);
+      expect(fall.entries.map((row) => row.id), [
+        'fall-last',
+        'fall-late',
+        'fall-early',
+        'fall-first',
+      ]);
+    });
+
+    test(
+      'production history queries use v6 indexes on a populated ledger',
+      () async {
+        await service.runOperation((db) async {
+          final batch = db.batch();
+          for (var index = 0; index < 1600; index++) {
+            final draft = _draft(
+              'seed-$index',
+              account: index.isEven ? 'cash' : 'bank',
+              type: index % 3 == 0
+                  ? FinanceTransactionType.income
+                  : FinanceTransactionType.expense,
+              date: _date.add(Duration(hours: index)),
+            );
+            batch.insert(FinanceSchema.transactionsTable, draft.toMap());
+          }
+          await batch.commit(noResult: true);
+          await db.execute('ANALYZE');
+        });
+        final captured = <({String sql, List<Object?> args})>[];
+        final factory = buildDatabaseFactory(
+          invokeMethod: (method, [arguments]) {
+            if (method == 'query' && arguments is Map) {
+              final sql = arguments['sql'] as String;
+              if (sql.startsWith(
+                'SELECT * FROM ${FinanceSchema.transactionsTable}',
+              )) {
+                captured.add((
+                  sql: sql,
+                  args: List<Object?>.from(arguments['arguments'] as List),
+                ));
+              }
+            }
+            return (databaseFactoryFfi as SqfliteInvokeHandler)
+                .invokeMethod<dynamic>(method, arguments);
+          },
+        );
+        await factory.setDatabasesPath(directory.path);
+        sqflite.databaseFactory = factory;
+        final inspected = DatabaseService.forUser('transaction-test');
+        try {
+          final queryRepo = FinanceTransactionRepository(
+            databaseService: inspected,
+          );
+          final before = _date.add(const Duration(days: 12));
+          await queryRepo.getHistory(
+            accountId: 'cash',
+            fromInclusive: _date,
+            beforeExclusive: before,
+            limit: 10,
+          );
+          await queryRepo.getHistory(
+            categoryId: 'income',
+            fromInclusive: _date,
+            beforeExclusive: before,
+            limit: 10,
+          );
+          await queryRepo.getHistory(
+            fromInclusive: _date,
+            beforeExclusive: before,
+            limit: 10,
+          );
+          expect(captured.length, 3);
+          final indexes = [
+            'idx_finance_tx_account_date',
+            'idx_finance_tx_category_date',
+            'idx_finance_tx_date',
+          ];
+          for (final (index, query) in captured.indexed) {
+            final plan = await service.runOperation(
+              (db) =>
+                  db.rawQuery('EXPLAIN QUERY PLAN ${query.sql}', query.args),
+            );
+            expect(
+              plan.map((row) => row['detail']),
+              contains(contains(indexes[index])),
+            );
+            expect(query.sql, contains('LIMIT 11'));
+          }
+        } finally {
+          await inspected.close();
+          sqflite.databaseFactory = databaseFactoryFfi;
+        }
+      },
+    );
   });
 
   test(
