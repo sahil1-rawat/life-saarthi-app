@@ -65,8 +65,9 @@ class _FinanceTransactionsScreenState
     _searchDebounce?.cancel();
     final term = value.trim();
     if (term == _term) return;
+    final lifecycle = ref.read(userSessionLifecycleProvider);
     _searchDebounce = Timer(const Duration(milliseconds: 300), () {
-      if (mounted) _changeFilter(() => _term = term);
+      if (mounted && !lifecycle.isClosing) _changeFilter(() => _term = term);
     });
   }
 

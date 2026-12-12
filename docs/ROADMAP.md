@@ -13,7 +13,7 @@ Each approved sub-step closes with host verification and a local implementation 
 - [x] 9.17.03 — Edit Transaction.
 - [x] 9.17.04 — Search, Filtering and Pagination.
 - [x] 9.17.05 — Live Balances and Summary.
-- [ ] 9.17.06 — Integration and Parent QA.
+- [x] 9.17.06 — Integration and Parent QA. The implementation, host verification and release APK checks passed. [Consolidated Android QA](QA_ANDROID_9_17.md) is pending before parent milestone closure.
 
 ## Completed development milestones
 

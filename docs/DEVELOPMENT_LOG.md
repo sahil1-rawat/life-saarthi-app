@@ -682,6 +682,16 @@ History displays the selected account's live derived balance separately from ope
 
 Passed 28 focused tests and 646 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
 
+## 9.17.06 — Integration and Parent QA
+
+The real SQLite UI fixture creates an ordinary expense, updates and reassigns it, checks both derived balances and the filtered totals, finds it by a literal note search, and reopens the same session database. A widget fixture replaces the session while a history read and debounced input are pending. Responsive fixtures check long account and category labels, save reachability and validation at 2× text with keyboard insets in both themes. Keeping the whole short form mounted preserves validation of fields outside the viewport.
+
+Review against the 9.16 baseline found no changes to SQLite schema, dependencies, Firebase rules, Android configuration, existing API contracts or Task synchronization. The new repository reads are session-local. History results remain bounded to one page, and totals use a bounded cursor with exact paise arithmetic. Search follows SQLite's built-in case-folding behaviour. The [coverage matrix](TEST_COVERAGE_MATRIX.md) retains larger-ledger performance, cross-client Task replay and other open checks. The 9.16 device checksum and earlier performance measurements retain their recorded limitations.
+
+The parent gate passed 650 full Flutter tests, including 62 focused widget, SQLite integration and session tests. The isolated loopback Firestore demo emulator passed 28 rules tests, and the Python backend passed 2 tests. Every suite reported zero failures and zero skips. Analysis found zero issues. Formatting verification passed for all 11 changed Dart files, and Git whitespace checks passed. The [single Android checklist](QA_ANDROID_9_17.md) covers release identity, in-place upgrade, the full transaction UI and the relevant app-wide smoke checks.
+
+The verified host release is `life_saarthi_app/build/qa-917/app-release.apk`, 60,253,705 bytes, SHA-256 `29c1898aeb4edd91ed9665fec12fdb243cebe1b26404a0eb8fe3af5208470c74`. The APK uses the existing Android Debug QA certificate and verified v2 signature. Package `com.lifesaarthi.app`, version `1.0.0` (code `1`), minimum API 24 and target API 36. It contains `arm64-v8a`, `armeabi-v7a` and `x86_64`. Material icon tree shaking reduced the font from 1,645,184 to 16,840 bytes. The existing upcoming-support warnings for Gradle 8.14.0 and Android Gradle Plugin 8.11.1 remain. Device verification is pending for all ten checklist cases.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

@@ -231,7 +231,10 @@ class _FinanceTransactionFormScreenState
       Navigator.of(context).pop();
       return;
     }
-    if (!_form.currentState!.validate()) return;
+    if (!_form.currentState!.validate()) {
+      setState(() => _error = 'Review the highlighted fields.');
+      return;
+    }
     final account = ref
         .read(financeAccountNotifierProvider)
         .accounts
@@ -295,14 +298,23 @@ class _FinanceTransactionFormScreenState
           : repository.updateTransaction(proposed));
       if (mounted && !lifecycle.isClosing) Navigator.of(context).pop(saved);
     } on FinanceTransactionError catch (error) {
+      if (!mounted || lifecycle.isClosing) return;
+      switch (error.issue) {
+        case FinanceTransactionIssue.accountMissing:
+        case FinanceTransactionIssue.accountArchived:
+          await ref.read(financeAccountNotifierProvider.notifier).refresh();
+        case FinanceTransactionIssue.categoryMissing:
+        case FinanceTransactionIssue.categoryArchived:
+          await ref.read(financeCategoryNotifierProvider.notifier).refresh();
+        default:
+          break;
+      }
       if (mounted && !lifecycle.isClosing) {
         setState(() {
           _stale = error.issue == FinanceTransactionIssue.stale;
           _missing = error.issue == FinanceTransactionIssue.missing;
           if (original != null &&
-              (error.issue == FinanceTransactionIssue.referenced ||
-                  error.issue == FinanceTransactionIssue.accountArchived ||
-                  error.issue == FinanceTransactionIssue.categoryArchived)) {
+              error.issue == FinanceTransactionIssue.referenced) {
             _forceNoteOnly = true;
           }
           _error = switch (error.issue) {
@@ -399,173 +411,191 @@ class _FinanceTransactionFormScreenState
               constraints: const BoxConstraints(maxWidth: 600),
               child: Form(
                 key: _form,
-                child: ListView(
+                // Keep all inputs registered with Form at short IME heights.
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final (type, label) in [
-                          (FinanceTransactionType.income, 'Income'),
-                          (FinanceTransactionType.expense, 'Expense'),
-                        ])
-                          ChoiceChip(
-                            label: Text(label),
-                            selected: _type == type,
-                            onSelected: _saving || original != null
-                                ? null
-                                : (selected) {
-                                    if (!selected || type == _type) return;
-                                    setState(() {
-                                      _type = type;
-                                      _categoryId = null;
-                                      _error = null;
-                                    });
-                                  },
-                          ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final (type, label) in [
+                            (FinanceTransactionType.income, 'Income'),
+                            (FinanceTransactionType.expense, 'Expense'),
+                          ])
+                            ChoiceChip(
+                              label: Text(label),
+                              selected: _type == type,
+                              onSelected: _saving || original != null
+                                  ? null
+                                  : (selected) {
+                                      if (!selected || type == _type) return;
+                                      setState(() {
+                                        _type = type;
+                                        _categoryId = null;
+                                        _error = null;
+                                      });
+                                    },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey(('account', selectedAccount?.id)),
+                        initialValue: selectedAccount?.id,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Account'),
+                        items: activeAccounts.map(_accountOption).toList(),
+                        onChanged: fieldsLocked
+                            ? null
+                            : (id) => setState(() {
+                                _accountId = id;
+                                _error = null;
+                              }),
+                        validator: (id) => !noteOnly && id == null
+                            ? 'Choose an active account.'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey((
+                          'category',
+                          _type,
+                          selectedCategory?.id,
+                        )),
+                        initialValue: selectedCategory?.id,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Category',
+                        ),
+                        items: eligible.map(_categoryOption).toList(),
+                        onChanged: fieldsLocked
+                            ? null
+                            : (id) => setState(() {
+                                _categoryId = id;
+                                _error = null;
+                              }),
+                        validator: (id) => !noteOnly && id == null
+                            ? 'Choose an eligible category.'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _amount,
+                        enabled: !fieldsLocked,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Amount (₹)',
+                        ),
+                        onChanged: _textChanged,
+                        validator: (value) {
+                          if (noteOnly) return null;
+                          try {
+                            MoneyUtils.parseRupees(
+                              value ?? '',
+                              allowZero: false,
+                            );
+                            return null;
+                          } on FormatException catch (error) {
+                            return error.message;
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: fieldsLocked ? null : _pickDate,
+                        icon: const Icon(Icons.calendar_today_outlined),
+                        label: Text(
+                          'Transaction date · ${MaterialLocalizations.of(context).formatShortDate(_date)}',
+                        ),
+                      ),
+                      if (selectedAccount != null &&
+                          FinanceDateUtils.dateOnly(
+                            _date,
+                          ).isBefore(selectedAccount.openingBalanceDate))
+                        const Text('Date is before the account opening date.'),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _note,
+                        enabled: !_saving,
+                        minLines: 1,
+                        maxLines: 4,
+                        decoration: const InputDecoration(
+                          labelText: 'Note (optional)',
+                        ),
+                        onChanged: _textChanged,
+                      ),
+                      if (noteOnly) ...[
+                        Text(
+                          'Account: ${historicalAccount?.name ?? 'Unavailable'}',
+                        ),
+                        Text(
+                          'Category: ${historicalCategory?.name ?? 'Unavailable'}',
+                        ),
+                        const Text(
+                          'Only the note can be changed for this transaction.',
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      key: ValueKey(('account', selectedAccount?.id)),
-                      initialValue: selectedAccount?.id,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Account'),
-                      items: activeAccounts.map(_accountOption).toList(),
-                      onChanged: fieldsLocked
-                          ? null
-                          : (id) => setState(() {
-                              _accountId = id;
-                              _error = null;
-                            }),
-                      validator: (id) => !noteOnly && id == null
-                          ? 'Choose an active account.'
-                          : null,
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      key: ValueKey(('category', _type, selectedCategory?.id)),
-                      initialValue: selectedCategory?.id,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Category'),
-                      items: eligible.map(_categoryOption).toList(),
-                      onChanged: fieldsLocked
-                          ? null
-                          : (id) => setState(() {
-                              _categoryId = id;
-                              _error = null;
-                            }),
-                      validator: (id) => !noteOnly && id == null
-                          ? 'Choose an eligible category.'
-                          : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _amount,
-                      enabled: !fieldsLocked,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Amount (₹)',
-                      ),
-                      onChanged: _textChanged,
-                      validator: (value) {
-                        if (noteOnly) return null;
-                        try {
-                          MoneyUtils.parseRupees(value ?? '', allowZero: false);
-                          return null;
-                        } on FormatException catch (error) {
-                          return error.message;
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: fieldsLocked ? null : _pickDate,
-                      icon: const Icon(Icons.calendar_today_outlined),
-                      label: Text(
-                        'Transaction date · ${MaterialLocalizations.of(context).formatShortDate(_date)}',
-                      ),
-                    ),
-                    if (selectedAccount != null &&
-                        FinanceDateUtils.dateOnly(
-                          _date,
-                        ).isBefore(selectedAccount.openingBalanceDate))
-                      const Text('Date is before the account opening date.'),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _note,
-                      enabled: !_saving,
-                      minLines: 1,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        labelText: 'Note (optional)',
-                      ),
-                      onChanged: _textChanged,
-                    ),
-                    if (noteOnly) ...[
-                      Text(
-                        'Account: ${historicalAccount?.name ?? 'Unavailable'}',
-                      ),
-                      Text(
-                        'Category: ${historicalCategory?.name ?? 'Unavailable'}',
-                      ),
-                      const Text(
-                        'Only the note can be changed for this transaction.',
+                      if (checking)
+                        const LinearProgressIndicator(
+                          semanticsLabel: 'Checking transaction references',
+                        ),
+                      if (cannotCheck)
+                        TextButton(
+                          onPressed: () => ref.invalidate(
+                            financeTransactionDependentsProvider(original!.id),
+                          ),
+                          child: const Text(
+                            'Retry checking transaction references',
+                          ),
+                        ),
+                      if (_stale && !_missing)
+                        TextButton(
+                          onPressed: _saving
+                              ? null
+                              : () => _leave(reload: true),
+                          child: const Text('Reload transaction'),
+                        ),
+                      if (!noteOnly &&
+                          (activeAccounts.isEmpty || eligible.isEmpty))
+                        const Padding(
+                          padding: EdgeInsets.only(top: 12),
+                          child: Text(
+                            'An active account and an eligible category are required.',
+                          ),
+                        ),
+                      if (_error case final error?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(error),
+                          ),
+                        ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed:
+                            _saving ||
+                                _missing ||
+                                _stale ||
+                                checking ||
+                                cannotCheck ||
+                                (noteOnly && !_noteDirty)
+                            ? null
+                            : () => _save(noteOnly: noteOnly),
+                        child: Text(
+                          _saving
+                              ? 'Saving…'
+                              : noteOnly
+                              ? 'Save note only'
+                              : 'Save transaction',
+                        ),
                       ),
                     ],
-                    if (checking)
-                      const LinearProgressIndicator(
-                        semanticsLabel: 'Checking transaction references',
-                      ),
-                    if (cannotCheck)
-                      TextButton(
-                        onPressed: () => ref.invalidate(
-                          financeTransactionDependentsProvider(original!.id),
-                        ),
-                        child: const Text(
-                          'Retry checking transaction references',
-                        ),
-                      ),
-                    if (_stale && !_missing)
-                      TextButton(
-                        onPressed: _saving ? null : () => _leave(reload: true),
-                        child: const Text('Reload transaction'),
-                      ),
-                    if (!noteOnly &&
-                        (activeAccounts.isEmpty || eligible.isEmpty))
-                      const Padding(
-                        padding: EdgeInsets.only(top: 12),
-                        child: Text(
-                          'An active account and an eligible category are required.',
-                        ),
-                      ),
-                    if (_error case final error?)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Semantics(liveRegion: true, child: Text(error)),
-                      ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed:
-                          _saving ||
-                              _missing ||
-                              _stale ||
-                              checking ||
-                              cannotCheck ||
-                              (noteOnly && !_noteDirty)
-                          ? null
-                          : () => _save(noteOnly: noteOnly),
-                      child: Text(
-                        _saving
-                            ? 'Saving…'
-                            : noteOnly
-                            ? 'Save note only'
-                            : 'Save transaction',
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),

@@ -19,24 +19,29 @@ import 'package:life_saarthi_app/features/finance/presentation/screens/finance_t
 
 final _date = DateTime(2026, 12, 12);
 
-FinanceAccount _account(String id, {bool archived = false}) => FinanceAccount(
-  id: id,
-  name: archived ? 'Old wallet' : 'Wallet',
-  type: FinanceAccountType.cash,
-  openingBalancePaise: 0,
-  openingBalanceDate: _date,
-  createdAt: _date,
-  updatedAt: _date,
-  isArchived: archived,
-);
+const _longAccount = 'Household savings account with a long descriptive name';
+const _longCategory = 'Groceries and essential supplies for the household';
+
+FinanceAccount _account(String id, {bool archived = false, String? name}) =>
+    FinanceAccount(
+      id: id,
+      name: name ?? (archived ? 'Old wallet' : 'Wallet'),
+      type: FinanceAccountType.cash,
+      openingBalancePaise: 0,
+      openingBalanceDate: _date,
+      createdAt: _date,
+      updatedAt: _date,
+      isArchived: archived,
+    );
 
 FinanceCategory _category(
   String id,
   FinanceCategoryType type, {
   bool archived = false,
+  String? name,
 }) => FinanceCategory(
   id: id,
-  name: id,
+  name: name ?? id,
   type: type,
   createdAt: _date,
   updatedAt: _date,
@@ -44,16 +49,27 @@ FinanceCategory _category(
 );
 
 class _Accounts extends Fake implements FinanceAccountRepository {
+  _Accounts({required this.longLabels});
+
+  final bool longLabels;
+
   @override
   bool get isSessionClosing => false;
 
   @override
   Future<List<FinanceAccount>> getAccounts({
     FinanceAccountFilter filter = FinanceAccountFilter.active,
-  }) async => [_account('cash'), _account('old', archived: true)];
+  }) async => [
+    _account('cash', name: longLabels ? _longAccount : null),
+    _account('old', archived: true),
+  ];
 }
 
 class _Categories extends Fake implements FinanceCategoryRepository {
+  _Categories({required this.longLabels});
+
+  final bool longLabels;
+
   @override
   bool get isSessionClosing => false;
 
@@ -62,7 +78,11 @@ class _Categories extends Fake implements FinanceCategoryRepository {
     FinanceCategoryFilter filter = FinanceCategoryFilter.active,
     FinanceCategoryType? type,
   }) async => [
-    _category('Groceries', FinanceCategoryType.expense),
+    _category(
+      'Groceries',
+      FinanceCategoryType.expense,
+      name: longLabels ? _longCategory : null,
+    ),
     _category('Salary', FinanceCategoryType.income),
     _category('Old category', FinanceCategoryType.expense, archived: true),
   ];
@@ -194,20 +214,133 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
   }
 }
 
-Future<void> _mount(WidgetTester tester, _Transactions fixture, Widget home) =>
-    tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          financeAccountRepositoryProvider.overrideWithValue(_Accounts()),
-          financeCategoryRepositoryProvider.overrideWithValue(_Categories()),
-          financeTransactionRepositoryProvider.overrideWithValue(fixture),
-          financeTransactionClockProvider.overrideWithValue(() => _date),
-        ],
-        child: MaterialApp(home: home),
+Future<void> _mount(
+  WidgetTester tester,
+  _Transactions fixture,
+  Widget home, {
+  ThemeData? theme,
+  double textScale = 1,
+  bool longLabels = false,
+}) => tester.pumpWidget(
+  ProviderScope(
+    key: ValueKey(fixture),
+    overrides: [
+      financeAccountRepositoryProvider.overrideWithValue(
+        _Accounts(longLabels: longLabels),
       ),
-    );
+      financeCategoryRepositoryProvider.overrideWithValue(
+        _Categories(longLabels: longLabels),
+      ),
+      financeTransactionRepositoryProvider.overrideWithValue(fixture),
+      financeTransactionClockProvider.overrideWithValue(() => _date),
+    ],
+    child: MaterialApp(
+      theme: theme,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
+      home: home,
+    ),
+  ),
+);
 
 void main() {
+  testWidgets(
+    'session replacement cancels queued search and discards late history',
+    (tester) async {
+      final first = _Transactions();
+      final stalled = Completer<FinanceTransactionPage>();
+      first.searchRequests['private'] = stalled;
+      await _mount(tester, first, const FinanceTransactionsScreen());
+      await tester.pumpAndSettle();
+      final search = find.widgetWithText(TextField, 'Search transactions');
+      await tester.enterText(search, 'private');
+      await tester.pump(const Duration(milliseconds: 310));
+      await tester.pump();
+      expect(first.searches, ['', 'private']);
+      await tester.enterText(search, 'queued');
+      final other = _Transactions();
+      await _mount(tester, other, const FinanceTransactionsScreen());
+      await tester.pumpAndSettle();
+      stalled.complete(
+        _Page([
+          FinanceTransaction(
+            id: 'previous',
+            accountId: 'cash',
+            categoryId: 'Groceries',
+            type: FinanceTransactionType.expense,
+            amountPaise: 100,
+            transactionDate: _date,
+            createdAt: _date,
+            updatedAt: _date,
+            note: 'Prior account note',
+          ),
+        ]),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.text('Prior account note'), findsNothing);
+      expect(find.text('No transactions found'), findsOneWidget);
+      expect(first.searches, ['', 'private']);
+      expect(other.searches, ['']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final (theme, width, height) in [
+    (ThemeData.light(), 320.0, 540.0),
+    (ThemeData.dark(), 680.0, 360.0),
+  ]) {
+    testWidgets(
+      'transaction entry stays reachable at $width×$height at 2× in ${theme.brightness.name}',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, height);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final repo = _Transactions();
+        await _mount(
+          tester,
+          repo,
+          const FinanceTransactionsScreen(accountId: 'cash'),
+          theme: theme,
+          textScale: 2,
+          longLabels: true,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Add transaction'));
+        await tester.pumpAndSettle();
+        expect(find.text(_longAccount), findsOneWidget);
+        final category = find.byType(DropdownButtonFormField<String>).at(1);
+        await tester.ensureVisible(category);
+        await tester.tap(category);
+        await tester.pumpAndSettle();
+        expect(find.text(_longCategory), findsWidgets);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text(_longCategory), findsNothing);
+        final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
+        await tester.ensureVisible(amount);
+        await tester.enterText(amount, '12.34');
+        tester.view.viewInsets = const FakeViewPadding(bottom: 120);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        final save = find.text('Save transaction');
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        expect(tester.getBottomRight(save).dy, lessThan(height - 120));
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(find.text('Choose an eligible category.'), findsOneWidget);
+        expect(repo.saves, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'period totals and current balance have separate errors and reads',
     (tester) async {

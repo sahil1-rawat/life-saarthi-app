@@ -13,15 +13,19 @@ import 'package:life_saarthi_app/features/auth/presentation/providers/profile_pr
 import 'package:life_saarthi_app/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_account.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_account_validation_error.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_notifier.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_repository_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_initialization_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_notifier.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_transaction_repository_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/add_finance_account_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/edit_finance_account_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/finance_transactions_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_account_type_tile.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_opening_balance_summary.dart';
 import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
@@ -153,6 +157,7 @@ class _FinanceHarness {
       overrides: [
         databaseProvider.overrideWithValue(database),
         financeAccountClockProvider.overrideWithValue(() => now),
+        financeTransactionClockProvider.overrideWithValue(() => now),
         userSessionLifecycleProvider.overrideWithValue(lifecycle),
         if (repository != null)
           financeAccountRepositoryProvider.overrideWithValue(repository),
@@ -241,6 +246,106 @@ void main() {
       }
     });
   }
+
+  financeTest(
+    'ordinary transaction survives add, history, reassignment, literal search and session reopen',
+    (tester) async {
+      await harness.mount(tester);
+      await harness.repository.createAccount(
+        makeAccount('payer', name: 'Payer wallet', balance: 1000),
+      );
+      await harness.repository.createAccount(
+        makeAccount('reserve', name: 'Reserve wallet', balance: 3000),
+      );
+      await harness.container
+          .read(financeCategoryInitializationProvider.notifier)
+          .retry();
+      await harness.container
+          .read(financeCategoryNotifierProvider.notifier)
+          .createCategory(
+            FinanceCategory(
+              id: 'qa-mobility',
+              name: 'QA Mobility',
+              type: FinanceCategoryType.expense,
+              createdAt: _today,
+              updatedAt: _today,
+            ),
+          );
+      await harness.container
+          .read(financeAccountNotifierProvider.notifier)
+          .refresh();
+      await _settle(tester);
+      await _tap(
+        tester,
+        find.byTooltip('Transaction history for Payer wallet'),
+      );
+      expect(find.byType(FinanceTransactionsScreen), findsOneWidget);
+      expect(find.text('Current balance'), findsOneWidget);
+      expect(find.text('₹10.00'), findsOneWidget);
+
+      await _tap(tester, find.byTooltip('Add transaction'));
+      final category = find.byType(DropdownButtonFormField<String>).at(1);
+      await _tap(tester, category);
+      await _tap(tester, find.text('QA Mobility').last);
+      await _enter(tester, 'Amount (₹)', '1.29');
+      await _enter(tester, 'Note (optional)', 'Train % pass');
+      await _tap(tester, find.text('Save transaction'));
+      final added = (await harness.rows(
+        FinanceSchema.transactionsTable,
+      )).single;
+      expect(added['account_id'], 'payer');
+      expect(added['amount_paise'], 129);
+      expect(find.text('Transaction saved.'), findsOneWidget);
+      expect(find.text('₹8.71'), findsOneWidget);
+
+      await _tap(tester, find.byTooltip('Edit transaction'));
+      await _tap(tester, find.byType(DropdownButtonFormField<String>).first);
+      await _tap(tester, find.text('Reserve wallet').last);
+      await _enter(tester, 'Amount (₹)', '2.39');
+      await _tap(tester, find.text('Save transaction'));
+      final edited = (await harness.rows(
+        FinanceSchema.transactionsTable,
+      )).single;
+      expect(edited['id'], added['id']);
+      expect(edited['account_id'], 'reserve');
+      expect(edited['amount_paise'], 239);
+      expect(edited['transaction_date_ms'], added['transaction_date_ms']);
+      expect(edited['created_at_ms'], added['created_at_ms']);
+      expect(find.text('Transaction updated.'), findsOneWidget);
+      expect(find.text('₹10.00'), findsOneWidget);
+      expect(find.text('No transactions found'), findsOneWidget);
+
+      await _tap(tester, find.byType(BackButton));
+      await _tap(tester, find.byTooltip('Transactions'));
+      await _enter(tester, 'Search transactions', 'TRAIN %');
+      await tester.pump(const Duration(milliseconds: 350));
+      await _settle(tester);
+      expect(find.text('Train % pass'), findsOneWidget);
+      expect(find.text('Expense · ₹2.39'), findsNWidgets(2));
+      final repository = harness.container.read(
+        financeTransactionRepositoryProvider,
+      );
+      expect(await repository.getAccountBalancePaise('payer'), 1000);
+      expect(await repository.getAccountBalancePaise('reserve'), 2761);
+
+      await harness.unmount(tester);
+      harness = _FinanceHarness(DatabaseService.forUser('finance-test'));
+      await tester.runAsync(() async {
+        await harness.database.database;
+      });
+      await harness.mount(tester);
+      await _tap(
+        tester,
+        find.byTooltip('Transaction history for Reserve wallet'),
+      );
+      expect(find.text('Train % pass'), findsOneWidget);
+      expect(find.text('₹27.61'), findsOneWidget);
+      expect(
+        (await harness.rows(FinanceSchema.transactionsTable)).single,
+        edited,
+      );
+    },
+  );
 
   financeTest(
     'search tracks the SQLite category lifecycle alongside an existing account',
