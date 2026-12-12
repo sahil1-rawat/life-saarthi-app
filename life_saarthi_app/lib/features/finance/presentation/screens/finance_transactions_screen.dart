@@ -28,7 +28,7 @@ class _FinanceTransactionsScreenState
   bool _formOpen = false;
   String? _saveMessage;
 
-  Future<void> _openForm() async {
+  Future<void> _openForm({FinanceTransaction? original}) async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
     if (_formOpen || lifecycle.isClosing) return;
     _formOpen = true;
@@ -36,14 +36,18 @@ class _FinanceTransactionsScreenState
     try {
       final saved = await Navigator.of(context).push<FinanceTransaction>(
         MaterialPageRoute(
-          builder: (_) =>
-              FinanceTransactionFormScreen(accountId: widget.accountId),
+          builder: (_) => FinanceTransactionFormScreen(
+            accountId: widget.accountId,
+            original: original,
+          ),
         ),
       );
       if (!mounted || lifecycle.isClosing || saved == null) return;
       setState(() {
         _cursor = null;
-        _saveMessage = 'Transaction saved.';
+        _saveMessage = original == null
+            ? 'Transaction saved.'
+            : 'Transaction updated.';
       });
       ref.invalidate(
         financeTransactionHistoryProvider((
@@ -132,6 +136,7 @@ class _FinanceTransactionsScreenState
                       _TransactionRow(
                         key: ValueKey(entry.id),
                         transaction: entry,
+                        onEdit: () => _openForm(original: entry),
                         account:
                             accountNames[entry.accountId] ??
                             'Account unavailable',
@@ -172,11 +177,13 @@ class _TransactionRow extends StatelessWidget {
     required this.transaction,
     required this.account,
     required this.category,
+    required this.onEdit,
   });
 
   final FinanceTransaction transaction;
   final String account;
   final String category;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -194,9 +201,20 @@ class _TransactionRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 4,
           children: [
-            Text(
-              '$type · ${MoneyUtils.formatPaise(transaction.amountPaise)}',
-              style: Theme.of(context).textTheme.titleMedium,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$type · ${MoneyUtils.formatPaise(transaction.amountPaise)}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Edit transaction',
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              ],
             ),
             Text(account),
             Text(category),

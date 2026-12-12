@@ -188,6 +188,21 @@ class FinanceTransactionRepository {
     });
   }
 
+  /// Checks whether existing rows restrict the transaction to note edits.
+  Future<bool> hasHistoricalDependents(String id) async {
+    _requireNonblankId(id, 'id');
+    return _runOperation((db) async {
+      final rows = await db.query(
+        _table,
+        columns: ['id'],
+        where: 'reference_transaction_id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      return rows.isNotEmpty;
+    });
+  }
+
   /// Reads the next page using the same filters and an optional prior cursor.
   ///
   /// A page has no snapshot dependency on earlier requests. An intervening edit

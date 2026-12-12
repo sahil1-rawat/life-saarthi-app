@@ -664,6 +664,12 @@ The session-owned Add form uses MoneyUtils for exact paise, refreshes category e
 
 Passed 21 focused tests and 639 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
 
+## 9.17.03 — Edit Transaction
+
+The Add form also edits ordinary transactions using the original update version and exact stored instant when the local date stays the same. Reverted drafts produce no write. Archived and referenced entries expose note-only editing, and stale edits require confirmed reload. The reference check uses the existing v6 index; the write transaction still verifies all restrictions.
+
+Passed 24 focused tests and 642 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

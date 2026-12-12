@@ -7,6 +7,7 @@ import 'package:life_saarthi_app/features/finance/data/models/finance_account.da
 import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_transaction.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_transaction_error.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_category_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_transaction_repository.dart';
@@ -82,6 +83,31 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
   List<FinanceTransaction> entries = [];
   bool failHistory = false;
 
+  final edits = <FinanceTransaction>[];
+  bool referenced = false;
+  bool staleEdit = false;
+
+  @override
+  Future<bool> hasHistoricalDependents(String id) async => referenced;
+
+  @override
+  Future<FinanceTransaction?> getTransactionById(String id) async =>
+      entries.where((row) => row.id == id).firstOrNull;
+
+  @override
+  Future<FinanceTransaction> updateTransaction(FinanceTransaction draft) async {
+    edits.add(draft);
+    if (staleEdit) {
+      staleEdit = false;
+      throw const FinanceTransactionError(FinanceTransactionIssue.stale);
+    }
+    entries = [
+      for (final row in entries)
+        if (row.id == draft.id) draft else row,
+    ];
+    return draft;
+  }
+
   final saves = <FinanceTransaction>[];
   bool failSave = false;
   Completer<void>? saveGate;
@@ -149,6 +175,145 @@ Future<void> _mount(WidgetTester tester, _Transactions fixture, Widget home) =>
     );
 
 void main() {
+  testWidgets(
+    'Edit skips a reverted draft and preserves the exact transaction instant',
+    (tester) async {
+      final original = FinanceTransaction(
+        id: 'tx',
+        accountId: 'cash',
+        categoryId: 'Groceries',
+        type: FinanceTransactionType.expense,
+        amountPaise: 125,
+        note: 'Before',
+        transactionDate: DateTime(2026, 12, 12, 22, 10, 2, 345),
+        createdAt: _date,
+        updatedAt: _date,
+      );
+      final repo = _Transactions()..entries = [original];
+      await _mount(tester, repo, const FinanceTransactionsScreen());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Edit transaction'));
+      await tester.pumpAndSettle();
+      final field = find.widgetWithText(TextFormField, 'Amount (₹)');
+      final save = find.text('Save transaction');
+      await tester.enterText(field, '7.50');
+      await tester.enterText(field, '1.25');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repo.edits, isEmpty);
+      expect(find.text('Edit transaction'), findsNothing);
+
+      await tester.tap(find.byTooltip('Edit transaction'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field, '2.15');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      final changed = repo.edits.single;
+      expect(changed.amountPaise, 215);
+      expect(changed.id, original.id);
+      expect(changed.createdAt, original.createdAt);
+      expect(changed.updatedAt, original.updatedAt);
+      expect(changed.transactionDate, original.transactionDate);
+    },
+  );
+
+  testWidgets('stale Edit keeps the draft until the user confirms reload', (
+    tester,
+  ) async {
+    const id = 'tx';
+    final original = FinanceTransaction(
+      id: id,
+      accountId: 'cash',
+      categoryId: 'Groceries',
+      type: FinanceTransactionType.expense,
+      amountPaise: 125,
+      transactionDate: _date,
+      createdAt: _date,
+      updatedAt: _date,
+    );
+    final repo = _Transactions()
+      ..entries = [original]
+      ..staleEdit = true;
+    await _mount(tester, repo, const FinanceTransactionsScreen());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit transaction'));
+    await tester.pumpAndSettle();
+    final latest = FinanceTransaction.fromMap({
+      ...original.toMap(),
+      'amount_paise': 330,
+      'updated_at_ms': original.updatedAt.millisecondsSinceEpoch + 1,
+    });
+    repo.entries = [latest];
+    final field = find.widgetWithText(TextFormField, 'Amount (₹)');
+    await tester.enterText(field, '5.25');
+    final save = find.text('Save transaction');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('5.25'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Save transaction'),
+          )
+          .onPressed,
+      isNull,
+    );
+    final reload = find.text('Reload transaction');
+    await tester.ensureVisible(reload);
+    await tester.tap(reload);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard and reload'));
+    await tester.pumpAndSettle();
+    expect(find.text('3.30'), findsOneWidget);
+    expect(repo.edits.single.updatedAt, original.updatedAt);
+    await tester.enterText(field, '4.30');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(repo.edits.last.updatedAt, latest.updatedAt);
+  });
+
+  testWidgets(
+    'referenced history permits a note edit without changing financial fields',
+    (tester) async {
+      final original = FinanceTransaction(
+        id: 'referenced',
+        accountId: 'cash',
+        categoryId: 'Groceries',
+        type: FinanceTransactionType.expense,
+        amountPaise: 125,
+        transactionDate: _date,
+        createdAt: _date,
+        updatedAt: _date,
+      );
+      final repo = _Transactions()
+        ..entries = [original]
+        ..referenced = true;
+      await _mount(tester, repo, const FinanceTransactionsScreen());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Edit transaction'));
+      await tester.pumpAndSettle();
+      final field = find.widgetWithText(TextFormField, 'Amount (₹)');
+      expect(tester.widget<TextFormField>(field).enabled, isFalse);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Note (optional)'),
+        'Only note',
+      );
+      await tester.pump();
+      final save = find.text('Save note only');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repo.edits.single.toMap(), {
+        ...original.toMap(),
+        'note': 'Only note',
+      });
+    },
+  );
+
   testWidgets(
     'Add validates exact amounts, retries the same ID, and reloads the history',
     (tester) async {

@@ -25,6 +25,8 @@ Prioritize authentication/session transitions, SQLite upgrades, offline/reconnec
 
 9.17 Add coverage includes invalid precision, category eligibility, retry with the same stable ID, in-flight save protection and draft discard.
 
+9.17 Edit coverage includes no-op drafts, precise instant preservation, stale reload with draft retention, and note-only updates for referenced rows.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |
