@@ -591,7 +591,7 @@ The host migration and persistence coverage passed. At this checkpoint, the in-p
 
 ## 9.15.15 — Final Milestone Closure
 
-Finance Category Management closed functionally on **2026-12-12** after the user reported **TC-01 through TC-11 functionally passed, zero failed** on a **Moto Edge Fustion 70** running **Android 17**, with gesture and three-button navigation. Device model, OS, and the match to the 9.15.14 APK checksum are user-reported. The earlier Android results, including the 24/24 Edit and Archive/Restore run and the archived-duplicate follow-up, retain their original records. See the [consolidated Android results](QA_ANDROID_9_15.md#reported-android-results).
+Finance Category Management closed functionally on **2026-12-12** after the user reported **TC-01 through TC-11 functionally passed, zero failed** on a **Moto Edge Fustion 70** running **Android 17**, with gesture and three-button navigation. The device model and OS are user-reported. Device APK checksum verification was reported as pending and remains **unverified**. The earlier Android results, including the 24/24 Edit and Archive/Restore run and the archived-duplicate follow-up, retain their original records. See the [consolidated Android results](QA_ANDROID_9_15.md#reported-android-results).
 
 TC-11 retains its functional pass. Online cold startup timing, offline cold startup timing, and memory profiling before and after repeated navigation were deferred without measurements. The [future performance audit](ROADMAP.md#future-application-performance-audit) owns those follow-ups.
 

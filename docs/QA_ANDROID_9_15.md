@@ -20,7 +20,7 @@ Use a disposable QA installation and QA accounts. For the upgrade case, start wi
 
 ## Reported Android results
 
-The user reported 11 of 11 functional cases passed and zero failed. Device and OS were reported as **Moto Edge Fustion 70** and **Android 17**. The run covered gesture and three-button navigation. The user reported that the APK checksum matched the [9.15.14 release record](DEVELOPMENT_LOG.md#91514--parent-milestone-verification).
+The user reported 11 of 11 functional cases passed and zero failed. Device and OS were reported as **Moto Edge Fustion 70** and **Android 17**. The run covered gesture and three-button navigation. Device APK checksum verification was reported as pending and remains **unverified**. The host-built APK checksum appears in the [9.15.14 release record](DEVELOPMENT_LOG.md#91514--parent-milestone-verification).
 
 | Cases | Functional result | Quantitative result |
 |---|---|---|
