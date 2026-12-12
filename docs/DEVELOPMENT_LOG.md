@@ -83,7 +83,9 @@ Paths in this table are relative to `life_saarthi_app/`. Verification for comple
 | Finance category repository | COMPLETED_AND_VERIFIED | `lib/features/finance/data/repositories/finance_category_repository.dart` · working-tree change | 27 new repository tests, 103 focused tests, and 493 regression tests passed. The analyzer reported zero issues. | See 9.15.05 for the finalized business rules and archive and restore version checks. |
 | Idempotent default Finance Category initialization | COMPLETED_AND_VERIFIED | `lib/features/finance/data/repositories/finance_category_repository.dart` and `lib/features/finance/data/models/finance_category_initialization_result.dart` · working-tree changes | 11 new initialization tests, 85 focused tests, and 504 regression tests passed. The analyzer reported zero issues. | Automatic authenticated-session initialization remains pending in 9.15.07. |
 | Finance Category business rules and data protection | COMPLETED_AND_VERIFIED | `lib/features/finance/data/models/finance_category_eligibility.dart` and `lib/features/finance/data/repositories/finance_category_repository.dart` · working-tree changes | 13 new tests, 98 focused tests, and 517 regression tests passed. The analyzer reported zero issues. | The future Transaction Repository must load and validate categories within its write transactions. |
-| Finance Category Riverpod providers and reactive state | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/providers/finance_category_repository_provider.dart` and `lib/features/finance/presentation/providers/finance_category_notifier.dart` · working-tree changes | 28 new tests, 116 focused tests, and 545 regression tests passed. The analyzer reported zero issues. | Automatic initialization and production startup orchestration remain pending in 9.15.07. |
+| Finance Category Riverpod providers and reactive state | COMPLETED_AND_VERIFIED | `lib/features/finance/presentation/providers/finance_category_repository_provider.dart` and `lib/features/finance/presentation/providers/finance_category_notifier.dart` · `93a99d8` | 28 new tests, 116 focused tests, and 545 regression tests passed. The analyzer reported zero issues. | Session orchestration is covered by 9.15.07. |
+| Finance Category authenticated session integration | COMPLETED_AND_VERIFIED | `user_session.dart` and `finance_category_initialization_provider.dart` · working-tree changes | 10 new tests, 536 focused tests, and 555 regression tests passed. The analyzer reported zero issues. The developer confirmed 10 of 10 Android smoke checks passed. | The Category Management UI is tracked in 9.15.08. |
+| Premium Finance Categories screen | COMPLETED_AND_VERIFIED | `finance_categories_screen.dart`, its summary, card, and icon widgets, and `finance_accounts_screen.dart` · working-tree changes | 20 new tests, 30 targeted tests, 373 focused tests, and 575 regression tests passed. The analyzer reported zero issues. The developer confirmed 17 of 17 physical Android checks passed, including List and Grid. | Later category workflows remain pending. |
 | Finance transaction repository | NEEDS_CONFIRMATION | Finance models and schema under `lib/features/finance/data/` | The schema and transaction models are present. | Repository scope and timing require confirmation. |
 | Finance cloud synchronization | DEFERRED | Existing task sync under `lib/features/tasks/data/` | No Finance cloud sync found | Wait for an approved milestone. |
 | M-04, M-05 and M-06 | PLANNED | [ROADMAP.md](ROADMAP.md) | Existing task features checked against planned enhancements | Execution order requires approval. |
@@ -95,7 +97,7 @@ Paths in this table are relative to `life_saarthi_app/`. Verification for comple
 - Root `AGENTS.md`, `docs/ROADMAP.md`, and this log record the project's development standards and verification history.
 - The Finance Account Management milestone is **9.14 — Finance Account Providers, UI & Navigation**. Steps 9.14.01 through 9.14.09 and Steps 9.14.05A, 9.14.05B and 9.14.04A are complete. The approved sequence from 9.14.05 is **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. The developer reported passing all nine Edit Account Android checks and completing M-07 and Archive and Restore Android verification. Steps 9.14.10 through 9.14.12 are complete. The final evidence appears in the entries below. See [ROADMAP.md](ROADMAP.md) for the full requirements and acceptance criteria.
 - M-04, M-05, M-06, 9.30-A and 9.30-B remain planned. The roadmap retains every original substep.
-- The active Finance milestone is **9.15 — Finance Category Management**. The 2026-12-11 checkpoint verifies Steps 9.15.01 through 9.15.06 and builds on `98dcddc`. Step 9.15.07 remains pending.
+- The active Finance milestone is **9.15 — Finance Category Management**. Steps 9.15.01 through 9.15.08 are verified. Steps 9.15.09 through 9.15.15 are pending.
 
 ## 9.14.01 — Finance Account Repository Provider
 
@@ -426,8 +428,52 @@ Steps **9.15.01 through 9.15.06** are complete. Category Management has complete
 ### Remaining scope
 
 - Step **9.15.07 — Authenticated Session Integration** is next. Default category initialization currently requires an explicit repository call. Automatic initialization and production startup orchestration belong to that step.
-- The Category Management screen, Add and Edit forms, icon picker, archive and restore controls, search, navigation, and end-to-end Android verification remain pending.
+
+## 9.15.07 — Finance Category Authenticated Session Integration
+
+- `UserSession.initialize()` starts one category seed attempt after opening the verified user's database, establishing the session container and lifecycle, and starting automatic Task synchronization. The session returns while the seed runs. Database-opening and workspace startup failures still follow the existing session recovery path.
+- `financeCategoryInitializationProvider` exposes immutable `idle`, `initializing`, `ready`, `readyWithConflicts`, and `failed` states and the latest committed `FinanceCategoryInitializationResult`, when available. The session's repository owns the SQLite transaction. Its `outcomesById` distinguishes inserted and previously initialized defaults from incompatible IDs and normalized name conflicts. Existing records, including archived defaults, keep their persisted values.
+- The controller's `retry()` joins an active attempt or runs the transaction again, including after conflicts are resolved. A seed failure rolls back and leaves existing categories and the workspace usable. The state exposes a failure status and debug diagnostics record the error type and stack trace.
+- A committed seed refreshes an existing category notifier using its regular request-generation and mutation protections. A category notifier first read later loads the committed rows normally. Refresh failures are reported through the category notifier's load state, and the seed retains its committed result.
+- Closing the session immediately rejects retries and suppresses result publication. Provider disposal retires pending coordinator work, and the existing database shutdown drains accepted SQLite operations. The Task shutdown ordering is retained. Each authenticated session owns its database, controller, result, and reactive category state.
+- Added six coordinator tests in `finance_category_initialization_provider_test.dart` and four scenarios in `finance_session_lifecycle_test.dart`. The production `UserSession` scenarios use SQLite FFI and stubbed Firebase platform boundaries to verify non-blocking startup with a deliberately paused query, 22 defaults, isolation across users, preservation on reopening, Finance Account and local Task access, conflict recheck, rollback and retry, and closing during a seed.
+- The targeted coordinator and session run passed **18 tests**. The broader Finance, navigation, database lifecycle, authentication, and Task run passed **536 tests**. The full Flutter suite passed **555 tests**, 10 above the published baseline of 545. Flutter analysis reported zero issues. Formatting passed on all four changed Dart files, and `git diff --check` passed.
+- The implementation builds on published checkpoint `93a99d8` and remains local. The Category Management screen and visible retry control are tracked in Step 9.15.08.
+- The developer confirmed **10 of 10 physical Android smoke checks passed**, with zero failures, zero skips, and no additional observations. The checks covered application upgrade, cold startup, authentication, offline relaunch, offline Finance operations, offline Task operations, Task synchronization, user isolation, return to the original user, and rapid session transitions.
 - The Finance Transaction Repository and Finance cloud synchronization remain future work. Ordinary category eligibility is informational until the Transaction Repository re-reads and validates the category within the financial write transaction. SQLite remains at schema version 6, with normalized category uniqueness enforced through repository operations.
+
+## 9.15.08 — Premium Finance Categories Screen
+
+- `FinanceCategoriesScreen` uses the existing authenticated category notifier and initialization controller. Local Expenses/Income, Active/Archived, and List/Grid selections update the current collection without SQLite reads. The screen opens with active expenses in Grid view.
+- `FinanceCategorySummary` shows the active total, active counts per type, and archived total from the latest successful load. The static two-color ring shows the active income and expense proportions and provides a screen-reader equivalent. The ring has a neutral zero-count track, supports either type alone, and yields space to the count legend on constrained layouts. Partial data remains visible while totals wait for a complete load.
+- The screen uses the shared Finance light and dark palette, a navy summary, filled cards, and pastel icon tiles. `FinanceCategoryCard` shows default or custom origin and an archive label. `FinanceCategoryIcons` maps all 22 default keys to Material icons and resolves unknown, empty, and generic keys to a safe fallback.
+- Both layouts use one scroll view. Grid rows use the cards' content height and switch to a single-column presentation when width and text scale call for it. Tests cover long names, 320/360/390-pixel phones, tablet and short landscape layouts, side and bottom insets, 2× text, reduced motion, icon contrast, selected semantics, and reachable controls.
+- Initialization progress and conflicts preserve available rows. Recheck and Retry defaults call the initialization controller. The header refresh, pull-to-refresh, and load Retry call the category notifier. A failed refresh after a committed seed shows the load error and retains the available snapshot.
+- The Categories icon in Finance Accounts opens a route on the existing authenticated Navigator. Back returns to Accounts, and the route shares the existing session container. The navigation tests cover returning to Accounts, opening Add Account, and switching to a new provider container.
+- Added 13 screen tests, six card, summary, and icon tests, and one session navigation test. The targeted Categories and navigation run passed **30 tests**, the focused Finance, navigation, responsive layout, and session suite passed **373 tests**, and the full Flutter suite passed **575 tests**, 20 above the 555-test baseline. Analysis reported zero issues. Dart formatting and `git diff --check` passed.
+- Host-side visual review used Flutter-rendered screen captures with the SDK Roboto and Material icon fonts and the default catalog. The inspected views covered light Grid, dark List, and dark 320-pixel layout at 2× text. Add, edit, archive and restore, icon picker, search, and the final Finance navigation remain assigned to later steps.
+
+### Final Android QA
+
+The developer confirmed physical-device verification of Step 9.15.08.
+
+| Result | Reported outcome |
+|---|---:|
+| Total tests | 17 |
+| Passed | 17 |
+| Failed | 0 |
+| Skipped | 0 |
+| List view | PASS |
+| Grid view | PASS |
+
+Individual outcomes for the other checks and device details were not supplied. The broader milestone Android verification in Step 9.15.14 remains pending.
+
+### Local checkpoint review
+
+- The new Categories route, initialization coordinator, and repository call path use the existing session container, a cached or device clock, and the user's SQLite database. Source review found no added API calls, Firestore reads or writes, or Firestore listeners. Widget tests verify that changing filters and layouts does not query the repository and that refreshing the list does not rerun default seeding.
+- Lifecycle review found no retained route-owned resources or new manual subscriptions. The session disposes its provider container and drains accepted database work. Automated coverage exercises provider disposal, pending requests, and switching sessions. This review used source and automated tests. Android heap and live network profiling were outside this run.
+- Tapping an already selected filter or layout now leaves the screen state unchanged. The screen test verifies that the summary widget is retained across those taps.
+- Final checkpoint verification on 2026-12-12 passed all **575 Flutter regression tests**. `flutter analyze --no-pub` reported zero issues. Dart formatting and Git whitespace checks passed. The checkpoint includes the local Step 9.15.07 session prerequisite and Step 9.15.08, based on `93a99d8`.
 
 ## Before implementation
 

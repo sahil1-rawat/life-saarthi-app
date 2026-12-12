@@ -11,12 +11,25 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_saarthi_app/core/providers/database_provider.dart';
+import 'package:life_saarthi_app/core/services/database_service.dart';
 import 'package:life_saarthi_app/core/session/user_session.dart';
+import 'package:life_saarthi_app/features/finance/data/constants/default_finance_categories.dart';
 import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_category_initialization_result.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
+import 'package:life_saarthi_app/features/finance/data/repositories/finance_category_repository.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_notifier.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_initialization_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_notifier.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_repository_provider.dart';
+import 'package:life_saarthi_app/features/tasks/data/models/task.dart';
+import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repository_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
+// Intercept SQLite calls without replacing the production session or repository.
+// ignore: depend_on_referenced_packages, implementation_imports
+import 'package:sqflite_common/src/mixin/factory.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../features/finance/data/repositories/finance_account_repository_test.dart'
@@ -110,6 +123,24 @@ Future<void> containerDisposal(UserSession session) {
   return disposed.future;
 }
 
+Future<FinanceCategoryInitializationState> automaticCategoryResult(
+  UserSession session,
+) async {
+  final done = Completer<FinanceCategoryInitializationState>();
+  final subscription = session.container.listen(
+    financeCategoryInitializationProvider,
+    (_, state) {
+      if (!done.isCompleted &&
+          state.status != FinanceCategoryInitializationStatus.initializing &&
+          state.status != FinanceCategoryInitializationStatus.idle) {
+        done.complete(state);
+      }
+    },
+    fireImmediately: true,
+  );
+  return done.future.whenComplete(subscription.close);
+}
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
@@ -146,6 +177,271 @@ void main() {
     addTearDown(session.close);
     return session;
   }
+
+  test(
+    'workspace opens during automatic seeding and returning users keep their data',
+    () async {
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final factory = buildDatabaseFactory(
+        invokeMethod: (method, [arguments]) async {
+          if (!entered.isCompleted &&
+              method == 'query' &&
+              arguments is Map &&
+              (arguments['sql'] as String).contains(
+                'FROM ${FinanceSchema.categoriesTable}',
+              )) {
+            entered.complete();
+            await release.future;
+          }
+          return (databaseFactoryFfi as SqfliteInvokeHandler)
+              .invokeMethod<dynamic>(method, arguments);
+        },
+      );
+      await factory.setDatabasesPath(
+        await databaseFactoryFfi.getDatabasesPath(),
+      );
+      sqflite.databaseFactory = factory;
+      addTearDown(() => sqflite.databaseFactory = databaseFactoryFfi);
+      // Release before the session teardown tries to drain an accepted seed.
+      late final UserSession first;
+      try {
+        first = await openSession('categories-a');
+        await entered.future;
+        expect(
+          first.container.read(financeCategoryInitializationProvider).status,
+          FinanceCategoryInitializationStatus.initializing,
+        );
+      } finally {
+        release.complete();
+      }
+      final provider = financeCategoryInitializationProvider;
+      final ready = await automaticCategoryResult(first);
+      expect(ready.status, FinanceCategoryInitializationStatus.ready);
+      expect(
+        ready.result!.outcomesById.values,
+        List.filled(22, FinanceCategoryInitializationOutcome.inserted),
+      );
+      expect(first.container.exists(financeCategoryNotifierProvider), isFalse);
+      final firstRepository = first.container.read(
+        financeCategoryRepositoryProvider,
+      );
+      final firstController = first.container.read(provider.notifier);
+      final original = (await firstRepository.getCategories()).first;
+      await firstRepository.updateCategory(
+        original.copyWith(name: 'Personal category'),
+      );
+      final archived = await firstRepository.archiveCategory(original.id);
+      final account = await repositoryOf(
+        first,
+      ).createAccount(makeAccount('kept'));
+      await first.close();
+
+      final second = await openSession('categories-b');
+      final other = await automaticCategoryResult(second);
+      expect(other.result, isNot(same(ready.result)));
+      expect(second.databaseService, isNot(same(first.databaseService)));
+      expect(
+        second.container.read(provider.notifier),
+        isNot(same(firstController)),
+      );
+      final secondRepository = second.container.read(
+        financeCategoryRepositoryProvider,
+      );
+      expect(secondRepository, isNot(same(firstRepository)));
+      expect(
+        (await secondRepository.getCategoryById(original.id))!.name,
+        original.name,
+      );
+      expect(
+        (await secondRepository.getCategoryById(original.id))!.isArchived,
+        isFalse,
+      );
+      final secondNotifier = second.container.read(
+        financeCategoryNotifierProvider.notifier,
+      );
+      await secondNotifier.refresh();
+      final secondCategories = second.container.read(
+        financeCategoryNotifierProvider,
+      );
+      expect(secondCategories.categories, hasLength(22));
+      await second.close();
+
+      final reopened = await openSession('categories-a');
+      final returning = await automaticCategoryResult(reopened);
+      expect(
+        returning.result!.outcomesById.values,
+        List.filled(
+          22,
+          FinanceCategoryInitializationOutcome.alreadyInitialized,
+        ),
+      );
+      final reopenedNotifier = reopened.container.read(
+        financeCategoryNotifierProvider.notifier,
+      );
+      await reopenedNotifier.refresh();
+      expect(reopenedNotifier, isNot(same(secondNotifier)));
+      expect(
+        reopened.container
+            .read(financeCategoryNotifierProvider)
+            .archivedCategories
+            .single
+            .toMap(),
+        archived.toMap(),
+      );
+      expect(
+        (await repositoryOf(reopened).getAccountById(account.id))!.toMap(),
+        account.toMap(),
+      );
+    },
+  );
+
+  test(
+    'a legacy conflict is reported and can be rechecked after a rename',
+    () async {
+      const uid = 'category-conflict';
+      final database = DatabaseService.forUser(uid);
+      final definition = DefaultFinanceCategories.all.first;
+      final repository = FinanceCategoryRepository(databaseService: database);
+      final custom = await repository.createCategory(
+        FinanceCategory(
+          id: 'custom',
+          name: definition.name,
+          type: definition.type,
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        ),
+      );
+      await database.close();
+
+      final session = await openSession(uid);
+      final state = await automaticCategoryResult(session);
+      expect(
+        state.status,
+        FinanceCategoryInitializationStatus.readyWithConflicts,
+      );
+      expect(
+        state.result!.outcomesById[definition.id],
+        FinanceCategoryInitializationOutcome.activeNameConflict,
+      );
+      final scoped = session.container.read(financeCategoryRepositoryProvider);
+      expect(
+        (await scoped.getCategoryById(custom.id))!.toMap(),
+        custom.toMap(),
+      );
+      expect(await scoped.getCategoryById(definition.id), isNull);
+      final tasks = session.container.read(taskRepositoryProvider);
+      await tasks.insertTask(
+        Task(
+          id: 'local-task',
+          title: 'Local task',
+          priority: TaskPriority.medium,
+          status: TaskStatus.pending,
+          createdAt: DateTime.utc(2026),
+        ),
+      );
+      final notifier = session.container.read(
+        financeCategoryNotifierProvider.notifier,
+      );
+      await notifier.refresh();
+      expect(
+        session.container.read(financeCategoryNotifierProvider).categories,
+        hasLength(22),
+      );
+      await notifier.updateCategory(custom.copyWith(name: 'Custom renamed'));
+      await session.container
+          .read(financeCategoryInitializationProvider.notifier)
+          .retry();
+      expect(
+        session.container.read(financeCategoryInitializationProvider).status,
+        FinanceCategoryInitializationStatus.ready,
+      );
+      expect(await scoped.getCategoryById(definition.id), isNotNull);
+      expect(
+        session.container.read(financeCategoryNotifierProvider).categories,
+        hasLength(23),
+      );
+      expect((await tasks.getTasks()).single.id, 'local-task');
+    },
+  );
+
+  test(
+    'seed transaction failure rolls back and leaves the workspace usable for retry',
+    () async {
+      const uid = 'category-failure';
+      final database = DatabaseService.forUser(uid);
+      await database.runOperation(
+        (db) => db.execute('''
+      CREATE TRIGGER reject_category_seed
+      AFTER INSERT ON ${FinanceSchema.categoriesTable}
+      WHEN NEW.id = '${DefaultFinanceCategories.all.last.id}'
+      BEGIN
+        SELECT RAISE(ABORT, 'Controlled category failure');
+      END
+    '''),
+      );
+      await database.close();
+      final session = await openSession(uid);
+      final state = await automaticCategoryResult(session);
+      expect(state.status, FinanceCategoryInitializationStatus.failed);
+      expect(state.result, isNull);
+      final repository = session.container.read(
+        financeCategoryRepositoryProvider,
+      );
+      expect(await repository.getCategories(), isEmpty);
+      expect(
+        await session.container.read(taskRepositoryProvider).getTasks(),
+        isEmpty,
+      );
+      await repositoryOf(session).createAccount(makeAccount('available'));
+
+      await session.databaseService.runOperation(
+        (db) => db.execute('DROP TRIGGER reject_category_seed'),
+      );
+      await session.container
+          .read(financeCategoryInitializationProvider.notifier)
+          .retry();
+      expect(
+        session.container.read(financeCategoryInitializationProvider).status,
+        FinanceCategoryInitializationStatus.ready,
+      );
+      expect(await repository.getCategories(), hasLength(22));
+      expect(
+        await repositoryOf(session).getAccountById('available'),
+        isNotNull,
+      );
+    },
+  );
+
+  test(
+    'closing retires an in-flight seed while SQLite drains the transaction',
+    () async {
+      final session = await openSession('category-close');
+      final provider = financeCategoryInitializationProvider;
+      final observed = <FinanceCategoryInitializationStatus>[];
+      session.container.listen(
+        provider,
+        (_, next) => observed.add(next.status),
+        fireImmediately: true,
+      );
+      final controller = session.container.read(provider.notifier);
+      final attempt = controller.retry();
+      final closing = session.close();
+      expect(session.close(), same(closing));
+      await expectLater(controller.retry(), throwsStateError);
+      await Future.wait([closing, attempt]);
+      expect(observed, [FinanceCategoryInitializationStatus.initializing]);
+      final reopened = await openSession('category-close');
+      final result = await automaticCategoryResult(reopened);
+      expect(
+        result.result!.outcomesById.values,
+        List.filled(
+          22,
+          FinanceCategoryInitializationOutcome.alreadyInitialized,
+        ),
+      );
+    },
+  );
 
   test(
     'Finance is lazy and works in the authenticated local session',

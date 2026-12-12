@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_initialization_provider.dart';
 import 'package:life_saarthi_app/features/tasks/data/repositories/task_bulk_repository.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_bulk_repository_provider.dart';
 import 'package:life_saarthi_app/core/providers/database_provider.dart';
@@ -105,6 +108,13 @@ class UserSession {
         lifecycle: createdContainer.read(userSessionLifecycleProvider),
       );
       session.startAutomaticSync();
+      // The coordinator owns the attempt and reports seed failures in state.
+      // On close it retires publication while DatabaseService drains SQLite.
+      unawaited(
+        createdContainer
+            .read(financeCategoryInitializationProvider.notifier)
+            .retry(),
+      );
       return session;
     } catch (_) {
       scheduler?.dispose();

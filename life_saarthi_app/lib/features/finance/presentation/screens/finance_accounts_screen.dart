@@ -12,6 +12,7 @@ import '../widgets/finance_dashboard_colors.dart';
 import '../widgets/finance_opening_balance_summary.dart';
 import 'add_finance_account_screen.dart';
 import 'edit_finance_account_screen.dart';
+import 'finance_categories_screen.dart';
 
 class FinanceAccountsScreen extends ConsumerStatefulWidget {
   const FinanceAccountsScreen({super.key});
@@ -24,9 +25,25 @@ class FinanceAccountsScreen extends ConsumerStatefulWidget {
 class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
   bool _showArchived = false;
   bool _openingForm = false;
+  bool _openingCategories = false;
   bool _changingArchiveStatus = false;
   String? _accountActionError;
   FinanceAccountLayout _layout = FinanceAccountLayout.list;
+
+  Future<void> _openCategories() async {
+    final lifecycle = ref.read(userSessionLifecycleProvider);
+    if (_openingCategories || lifecycle.isClosing) return;
+    setState(() => _openingCategories = true);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const FinanceCategoriesScreen()),
+      );
+    } finally {
+      if (mounted && !lifecycle.isClosing) {
+        setState(() => _openingCategories = false);
+      }
+    }
+  }
 
   Future<void> _openAccountForm({String? accountId}) async {
     if (!mounted) return;
@@ -326,31 +343,41 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(14),
     );
-    return Row(
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  'Finance',
-                  style: typography.headlineMedium?.copyWith(
-                    color: colors.text,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'Manage your accounts',
-                style: typography.bodyMedium?.copyWith(color: colors.detail),
-              ),
-            ],
+        Semantics(
+          header: true,
+          child: Text(
+            'Finance',
+            style: typography.headlineMedium?.copyWith(
+              color: colors.text,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(height: 2),
+        Text(
+          'Manage your accounts',
+          style: typography.bodyMedium?.copyWith(color: colors.detail),
+        ),
+      ],
+    );
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        IconButton.filled(
+          tooltip: 'Categories',
+          onPressed: _openingCategories ? null : _openCategories,
+          style: IconButton.styleFrom(
+            shape: shape,
+            backgroundColor: colors.surface,
+            foregroundColor: colors.text,
+          ),
+          icon: const Icon(Icons.category_outlined),
+        ),
         Tooltip(
           message: 'Refresh accounts',
           excludeFromSemantics: true,
@@ -367,7 +394,6 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
             ),
           ),
         ),
-        const SizedBox(width: 8),
         Tooltip(
           message: 'Add Account',
           excludeFromSemantics: true,
@@ -382,6 +408,25 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
           ),
         ),
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaledHeading = MediaQuery.textScalerOf(context).scale(112);
+        if (constraints.maxWidth < 168 + scaledHeading) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [heading, actions],
+          );
+        }
+        return Row(
+          spacing: 8,
+          children: [
+            Expanded(child: heading),
+            actions,
+          ],
+        );
+      },
     );
   }
 

@@ -7,11 +7,11 @@
 - [x] 9.15.01 — Category Model Serialization and Validation. See [verification results](DEVELOPMENT_LOG.md#91501--finance-category-model-serialization-and-validation).
 - [x] 9.15.02 — Default Category Definitions. Verified the immutable catalog of 8 income and 14 expense categories. The 466-test regression suite passed. See the [catalog and verification results](DEVELOPMENT_LOG.md#91502--default-finance-category-definitions).
 - [x] 9.15.03 — Category Repository and CRUD Operations. Verified scoped SQLite reads and writes, duplicate prevention, stale-edit protection, and archive and restore with transaction history. See the [repository contract and verification results](DEVELOPMENT_LOG.md#91503--finance-category-repository-and-crud-operations).
-- [x] 9.15.04 — Idempotent Default Category Initialization. Verified the explicit SQLite seeding operation, conflict reporting, concurrency, rollback, and user isolation. See the [initialization contract and verification](DEVELOPMENT_LOG.md#91504--idempotent-default-finance-category-initialization). Automatic startup wiring remains pending in 9.15.07.
+- [x] 9.15.04 — Idempotent Default Category Initialization. Verified the explicit SQLite seeding operation, conflict reporting, concurrency, rollback, and user isolation. See the [initialization contract and verification](DEVELOPMENT_LOG.md#91504--idempotent-default-finance-category-initialization).
 - [x] 9.15.05 — Category Business Rules and Data Protection. Verified ordinary transaction category eligibility, version-checked archive and restore, and historical transaction preservation. See the [policy and verification results](DEVELOPMENT_LOG.md#91505--finance-category-business-rules-and-data-protection).
 - [x] 9.15.06 — Riverpod Providers and Reactive State. Verified scoped repository injection, immutable category state, committed-write recovery, and protection against stale results. See the [provider contract and verification](DEVELOPMENT_LOG.md#91506--finance-category-riverpod-providers-and-reactive-state).
-- [ ] 9.15.07 — Authenticated Session Integration.
-- [ ] 9.15.08 — Premium Categories Screen.
+- [x] 9.15.07 — Authenticated Session Integration. Verified automatic, non-blocking seeding for verified sessions, observable conflicts and retry, category list refresh, and safe shutdown. See the [session integration and verification](DEVELOPMENT_LOG.md#91507--finance-category-authenticated-session-integration).
+- [x] 9.15.08 — Premium Categories Screen. Verified live counts and distribution, responsive Grid and List views, independent filters, recovery actions, and navigation from Finance Accounts. See the [screen verification](DEVELOPMENT_LOG.md#91508--premium-finance-categories-screen).
 - [ ] 9.15.09 — Add Custom Category and Icon Selection.
 - [ ] 9.15.10 — Edit Category.
 - [ ] 9.15.11 — Archive and Restore Categories.
@@ -20,7 +20,7 @@
 - [ ] 9.15.14 — Android Verification.
 - [ ] 9.15.15 — Final Milestone Closure and Git Push.
 
-The 2026-12-11 checkpoint covers six of the 15 Category Management steps (40% by step count). The next planned step is 9.15.07 — Authenticated Session Integration. See the [development checkpoint](DEVELOPMENT_LOG.md#2026-12-11--finance-category-development-checkpoint).
+Eight of the 15 Category Management steps are complete. The next planned step is 9.15.09 — Add Custom Category and Icon Selection. See the [screen verification](DEVELOPMENT_LOG.md#91508--premium-finance-categories-screen).
 
 ## Completed development milestone
 

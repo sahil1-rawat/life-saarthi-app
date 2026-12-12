@@ -8,11 +8,18 @@ import 'package:life_saarthi_app/core/widgets/app_toast.dart';
 import 'package:life_saarthi_app/features/auth/presentation/providers/profile_providers.dart';
 import 'package:life_saarthi_app/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_account.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_category_initialization_result.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
+import 'package:life_saarthi_app/features/finance/data/repositories/finance_category_repository.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_notifier.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_initialization_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_repository_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/add_finance_account_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/finance_categories_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_account_type_tile.dart';
 import 'package:life_saarthi_app/features/insights/presentation/insights_screen.dart';
 import 'package:life_saarthi_app/features/more/presentation/more_screen.dart';
@@ -58,32 +65,64 @@ class _IdleTaskEngine extends Fake implements TaskSyncEngine {
   Duration get remainingRetryDelay => Duration.zero;
 }
 
+class _CategoryRepository extends Fake implements FinanceCategoryRepository {
+  _CategoryRepository(this.name);
+
+  final String name;
+
+  @override
+  bool get isSessionClosing => false;
+
+  @override
+  Future<List<FinanceCategory>> getCategories({
+    FinanceCategoryFilter filter = FinanceCategoryFilter.active,
+    FinanceCategoryType? type,
+  }) async => [
+    FinanceCategory(
+      id: 'shared-id',
+      name: name,
+      type: FinanceCategoryType.expense,
+      createdAt: DateTime.utc(2026),
+      updatedAt: DateTime.utc(2026),
+    ),
+  ];
+
+  @override
+  Future<FinanceCategoryInitializationResult>
+  initializeDefaultCategories() async =>
+      FinanceCategoryInitializationResult({});
+}
+
 class _TestTaskSession extends Fake implements TaskSyncSession {
   @override
   final TaskSyncEngine engine = _IdleTaskEngine();
 }
 
-ProviderContainer _container(_AccountRepository accounts) =>
-    ProviderContainer.test(
-      overrides: [
-        taskRepositoryProvider.overrideWithValue(FakeTaskRepository()),
-        profileAccountProvider.overrideWith((ref) => Stream.value(null)),
-        taskSyncSessionProvider.overrideWithValue(_TestTaskSession()),
-        taskSyncStatusProvider.overrideWith(
-          (ref) async => const TaskSyncQueueSummary(
-            pendingCount: 0,
-            inFlightCount: 0,
-            conflictCount: 0,
-            blockedCount: 0,
-            eligibleCount: 0,
-          ),
-        ),
-        financeAccountRepositoryProvider.overrideWithValue(accounts),
-        financeAccountClockProvider.overrideWithValue(
-          () => DateTime.utc(2026, 12, 8, 12),
-        ),
-      ],
-    );
+ProviderContainer _container(
+  _AccountRepository accounts, {
+  _CategoryRepository? categories,
+}) => ProviderContainer.test(
+  overrides: [
+    taskRepositoryProvider.overrideWithValue(FakeTaskRepository()),
+    profileAccountProvider.overrideWith((ref) => Stream.value(null)),
+    taskSyncSessionProvider.overrideWithValue(_TestTaskSession()),
+    taskSyncStatusProvider.overrideWith(
+      (ref) async => const TaskSyncQueueSummary(
+        pendingCount: 0,
+        inFlightCount: 0,
+        conflictCount: 0,
+        blockedCount: 0,
+        eligibleCount: 0,
+      ),
+    ),
+    financeAccountRepositoryProvider.overrideWithValue(accounts),
+    if (categories != null)
+      financeCategoryRepositoryProvider.overrideWithValue(categories),
+    financeAccountClockProvider.overrideWithValue(
+      () => DateTime.utc(2026, 12, 8, 12),
+    ),
+  ],
+);
 
 Future<GlobalKey<NavigatorState>> _mount(
   WidgetTester tester,
@@ -172,6 +211,48 @@ Future<void> _back(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'Categories opens in the session Navigator and uses its categories',
+    (tester) async {
+      final accounts = _AccountRepository([makeAccount('wallet')]);
+      final first = _container(
+        accounts,
+        categories: _CategoryRepository('First category'),
+      );
+      await first.read(financeCategoryInitializationProvider.notifier).retry();
+      final navigator = await _mount(tester, first);
+      await _select(tester, 'Finance');
+      await tester.tap(find.byTooltip('Categories'));
+      await tester.pumpAndSettle();
+      final screen = tester.element(find.byType(FinanceCategoriesScreen));
+      expect(Navigator.of(screen), same(navigator.currentState));
+      expect(ProviderScope.containerOf(screen, listen: false), same(first));
+      expect(find.text('First category'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(FinanceAccountsScreen), findsOneWidget);
+      expect(_selected(tester), 'Finance');
+      expect(accounts.reads, 1);
+      await _openAdd(tester);
+      await _back(tester);
+      expect(find.byType(FinanceAccountsScreen), findsOneWidget);
+
+      final second = _container(
+        _AccountRepository(),
+        categories: _CategoryRepository('Second category'),
+      );
+      await second.read(financeCategoryInitializationProvider.notifier).retry();
+      await _mount(tester, second);
+      await _select(tester, 'Finance');
+      await tester.tap(find.byTooltip('Categories'));
+      await tester.pumpAndSettle();
+      expect(find.text('First category'), findsNothing);
+      expect(find.text('Second category'), findsOneWidget);
+      await _back(tester);
+      expect(find.byType(FinanceAccountsScreen), findsOneWidget);
+    },
+  );
+
   testWidgets('all five destinations select the matching screen', (
     tester,
   ) async {
