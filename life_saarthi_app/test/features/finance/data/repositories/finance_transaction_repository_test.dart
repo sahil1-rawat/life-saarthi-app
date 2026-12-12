@@ -114,6 +114,45 @@ void main() {
 
   group('derived balances', () {
     test(
+      'filtered totals consume every matching row and report overflow independently',
+      () async {
+        final inside = _date.add(const Duration(hours: 1));
+        for (final (id, type, amount, note) in [
+          (
+            'income-one',
+            FinanceTransactionType.income,
+            MoneyUtils.maxAbsPaise,
+            'period',
+          ),
+          ('income-two', FinanceTransactionType.income, 1, 'period'),
+          ('expense-one', FinanceTransactionType.expense, 225, 'period'),
+          ('excluded', FinanceTransactionType.expense, 500, 'outside'),
+        ]) {
+          await repository.createTransaction(
+            _draft(id, date: inside, type: type, amount: amount, note: note),
+          );
+        }
+        final limited = await repository.getHistory(search: 'period', limit: 1);
+        expect(limited.entries, hasLength(1));
+        expect(limited.next, isNotNull);
+        final totals = await repository.getSummary(
+          accountId: 'cash',
+          search: 'period',
+          fromInclusive: inside,
+          beforeExclusive: inside.add(const Duration(minutes: 1)),
+        );
+        expect(totals, (incomePaise: null, expensePaise: 225));
+        expect(
+          await repository.getSummary(
+            search: 'period',
+            type: FinanceTransactionType.expense,
+          ),
+          (incomePaise: 0, expensePaise: 225),
+        );
+      },
+    );
+
+    test(
       'opening balance and edits contribute exactly once to the correct account',
       () async {
         await service.runOperation(

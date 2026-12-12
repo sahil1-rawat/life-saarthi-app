@@ -29,6 +29,8 @@ Prioritize authentication/session transitions, SQLite upgrades, offline/reconnec
 
 9.17 search coverage includes full-ledger lookup beyond the first page, literal wildcard input, combined SQLite filters, and debounced out-of-order responses.
 
+9.17 financial coverage includes full-filter exact totals, independent overflow, current balance query counts, unavailable balances and read-only recovery after a committed save.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

@@ -10,8 +10,10 @@ import '../../data/repositories/finance_transaction_repository.dart';
 import '../../utils/money_utils.dart';
 import '../providers/finance_account_notifier.dart';
 import '../providers/finance_category_notifier.dart';
+import '../providers/finance_transaction_figures_provider.dart';
 import '../providers/finance_transaction_history_provider.dart';
 import '../widgets/finance_dashboard_colors.dart';
+import '../widgets/finance_transaction_figures.dart';
 import 'finance_transaction_form_screen.dart';
 
 class FinanceTransactionsScreen extends ConsumerStatefulWidget {
@@ -232,6 +234,18 @@ class _FinanceTransactionsScreenState
       ref.invalidate(
         financeTransactionHistoryProvider((filters: _filters, cursor: null)),
       );
+      ref.invalidate(financeTransactionSummaryProvider(_filters));
+      if (original == null ||
+          original.accountId != saved.accountId ||
+          original.amountPaise != saved.amountPaise) {
+        final affected = {
+          saved.accountId,
+          if (original != null) original.accountId,
+        };
+        for (final accountId in affected) {
+          ref.invalidate(financeCurrentBalanceProvider(accountId));
+        }
+      }
     } finally {
       _formOpen = false;
     }
@@ -290,6 +304,14 @@ class _FinanceTransactionsScreenState
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ..._buildFilters(context, accountNames, categoryNames),
+                FinanceTransactionFigures(
+                  filters: request.filters,
+                  account: accounts
+                      .where(
+                        (account) => account.id == request.filters.accountId,
+                      )
+                      .firstOrNull,
+                ),
                 ...result.when(
                   skipLoadingOnRefresh: false,
                   loading: () => [

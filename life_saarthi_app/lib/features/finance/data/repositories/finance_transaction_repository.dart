@@ -26,6 +26,9 @@ class FinanceTransactionPage {
   final FinanceTransactionCursor? next;
 }
 
+// A null total exceeds MoneyUtils' supported display range.
+typedef FinanceTransactionTotals = ({int? incomePaise, int? expensePaise});
+
 class FinanceTransactionRepository {
   FinanceTransactionRepository({
     required DatabaseService databaseService,
@@ -298,6 +301,56 @@ class FinanceTransactionRepository {
       if (term.isNotEmpty) ...[term, term, term],
     ];
     return (conditions: conditions, arguments: arguments);
+  }
+
+  /// Totals across all matching ordinary rows, independent of the page cursor.
+  Future<FinanceTransactionTotals> getSummary({
+    String? accountId,
+    String? categoryId,
+    FinanceTransactionType? type,
+    DateTime? fromInclusive,
+    DateTime? beforeExclusive,
+    String? search,
+  }) async {
+    final predicates = _historyPredicates(
+      accountId: accountId,
+      categoryId: categoryId,
+      type: type,
+      fromInclusive: fromInclusive,
+      beforeExclusive: beforeExclusive,
+      search: search,
+    );
+    return _runOperation(
+      (db) => db.transaction((txn) async {
+        var income = BigInt.zero;
+        var expense = BigInt.zero;
+        final cursor = await txn.queryCursor(
+          _table,
+          columns: ['transaction_type', 'amount_paise'],
+          where: predicates.conditions.join(' AND '),
+          whereArgs: predicates.arguments,
+          bufferSize: 128,
+        );
+        try {
+          while (await cursor.moveNext()) {
+            final row = cursor.current;
+            final amount = BigInt.from(row['amount_paise'] as int);
+            if (row['transaction_type'] == 'income') {
+              income += amount;
+            } else {
+              expense += amount;
+            }
+          }
+        } finally {
+          await cursor.close();
+        }
+        final limit = BigInt.from(MoneyUtils.maxAbsPaise);
+        return (
+          incomePaise: income <= limit ? income.toInt() : null,
+          expensePaise: expense <= limit ? expense.toInt() : null,
+        );
+      }),
+    );
   }
 
   /// Derives the ordinary ledger balance from a single SQLite snapshot.

@@ -82,6 +82,32 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
   final requestedAccountIds = <String?>[];
   List<FinanceTransaction> entries = [];
   bool failHistory = false;
+  final balanceReads = <String>[];
+  int balance = -722;
+  FinanceTransactionError? balanceError;
+  int summaryReads = 0;
+  bool failHistoryAfterSave = false;
+
+  @override
+  Future<int> getAccountBalancePaise(String accountId) async {
+    balanceReads.add(accountId);
+    if (balanceError case final error?) throw error;
+    return balance;
+  }
+
+  @override
+  Future<FinanceTransactionTotals> getSummary({
+    String? accountId,
+    String? categoryId,
+    FinanceTransactionType? type,
+    DateTime? fromInclusive,
+    DateTime? beforeExclusive,
+    String? search,
+  }) async {
+    summaryReads++;
+    return (incomePaise: null, expensePaise: 275);
+  }
+
   final searches = <String>[];
   final searchRequests = <String, Completer<FinanceTransactionPage>>{};
 
@@ -140,6 +166,7 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
     await saveGate?.future;
     if (failSave) throw StateError('fixture unavailable');
     entries = [draft, ...entries];
+    if (failHistoryAfterSave) failHistory = true;
     return draft;
   }
 
@@ -181,6 +208,42 @@ Future<void> _mount(WidgetTester tester, _Transactions fixture, Widget home) =>
     );
 
 void main() {
+  testWidgets(
+    'period totals and current balance have separate errors and reads',
+    (tester) async {
+      final repo = _Transactions()
+        ..balanceError = const FinanceTransactionError(
+          FinanceTransactionIssue.balanceUnavailable,
+        );
+      await _mount(
+        tester,
+        repo,
+        const FinanceTransactionsScreen(accountId: 'cash'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Current balance unavailable for this account.'),
+        findsOneWidget,
+      );
+      expect(find.text('Income · Outside supported range'), findsOneWidget);
+      expect(find.text('Expense · ₹2.75'), findsOneWidget);
+      expect(repo.balanceReads, ['cash']);
+      expect(repo.summaryReads, 1);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Income'));
+      await tester.pumpAndSettle();
+      expect(repo.balanceReads, ['cash']);
+      expect(repo.summaryReads, 2);
+      repo.balanceError = null;
+      final retry = find.text('Retry balance');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.text('-₹7.22'), findsOneWidget);
+      expect(repo.balanceReads, ['cash', 'cash']);
+      expect(repo.summaryReads, 2);
+    },
+  );
+
   testWidgets(
     'search debounces and an out-of-order request cannot replace newer results',
     (tester) async {
@@ -411,6 +474,7 @@ void main() {
       );
 
       repo.failSave = false;
+      repo.failHistoryAfterSave = true;
       final gate = repo.saveGate = Completer<void>();
       await tester.tap(save);
       await tester.pump();
@@ -420,6 +484,14 @@ void main() {
       expect(repo.saves.map((draft) => draft.id), ['created', 'created']);
       gate.complete();
       await tester.pumpAndSettle();
+      expect(find.text('Transaction saved.'), findsOneWidget);
+      expect(find.text('Unable to load transactions.'), findsOneWidget);
+      repo.failHistory = false;
+      final retry = find.text('Retry');
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(repo.saves, hasLength(2));
       expect(find.text('Income · ₹1.23'), findsOneWidget);
       expect(find.text('Fixture note'), findsOneWidget);
     },

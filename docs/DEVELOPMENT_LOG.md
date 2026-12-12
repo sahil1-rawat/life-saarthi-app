@@ -676,6 +676,12 @@ Search uses bound SQLite substring predicates across notes and referenced accoun
 
 Passed 26 focused tests and 644 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
 
+## 9.17.05 — Live Balances and Summary
+
+History displays the selected account's live derived balance separately from opening balance and filtered Income and Expense totals. Totals stream all matching ordinary rows through a bounded SQLite cursor and use BigInt. A mutation invalidates history and totals plus the old and new affected account balances when their contributions change. A committed save stays acknowledged if a read fails. Read retries are explicit.
+
+Passed 28 focused tests and 646 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

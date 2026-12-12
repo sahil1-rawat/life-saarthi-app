@@ -53,6 +53,7 @@ class _FinanceTransactionFormScreenState
   FinanceTransaction? _initialDraft;
   String? _error;
   bool _textDirty = false;
+  bool _noteDirty = false;
   bool _saving = false;
   bool _pickingDate = false;
   bool _confirmingDiscard = false;
@@ -86,9 +87,11 @@ class _FinanceTransactionFormScreenState
         : MoneyUtils.tryParseRupees(_amount.text, allowZero: false) !=
                   original.amountPaise ||
               _noteValue != original.note;
-    if (dirty != _textDirty || _error != null) {
+    final noteDirty = _noteValue != original?.note;
+    if (dirty != _textDirty || noteDirty != _noteDirty || _error != null) {
       setState(() {
         _textDirty = dirty;
+        _noteDirty = noteDirty;
         _error = null;
       });
     }
@@ -199,6 +202,7 @@ class _FinanceTransactionFormScreenState
         _amount.text = MoneyUtils.toPlainRupees(latest.amountPaise);
         _note.text = latest.note ?? '';
         _textDirty = false;
+        _noteDirty = false;
         _error = null;
         _stale = false;
         _forceNoteOnly = false;
@@ -550,7 +554,7 @@ class _FinanceTransactionFormScreenState
                               _stale ||
                               checking ||
                               cannotCheck ||
-                              (noteOnly && _noteValue == original.note)
+                              (noteOnly && !_noteDirty)
                           ? null
                           : () => _save(noteOnly: noteOnly),
                       child: Text(

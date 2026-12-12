@@ -9,6 +9,7 @@ final financeTransactionDependentsProvider = FutureProvider.autoDispose
       (ref, id) => ref
           .watch(financeTransactionRepositoryProvider)
           .hasHistoricalDependents(id),
+      retry: (_, _) => null,
     );
 
 typedef FinanceTransactionHistoryFilters = ({
@@ -41,4 +42,4 @@ final financeTransactionHistoryProvider = FutureProvider.autoDispose
             search: request.filters.search,
             after: request.cursor,
           );
-    });
+    }, retry: (_, _) => null);
