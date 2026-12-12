@@ -97,7 +97,7 @@ Paths in this table are relative to `life_saarthi_app/`. Verification for comple
 - Root `AGENTS.md`, `docs/ROADMAP.md`, and this log record the project's development standards and verification history.
 - The Finance Account Management milestone is **9.14 — Finance Account Providers, UI & Navigation**. Steps 9.14.01 through 9.14.09 and Steps 9.14.05A, 9.14.05B and 9.14.04A are complete. The approved sequence from 9.14.05 is **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. The developer reported passing all nine Edit Account Android checks and completing M-07 and Archive and Restore Android verification. Steps 9.14.10 through 9.14.12 are complete. The final evidence appears in the entries below. See [ROADMAP.md](ROADMAP.md) for the full requirements and acceptance criteria.
 - M-04, M-05, M-06, 9.30-A and 9.30-B remain planned. The roadmap retains every original substep.
-- The active Finance milestone is **9.15 — Finance Category Management**. Steps 9.15.01 through 9.15.13 are complete. The parent Android verification and milestone closure in Steps 9.15.14 and 9.15.15 remain pending.
+- The active Finance milestone is **9.15 — Finance Category Management**. Steps 9.15.01 through 9.15.13 are complete. Step 9.15.14 passed host verification and has a verified release APK. The parent Android run and Step 9.15.15 closure remain pending.
 
 ## 9.14.01 — Finance Account Repository Provider
 
@@ -562,6 +562,32 @@ The final checkpoint rerun passed **597 Flutter tests**. Analysis reported zero 
 - The focused Flutter suite passed **73 tests**. The Python suite passed **2 tests**, and the existing Firestore rules suite passed **28 tests**. The emulator ran against `demo-life-saarthi` on loopback with copied rules and locked test dependencies under ignored build output. After port 8080 became occupied, the rerun used 18080 by updating only the temporary emulator config and copied harness endpoint. Rules and test assertions remained unchanged.
 - The final Flutter suite passed **613 tests**, eight above the 605-test baseline across both steps. Analysis reported zero issues. Formatting on seven changed Dart files and Git whitespace checks passed. The diff adds no runtime API calls or Firestore operations, production dependencies, schema migrations, or Firebase rules changes.
 - The [coverage matrix](TEST_COVERAGE_MATRIX.md) records remaining host gaps and device limitations. The final release APK and consolidated physical QA checklist belong to the 9.15.14 parent verification gate. The 9.15.15 closure follows physical results and any push remains separately authorized.
+
+## 9.15.14 — Parent Milestone Verification
+
+Reviewed 9.15.01–9.15.13 against the source, acceptance criteria, and prior verification records. Model validation and the system catalog still feed idempotent SQLite initialization in the authenticated session. Transactional version checks, duplicate prevention, and archive/restore protect category identity and historical references. The notifier reconciles committed writes without repeating them after a failed refresh. The session navigator owns Finance routes and guards duplicate submissions. Categories use route-local search and session-owned view preferences. Filtering, summary counts, and List/Grid rendering use loaded data, including when the keyboard has focus or an action updates the collection.
+
+The app-wide audit covered AuthGate and profile, the authenticated shell, Home, Tasks and sync, Insights, More, Finance, SQLite upgrades, the time service and the local backend route. Added a regression for replacing a session during category search and a test for malformed timestamp data in a successful HTTP response. The earlier 24/24 Android evidence for Steps 9.15.10 and 9.15.11, including the resolved archived-duplicate follow-up, remains in the original QA entries.
+
+| Automated check | Passed | Failed | Skipped |
+|---|---:|---:|---:|
+| Full Flutter regression | 615 | 0 | 0 |
+| Focused Flutter navigation, Finance, time, SQLite and session checks, included in the full suite | 50 | 0 | 0 |
+| Flutter SQLite-backed integration directory, included in the full suite | 8 | 0 | 0 |
+| Python backend unit and ASGI route | 2 | 0 | 0 |
+| Firestore rules, isolated loopback emulator with `demo-life-saarthi` | 28 | 0 | 0 |
+
+`flutter analyze --no-pub` reported zero issues. Dart formatting passed for both changed Dart files and Git whitespace checks passed. No app runtime, dependency, SQLite schema, Android build configuration, or Firebase rules changes were needed. Source review found that typing uses local category state, session shutdown retires publications and drains accepted work, and the search route disposes its controller and focus node. The host result does not establish device startup latency, memory behavior, or live service costs.
+
+### Android release APK
+
+- Built with `flutter build apk --release --no-pub`. Local artifact `life_saarthi_app/build/app/outputs/flutter-apk/app-release.apk`, 59,729,301 bytes.
+- APK SHA-256 `8d83ba23a5bbf7a1a081eb3b4f1e8ab22d9b8c2da84d3d117b754f8c54886788`.
+- `com.lifesaarthi.app`, version `1.0.0` (code `1`), minimum API 24 and target API 36. Native release libraries for `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
+- `apksigner` verified the v2 signature with the existing Android Debug certificate, SHA-256 `8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a`. This signer is for QA. Install-over requires a compatible installed build signed by the same certificate.
+- Material icon tree shaking reduced `MaterialIcons-Regular.otf` from 1,645,184 to 16,664 bytes (99.0%). The archived APK entry size agrees with the build output. The build reported upcoming Flutter support changes for Gradle 8.14.0 and Android Gradle Plugin 8.11.1. No build configuration changes were needed.
+
+The host migration and persistence coverage passed. The in-place Android upgrade, process recreation, TalkBack, real IME/Back behavior, startup and memory observations remain pending in the [11-case consolidated Android checklist](QA_ANDROID_9_15.md). Live Firebase auth and reconnect require an isolated QA environment. There was no production Firebase data access in host verification. App-level two-client replay and other gaps remain tracked in the [coverage matrix](TEST_COVERAGE_MATRIX.md). Step 9.15.15 remains pending until physical Android results are confirmed.
 
 ## Before implementation
 

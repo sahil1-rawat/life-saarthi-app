@@ -55,6 +55,14 @@ void main() {
   });
 
   test(
+    'rejects a non-string timestamp even when HTTP reports success',
+    () async {
+      final service = serviceWithResponse('{"server_time":0}', 200);
+      await expectLater(service.getServerTime(), throwsFormatException);
+    },
+  );
+
+  test(
     'rejects an unavailable endpoint even when its body contains a timestamp',
     () async {
       final service = serviceWithResponse(

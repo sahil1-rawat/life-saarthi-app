@@ -219,6 +219,55 @@ Future<void> _back(WidgetTester tester) async {
 
 void main() {
   testWidgets(
+    'a replacement session resets category search and view preferences',
+    (tester) async {
+      Future<void> open(String name) async {
+        final container = _container(
+          _AccountRepository(),
+          categories: _CategoryRepository(name),
+        );
+        await container
+            .read(financeCategoryInitializationProvider.notifier)
+            .retry();
+        await _mount(tester, container);
+        await _select(tester, 'Finance');
+        await tester.tap(find.byTooltip('Categories'));
+        await tester.pumpAndSettle();
+      }
+
+      await open('First private category');
+      final list = find.byTooltip('List view');
+      await tester.ensureVisible(list);
+      await tester.tap(list);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Income (0)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Archived'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Search categories'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search categories'),
+        'first private',
+      );
+      await tester.pumpAndSettle();
+
+      await open('Second private category');
+      expect(find.text('first private'), findsNothing);
+      expect(find.text('First private category'), findsNothing);
+      expect(find.byTooltip('Clear search'), findsNothing);
+      expect(find.text('Second private category'), findsOneWidget);
+      for (final label in ['Grid view', 'Expenses (1)', 'Active']) {
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(label)),
+          isSemantics(isSelected: true),
+        );
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'session tabs share refreshed local tasks and More confirms sign-out',
     (tester) async {
       final now = DateTime.now();
