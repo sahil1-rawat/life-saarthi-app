@@ -18,11 +18,11 @@ Each approved sub-step closes with host verification and a local implementation 
 - [x] 9.15.10 — Edit Category. Verified the shared form, version-checked editing, and Android Add and Edit coverage. See the [Edit checkpoint](DEVELOPMENT_LOG.md#91510--edit-category) and [combined Android QA](DEVELOPMENT_LOG.md#combined-physical-android-qa).
 - [x] 9.15.11 — Archive and Restore Categories. Verified version-checked actions, transaction reference preservation, and all 24 combined Android cases, including the archived-duplicate follow-up. See the [combined Android QA](DEVELOPMENT_LOG.md#combined-physical-android-qa).
 - [x] 9.15.12 — Search, Filtering and Navigation. Local search and session navigation passed focused and full host verification. Physical QA is tracked at the 9.15 parent gate.
-- [ ] 9.15.13 — Automated Integration Tests.
+- [x] 9.15.13 — Automated Integration Tests. Flutter, Python, and isolated Firestore emulator suites passed. See the [host verification](DEVELOPMENT_LOG.md#91513--automated-integration-tests).
 - [ ] 9.15.14 — Android Verification for the full 9.15 milestone. After 9.15.12 and 9.15.13, run the full host gate, verify one release APK, and request one consolidated physical Android QA run.
 - [ ] 9.15.15 — Final Milestone Closure and Git Push. Create the final local stable checkpoint after physical verification. Push only with explicit authorization.
 
-Twelve of the 15 Category Management steps are complete. The next planned step is 9.15.13 — Automated Integration Tests. Physical verification is pending at the 9.15 parent gate. The earlier 24/24 Android run remains part of the QA history for Steps 9.15.10 and 9.15.11.
+Thirteen of the 15 Category Management steps are complete. The next step is 9.15.14, the parent verification gate. Physical verification is pending at that gate. The earlier 24/24 Android run remains part of the QA history for Steps 9.15.10 and 9.15.11.
 
 ## Completed development milestone
 

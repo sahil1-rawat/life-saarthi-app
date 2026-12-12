@@ -598,6 +598,19 @@ void main() {
 
   test('failed migration rolls back partial schema changes', () async {
     final service = openUser('rollback-user');
+    await TaskRepository(databaseService: service).insertTask(
+      Task(
+        id: 'queued-before-upgrade',
+        title: 'Preserve queued task',
+        priority: TaskPriority.high,
+        status: TaskStatus.pending,
+        createdAt: _date,
+      ),
+    );
+    final original = await service.database;
+    final taskRows = await original.query('tasks');
+    final queuedRows = await original.query('task_sync_outbox');
+    expect(queuedRows, hasLength(1));
 
     final path = await createV5Fixture(service);
 
@@ -643,9 +656,20 @@ void main() {
 
       expect(tables, contains('tasks'));
       expect(tables, contains('task_sync_outbox'));
+      expect(await inspection.query('tasks'), taskRows);
+      expect(await inspection.query('task_sync_outbox'), queuedRows);
+      // Remove only the deliberately introduced collision in this temp fixture.
+      await inspection.execute('DROP TABLE $_categories');
     } finally {
       await inspection.close();
     }
+
+    final retried = await failedService.database;
+    expect(await retried.getVersion(), 6);
+    expect(await retried.query('tasks'), taskRows);
+    expect(await retried.query('task_sync_outbox'), queuedRows);
+    expect(await retried.query(_categories), isEmpty);
+    expect(await retried.query(_transactions), isEmpty);
   });
 
   // ==========================================

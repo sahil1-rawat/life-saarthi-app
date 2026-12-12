@@ -1,4 +1,4 @@
-﻿import 'dart:io';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +18,7 @@ import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_notifier.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_initialization_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/add_finance_account_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/edit_finance_account_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
@@ -240,6 +241,64 @@ void main() {
       }
     });
   }
+
+  financeTest(
+    'search tracks the SQLite category lifecycle alongside an existing account',
+    (tester) async {
+      await harness.mount(tester);
+      final account = await harness.repository.createAccount(
+        makeAccount('kept-account'),
+      );
+      await harness.container
+          .read(financeCategoryInitializationProvider.notifier)
+          .retry();
+      await _tap(tester, find.byTooltip('Categories'));
+      await _tap(tester, find.byTooltip('Search categories'));
+      await _enter(tester, 'Search categories', '  ORCHARD  ');
+      expect(find.text('No matching categories'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Add Category'));
+      await _enter(tester, 'Category name', 'Orchard supply');
+      await _tap(tester, find.widgetWithText(FilledButton, 'Save Category'));
+      expect(find.text('1 match'), findsOneWidget);
+
+      Future<Map<String, Object?>> custom() async => (await harness.rows(
+        FinanceSchema.categoriesTable,
+      )).singleWhere((row) => row['is_system'] == 0);
+
+      Future<void> action(String name, String label) async {
+        await _tap(tester, find.byTooltip('Actions for $name'));
+        await _tap(tester, find.text(label));
+      }
+
+      final created = await custom();
+      await action('Orchard supply', 'Edit category');
+      await _enter(tester, 'Category name', 'Orchard tools');
+      await _tap(tester, _save);
+      await action('Orchard tools', 'Archive category');
+      await _tap(tester, find.widgetWithText(FilledButton, 'Archive category'));
+      expect(find.text('No matching categories'), findsOneWidget);
+      expect((await custom())['is_archived'], 1);
+      await _tap(tester, find.widgetWithText(TextButton, 'Archived'));
+      expect(find.text('1 match'), findsOneWidget);
+      await action('Orchard tools', 'Restore category');
+      await _tap(tester, find.widgetWithText(FilledButton, 'Restore category'));
+      expect(find.text('No matching categories'), findsOneWidget);
+      await _tap(tester, find.widgetWithText(TextButton, 'Active'));
+      await action('Orchard tools', 'Edit category');
+      await _enter(tester, 'Category name', 'Orchard equipment');
+      await _tap(tester, _save);
+      expect(find.text('1 match'), findsOneWidget);
+      final finalRow = await custom();
+      expect(finalRow, containsPair('name', 'Orchard equipment'));
+      expect(finalRow['id'], created['id']);
+      expect(finalRow['created_at_ms'], created['created_at_ms']);
+      expect(finalRow['category_type'], created['category_type']);
+      expect(finalRow['is_archived'], 0);
+      await _tap(tester, find.byType(BackButton));
+      expect(find.byType(FinanceAccountsScreen), findsOneWidget);
+      expect((await harness.accounts()).single.toMap(), account.toMap());
+    },
+  );
 
   financeTest(
     'Dashboard launches the persisted account lifecycle on the session Navigator',

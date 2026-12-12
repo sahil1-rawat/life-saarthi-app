@@ -24,11 +24,14 @@ import 'package:life_saarthi_app/features/finance/presentation/screens/finance_c
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_account_type_tile.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_category_icon_picker.dart';
 import 'package:life_saarthi_app/features/insights/presentation/insights_screen.dart';
+import 'package:life_saarthi_app/features/insights/presentation/widgets/insight_card.dart';
 import 'package:life_saarthi_app/features/more/presentation/more_screen.dart';
+import 'package:life_saarthi_app/features/tasks/data/models/task.dart';
 import 'package:life_saarthi_app/features/tasks/data/repositories/task_sync_queue_repository.dart';
 import 'package:life_saarthi_app/features/tasks/data/services/task_sync_engine.dart';
 import 'package:life_saarthi_app/features/tasks/data/services/task_sync_session.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repository_provider.dart';
+import 'package:life_saarthi_app/features/tasks/presentation/providers/task_notifier.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_sync_controller.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_sync_status_provider.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/task_screen.dart';
@@ -103,9 +106,10 @@ class _TestTaskSession extends Fake implements TaskSyncSession {
 ProviderContainer _container(
   _AccountRepository accounts, {
   _CategoryRepository? categories,
+  FakeTaskRepository? tasks,
 }) => ProviderContainer.test(
   overrides: [
-    taskRepositoryProvider.overrideWithValue(FakeTaskRepository()),
+    taskRepositoryProvider.overrideWithValue(tasks ?? FakeTaskRepository()),
     profileAccountProvider.overrideWith((ref) => Stream.value(null)),
     taskSyncSessionProvider.overrideWithValue(_TestTaskSession()),
     taskSyncStatusProvider.overrideWith(
@@ -131,6 +135,7 @@ Future<GlobalKey<NavigatorState>> _mount(
   ProviderContainer container, {
   ThemeMode mode = ThemeMode.light,
   double textScale = 1,
+  Future<void> Function()? onSignOut,
 }) async {
   final navigator = GlobalKey<NavigatorState>();
   await tester.pumpWidget(
@@ -155,7 +160,7 @@ Future<GlobalKey<NavigatorState>> _mount(
             onGenerateRoute: (_) => MaterialPageRoute<void>(
               builder: (_) => AppShell(
                 email: 'account@example.test',
-                onSignOut: () async {},
+                onSignOut: onSignOut ?? () async {},
               ),
             ),
           ),
@@ -213,6 +218,101 @@ Future<void> _back(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'session tabs share refreshed local tasks and More confirms sign-out',
+    (tester) async {
+      final now = DateTime.now();
+      final today = Task(
+        id: 'today',
+        title: 'Today fixture task',
+        priority: TaskPriority.medium,
+        status: TaskStatus.pending,
+        createdAt: now,
+        dueDate: now,
+      );
+      final old = Task(
+        id: 'older',
+        title: 'Older fixture task',
+        priority: TaskPriority.medium,
+        status: TaskStatus.pending,
+        createdAt: now.subtract(const Duration(days: 15)),
+      );
+      final tasks = FakeTaskRepository(initialTasks: [today, old]);
+      final container = _container(_AccountRepository(), tasks: tasks);
+      var signOuts = 0;
+      final navigator = await _mount(
+        tester,
+        container,
+        mode: ThemeMode.dark,
+        onSignOut: () async {
+          signOuts++;
+        },
+      );
+      final focus = find.text(today.title);
+      await tester.scrollUntilVisible(
+        focus,
+        180,
+        scrollable: find
+            .descendant(
+              of: find.byType(DashboardScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(focus, findsOneWidget);
+
+      await _select(tester, 'Tasks');
+      expect(find.text(today.title), findsOneWidget);
+      await tasks.updateTask(
+        today.copyWith(status: TaskStatus.completed, completedAt: now),
+      );
+      await container.read(taskNotifierProvider.notifier).refreshTasks();
+      await _select(tester, 'Insights');
+      String metric(String label) => tester
+          .widget<InsightCard>(
+            find.byWidgetPredicate(
+              (widget) => widget is InsightCard && widget.label == label,
+            ),
+          )
+          .value;
+      expect(metric('Total Tasks'), '1');
+      expect(metric('Completed'), '1');
+      await tester.tap(find.text('7 Days'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('30 Days').last);
+      await tester.pumpAndSettle();
+      expect(metric('Total Tasks'), '2');
+      expect(metric('Completed'), '1');
+
+      await _select(tester, 'More');
+      final signOut = find.text('Sign out');
+      final moreScroll = find
+          .descendant(
+            of: find.byType(MoreScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      Future<void> openSignOut() async {
+        await tester.scrollUntilVisible(signOut, 160, scrollable: moreScroll);
+        await tester.tap(signOut);
+        await tester.pumpAndSettle();
+      }
+
+      await openSignOut();
+      expect(
+        Navigator.of(tester.element(find.text('Sign out?'))),
+        same(navigator.currentState),
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(signOuts, 0);
+      await openSignOut();
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
+      await tester.pumpAndSettle();
+      expect(signOuts, 1);
+    },
+  );
+
   testWidgets(
     'search Back dismisses focus and Accounts round trip keeps only view preferences',
     (tester) async {

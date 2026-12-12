@@ -97,7 +97,7 @@ Paths in this table are relative to `life_saarthi_app/`. Verification for comple
 - Root `AGENTS.md`, `docs/ROADMAP.md`, and this log record the project's development standards and verification history.
 - The Finance Account Management milestone is **9.14 — Finance Account Providers, UI & Navigation**. Steps 9.14.01 through 9.14.09 and Steps 9.14.05A, 9.14.05B and 9.14.04A are complete. The approved sequence from 9.14.05 is **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. The developer reported passing all nine Edit Account Android checks and completing M-07 and Archive and Restore Android verification. Steps 9.14.10 through 9.14.12 are complete. The final evidence appears in the entries below. See [ROADMAP.md](ROADMAP.md) for the full requirements and acceptance criteria.
 - M-04, M-05, M-06, 9.30-A and 9.30-B remain planned. The roadmap retains every original substep.
-- The active Finance milestone is **9.15 — Finance Category Management**. Steps 9.15.01 through 9.15.11 are complete. Steps 9.15.12 through 9.15.15 remain pending.
+- The active Finance milestone is **9.15 — Finance Category Management**. Steps 9.15.01 through 9.15.13 are complete. The parent Android verification and milestone closure in Steps 9.15.14 and 9.15.15 remain pending.
 
 ## 9.14.01 — Finance Account Repository Provider
 
@@ -553,6 +553,15 @@ The final checkpoint rerun passed **597 Flutter tests**. Analysis reported zero 
 - The Categories heading opens a local name search with a clear action. Matching trims the query and compares case-insensitively. It intersects the selected Income/Expense and Active/Archived filters in both layouts. Typing performs no repository operation. Summary and type totals retain their existing meanings, while the collection reports its search matches separately.
 - Query state belongs to the Categories route. Filter and layout preferences belong to the authenticated session and survive an Accounts round trip. Back dismisses search focus first. Edit, Archive, and Restore preserve the query and re-evaluate it against committed rows. Add retains a matching query and clears a query that would hide the new category.
 - The **57 focused Flutter tests** and **608 full regression tests** passed, including three new search and navigation tests. Analysis reported zero issues. Formatting and Git whitespace checks passed. Physical Android verification remains at the 9.15 parent gate.
+
+## 9.15.13 — Automated Integration Tests
+
+- Added a SQLite-backed UI test that travels from Accounts to Categories, searches, creates, edits, archives, restores, and edits again. The same category ID, type, and creation timestamp survive throughout, and the existing Finance Account row remains unchanged. Existing production-session tests still cover reopen, isolation, historical references, concurrent edits, and reconciliation failures.
+- Added shell integration across Dashboard, Tasks, Insights, and More. The test demonstrates shared local task state after a refresh, period filtering and completion totals, and cancel/confirm handling in the session-owned sign-out dialog. AuthGate integration covers failed stream recovery, exclusion of unverified users from the workspace, unverified sign-out, and subscription disposal.
+- Extended the isolated v5 SQLite collision fixture to verify both the original rollback assertions and the preservation of task and outbox rows after a successful retry. Added a deterministic HTTP timeout, a FastAPI ASGI time-route test, and a search/Clear regression with a narrow dark layout, keyboard inset, and 2× text.
+- The focused Flutter suite passed **73 tests**. The Python suite passed **2 tests**, and the existing Firestore rules suite passed **28 tests**. The emulator ran against `demo-life-saarthi` on loopback with copied rules and locked test dependencies under ignored build output. After port 8080 became occupied, the rerun used 18080 by updating only the temporary emulator config and copied harness endpoint. Rules and test assertions remained unchanged.
+- The final Flutter suite passed **613 tests**, eight above the 605-test baseline across both steps. Analysis reported zero issues. Formatting on seven changed Dart files and Git whitespace checks passed. The diff adds no runtime API calls or Firestore operations, production dependencies, schema migrations, or Firebase rules changes.
+- The [coverage matrix](TEST_COVERAGE_MATRIX.md) records remaining host gaps and device limitations. The final release APK and consolidated physical QA checklist belong to the 9.15.14 parent verification gate. The 9.15.15 closure follows physical results and any push remains separately authorized.
 
 ## Before implementation
 

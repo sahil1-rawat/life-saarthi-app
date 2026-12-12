@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -5,6 +7,25 @@ import 'package:life_saarthi_app/core/constants/api_constants.dart';
 import 'package:life_saarthi_app/core/services/time_api_service.dart';
 
 void main() {
+  testWidgets('an unanswered time request times out at the client boundary', (
+    tester,
+  ) async {
+    final pending = Completer<http.Response>();
+    final client = MockClient((_) => pending.future);
+    addTearDown(client.close);
+    final service = TimeApiService(client: client);
+    final result = expectLater(
+      service.getServerTime(),
+      throwsA(isA<TimeoutException>()),
+    );
+    await tester.pump(const Duration(seconds: 3));
+    await result;
+    pending.complete(
+      http.Response('{"server_time":"2026-12-12T10:00:00Z"}', 200),
+    );
+    await tester.pump();
+  });
+
   TimeApiService serviceWithResponse(String body, int status) {
     final client = MockClient((request) async {
       expect(request.method, 'GET');

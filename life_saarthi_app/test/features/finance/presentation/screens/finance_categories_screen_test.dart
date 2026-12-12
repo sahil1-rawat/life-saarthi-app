@@ -217,6 +217,36 @@ void _expectSelected(WidgetTester tester, String label) {
 
 void main() {
   testWidgets(
+    'category search and Clear stay reachable at 2× text above the keyboard',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 540);
+      tester.view.padding = const FakeViewPadding(top: 20, bottom: 24);
+      addTearDown(tester.view.reset);
+      final repository = _CategoriesRepository([_custom('Keyboard fixture')]);
+      final container = _container(repository);
+      await _seed(container);
+      await _mount(tester, container, themeMode: ThemeMode.dark, textScale: 2);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.byTooltip('Search categories'));
+      final search = find.widgetWithText(TextField, 'Search categories');
+      await tester.enterText(search, 'keyboard');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(search);
+      await tester.pumpAndSettle();
+      final clear = find.byTooltip('Clear search').hitTestable();
+      expect(clear, findsOneWidget);
+      expect(tester.getRect(clear).bottom, lessThanOrEqualTo(540 - 220));
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect(find.text('keyboard'), findsNothing);
+      expect(repository.reads, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'search intersects both filters without changing summary counts or querying',
     (tester) async {
       final active = _custom('active', name: 'Garden Expense');
