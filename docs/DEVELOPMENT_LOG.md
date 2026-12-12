@@ -670,6 +670,12 @@ The Add form also edits ordinary transactions using the original update version 
 
 Passed 24 focused tests and 642 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
 
+## 9.17.04 — Search, Filtering and Pagination
+
+Search uses bound SQLite substring predicates across notes and referenced account and category names. Literal wildcard characters retain their meaning as text. Account, category, type and local date filters intersect search. History keeps one bounded page and resets the cursor after filters or committed mutations. Query keys isolate old results, and the route disposes its debouncer and text controller.
+
+Passed 26 focused tests and 644 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

@@ -27,6 +27,8 @@ Prioritize authentication/session transitions, SQLite upgrades, offline/reconnec
 
 9.17 Edit coverage includes no-op drafts, precise instant preservation, stale reload with draft retention, and note-only updates for referenced rows.
 
+9.17 search coverage includes full-ledger lookup beyond the first page, literal wildcard input, combined SQLite filters, and debounced out-of-order responses.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

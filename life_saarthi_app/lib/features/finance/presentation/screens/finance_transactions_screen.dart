@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -27,17 +29,195 @@ class _FinanceTransactionsScreenState
   FinanceTransactionCursor? _cursor;
   bool _formOpen = false;
   String? _saveMessage;
+  final _search = TextEditingController();
+  Timer? _searchDebounce;
+  String _term = '';
+  String? _filterAccount;
+  String? _filterCategory;
+  FinanceTransactionType? _filterType;
+  DateTimeRange? _range;
+  bool _rangeOpen = false;
+
+  FinanceTransactionHistoryFilters get _filters {
+    final end = _range?.end;
+    return (
+      accountId: widget.accountId ?? _filterAccount,
+      categoryId: _filterCategory,
+      type: _filterType,
+      fromInclusive: _range?.start,
+      beforeExclusive: end == null
+          ? null
+          : DateTime(end.year, end.month, end.day + 1),
+      search: _term,
+    );
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _queueSearch(String value) {
+    _searchDebounce?.cancel();
+    final term = value.trim();
+    if (term == _term) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) _changeFilter(() => _term = term);
+    });
+  }
+
+  void _changeFilter(VoidCallback update) {
+    setState(() {
+      update();
+      _cursor = null;
+    });
+  }
+
+  Future<void> _pickRange() async {
+    final lifecycle = ref.read(userSessionLifecycleProvider);
+    if (_rangeOpen || lifecycle.isClosing) return;
+    _rangeOpen = true;
+    FocusScope.of(context).unfocus();
+    try {
+      final range = await showDateRangePicker(
+        context: context,
+        useRootNavigator: false,
+        firstDate: DateTime(1),
+        lastDate: DateTime(9999, 12, 31),
+        initialDateRange: _range,
+      );
+      if (mounted && !lifecycle.isClosing && range != null) {
+        _changeFilter(() => _range = range);
+      }
+    } finally {
+      _rangeOpen = false;
+    }
+  }
+
+  List<Widget> _buildFilters(
+    BuildContext context,
+    Map<String, String> accounts,
+    Map<String, String> categories,
+  ) {
+    final localizations = MaterialLocalizations.of(context);
+    final range = _range;
+    return [
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _search,
+        builder: (_, value, _) => TextField(
+          controller: _search,
+          onChanged: _queueSearch,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            labelText: 'Search transactions',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: value.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear search',
+                    onPressed: () {
+                      _searchDebounce?.cancel();
+                      _search.clear();
+                      if (_term.isNotEmpty) _changeFilter(() => _term = '');
+                    },
+                    icon: const Icon(Icons.close),
+                  ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      if (widget.accountId == null)
+        _filterSelect(
+          label: 'Filter account',
+          selected: _filterAccount,
+          options: accounts,
+          onChanged: (id) => _changeFilter(() => _filterAccount = id),
+        ),
+      _filterSelect(
+        label: 'Filter category',
+        selected: _filterCategory,
+        options: categories,
+        onChanged: (id) => _changeFilter(() => _filterCategory = id),
+      ),
+      Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final (type, label) in [
+            (null, 'All types'),
+            (FinanceTransactionType.income, 'Income'),
+            (FinanceTransactionType.expense, 'Expense'),
+          ])
+            ChoiceChip(
+              label: Text(label),
+              selected: _filterType == type,
+              onSelected: (selected) {
+                if (selected && _filterType != type) {
+                  _changeFilter(() => _filterType = type);
+                }
+              },
+            ),
+          OutlinedButton(
+            onPressed: _pickRange,
+            child: Text(
+              range == null
+                  ? 'All dates'
+                  : '${localizations.formatShortDate(range.start)} – ${localizations.formatShortDate(range.end)}',
+            ),
+          ),
+          if (range != null)
+            IconButton(
+              tooltip: 'Clear date filter',
+              onPressed: () => _changeFilter(() => _range = null),
+              icon: const Icon(Icons.close),
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+    ];
+  }
+
+  Widget _filterSelect({
+    required String label,
+    required String? selected,
+    required Map<String, String> options,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return DropdownButton<String?>(
+      isExpanded: true,
+      value: selected,
+      hint: Text(label),
+      items: [
+        DropdownMenuItem<String?>(value: null, child: Text(label)),
+        if (selected != null && !options.containsKey(selected))
+          DropdownMenuItem<String?>(
+            value: selected,
+            child: const Text('Selection unavailable'),
+          ),
+        for (final entry in options.entries)
+          DropdownMenuItem(
+            value: entry.key,
+            child: Text(entry.value, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (value) {
+        if (value != selected) onChanged(value);
+      },
+    );
+  }
 
   Future<void> _openForm({FinanceTransaction? original}) async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
-    if (_formOpen || lifecycle.isClosing) return;
+    if (_formOpen || _rangeOpen || lifecycle.isClosing) return;
     _formOpen = true;
     FocusScope.of(context).unfocus();
     try {
       final saved = await Navigator.of(context).push<FinanceTransaction>(
         MaterialPageRoute(
           builder: (_) => FinanceTransactionFormScreen(
-            accountId: widget.accountId,
+            accountId: _filters.accountId,
             original: original,
           ),
         ),
@@ -50,10 +230,7 @@ class _FinanceTransactionsScreenState
             : 'Transaction updated.';
       });
       ref.invalidate(
-        financeTransactionHistoryProvider((
-          accountId: widget.accountId,
-          cursor: null,
-        )),
+        financeTransactionHistoryProvider((filters: _filters, cursor: null)),
       );
     } finally {
       _formOpen = false;
@@ -62,7 +239,7 @@ class _FinanceTransactionsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final request = (accountId: widget.accountId, cursor: _cursor);
+    final request = (filters: _filters, cursor: _cursor);
     final provider = financeTransactionHistoryProvider(request);
     final result = ref.watch(provider);
     final accounts = ref.watch(
@@ -112,6 +289,7 @@ class _FinanceTransactionsScreenState
                     accountNames[widget.accountId] ?? 'Selected account',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
+                ..._buildFilters(context, accountNames, categoryNames),
                 ...result.when(
                   skipLoadingOnRefresh: false,
                   loading: () => [
@@ -192,7 +370,7 @@ class _TransactionRow extends StatelessWidget {
         : 'Expense';
     final date = MaterialLocalizations.of(
       context,
-    ).formatMediumDate(transaction.transactionDate.toLocal());
+    ).formatShortDate(transaction.transactionDate.toLocal());
     final note = transaction.note;
     return Card(
       child: Padding(

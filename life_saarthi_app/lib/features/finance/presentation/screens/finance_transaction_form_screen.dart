@@ -481,7 +481,7 @@ class _FinanceTransactionFormScreenState
                       onPressed: fieldsLocked ? null : _pickDate,
                       icon: const Icon(Icons.calendar_today_outlined),
                       label: Text(
-                        'Transaction date · ${MaterialLocalizations.of(context).formatMediumDate(_date)}',
+                        'Transaction date · ${MaterialLocalizations.of(context).formatShortDate(_date)}',
                       ),
                     ),
                     if (selectedAccount != null &&

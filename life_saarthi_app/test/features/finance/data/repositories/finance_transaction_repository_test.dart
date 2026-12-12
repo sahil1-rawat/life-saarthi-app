@@ -326,6 +326,62 @@ void main() {
 
   group('lookup and history', () {
     test(
+      'search spans stored history and treats notes and names as literal text',
+      () async {
+        await service.runOperation((db) async {
+          await db.update(
+            FinanceSchema.accountsTable,
+            {'name': 'Savings % bank'},
+            where: 'id = ?',
+            whereArgs: ['bank'],
+          );
+          await db.update(
+            FinanceSchema.categoriesTable,
+            {'name': 'Salary_2026'},
+            where: 'id = ?',
+            whereArgs: ['income'],
+          );
+        });
+        await repository.createTransaction(
+          _draft('older', note: 'Train % ticket', date: _date),
+        );
+        await repository.createTransaction(
+          _draft(
+            'newer',
+            note: 'Train full ticket',
+            date: _date.add(const Duration(minutes: 1)),
+          ),
+        );
+        await repository.createTransaction(
+          _draft(
+            'incoming',
+            account: 'bank',
+            type: FinanceTransactionType.income,
+          ),
+        );
+        final first = await repository.getHistory(limit: 1, accountId: 'cash');
+        expect(first.entries.single.id, 'newer');
+        final noteMatch = await repository.getHistory(
+          search: '  TRAIN %  ',
+          limit: 1,
+        );
+        expect(noteMatch.entries.single.id, 'older');
+        final accountMatch = await repository.getHistory(search: 'savings %');
+        expect(accountMatch.entries.single.id, 'incoming');
+        final categoryMatch = await repository.getHistory(
+          search: 'salary_',
+          accountId: 'bank',
+          type: FinanceTransactionType.income,
+        );
+        expect(categoryMatch.entries.single.id, 'incoming');
+        expect(
+          (await repository.getHistory(search: '_', accountId: 'cash')).entries,
+          isEmpty,
+        );
+      },
+    );
+
+    test(
       'parameterizes IDs, filters combined fields, and retains archived history',
       () async {
         const id = "expense' OR 1=1 --";

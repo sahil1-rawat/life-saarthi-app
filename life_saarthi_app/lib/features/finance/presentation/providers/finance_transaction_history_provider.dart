@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/models/finance_enums.dart';
 import '../../data/repositories/finance_transaction_repository.dart';
 import 'finance_transaction_repository_provider.dart';
 
@@ -10,8 +11,17 @@ final financeTransactionDependentsProvider = FutureProvider.autoDispose
           .hasHistoricalDependents(id),
     );
 
-typedef FinanceTransactionHistoryRequest = ({
+typedef FinanceTransactionHistoryFilters = ({
   String? accountId,
+  String? categoryId,
+  FinanceTransactionType? type,
+  DateTime? fromInclusive,
+  DateTime? beforeExclusive,
+  String search,
+});
+
+typedef FinanceTransactionHistoryRequest = ({
+  FinanceTransactionHistoryFilters filters,
   FinanceTransactionCursor? cursor,
 });
 
@@ -22,5 +32,13 @@ final financeTransactionHistoryProvider = FutureProvider.autoDispose
     ) {
       return ref
           .watch(financeTransactionRepositoryProvider)
-          .getHistory(accountId: request.accountId, after: request.cursor);
+          .getHistory(
+            accountId: request.filters.accountId,
+            categoryId: request.filters.categoryId,
+            type: request.filters.type,
+            fromInclusive: request.filters.fromInclusive,
+            beforeExclusive: request.filters.beforeExclusive,
+            search: request.filters.search,
+            after: request.cursor,
+          );
     });

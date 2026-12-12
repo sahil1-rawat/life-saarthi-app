@@ -82,6 +82,8 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
   final requestedAccountIds = <String?>[];
   List<FinanceTransaction> entries = [];
   bool failHistory = false;
+  final searches = <String>[];
+  final searchRequests = <String, Completer<FinanceTransactionPage>>{};
 
   final edits = <FinanceTransaction>[];
   bool referenced = false;
@@ -148,10 +150,14 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
     FinanceTransactionType? type,
     DateTime? fromInclusive,
     DateTime? beforeExclusive,
+    String? search,
     FinanceTransactionCursor? after,
     int limit = 50,
   }) async {
     requestedAccountIds.add(accountId);
+    searches.add(search ?? '');
+    final pending = searchRequests[search];
+    if (pending != null) return pending.future;
     if (failHistory) throw StateError('fixture unavailable');
     return _Page(
       entries
@@ -175,6 +181,50 @@ Future<void> _mount(WidgetTester tester, _Transactions fixture, Widget home) =>
     );
 
 void main() {
+  testWidgets(
+    'search debounces and an out-of-order request cannot replace newer results',
+    (tester) async {
+      final repo = _Transactions();
+      await _mount(tester, repo, const FinanceTransactionsScreen());
+      await tester.pumpAndSettle();
+      final search = find.widgetWithText(TextField, 'Search transactions');
+      final earlier = Completer<FinanceTransactionPage>();
+      final later = Completer<FinanceTransactionPage>();
+      repo.searchRequests['first'] = earlier;
+      repo.searchRequests['second'] = later;
+      await tester.enterText(search, 'f');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(search, 'first');
+      await tester.pump(const Duration(milliseconds: 310));
+      await tester.pump();
+      expect(repo.searches, ['', 'first']);
+      await tester.enterText(search, 'second');
+      await tester.pump(const Duration(milliseconds: 310));
+      await tester.pump();
+      final recent = FinanceTransaction(
+        id: 'recent',
+        accountId: 'cash',
+        categoryId: 'Groceries',
+        type: FinanceTransactionType.expense,
+        amountPaise: 122,
+        note: 'Latest result',
+        transactionDate: _date,
+        createdAt: _date,
+        updatedAt: _date,
+      );
+      later.complete(_Page([recent]));
+      await tester.pumpAndSettle();
+      expect(find.text('Latest result'), findsOneWidget);
+      earlier.complete(_Page([]));
+      await tester.pumpAndSettle();
+      expect(find.text('Latest result'), findsOneWidget);
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      expect(repo.searches, ['', 'first', 'second', '']);
+      expect(find.text('No transactions found'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'Edit skips a reverted draft and preserves the exact transaction instant',
     (tester) async {
@@ -431,7 +481,7 @@ void main() {
       expect(find.text('Expense · ₹1.25'), findsOneWidget);
       expect(find.text('Old wallet (archived)'), findsOneWidget);
       expect(find.text('Old category (archived)'), findsOneWidget);
-      expect(find.text('Sat, Dec 12'), findsOneWidget);
+      expect(find.text('Dec 12, 2026'), findsOneWidget);
       expect(find.text('Receipt memo'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();

@@ -215,33 +215,26 @@ class FinanceTransactionRepository {
     FinanceTransactionType? type,
     DateTime? fromInclusive,
     DateTime? beforeExclusive,
+    String? search,
     FinanceTransactionCursor? after,
     int limit = 50,
   }) async {
-    if (accountId != null) _requireNonblankId(accountId, 'accountId');
-    if (categoryId != null) _requireNonblankId(categoryId, 'categoryId');
-    if (type != null) _requireOrdinary(type);
     RangeError.checkValueInInterval(limit, 1, 100, 'limit');
-    final from = fromInclusive?.millisecondsSinceEpoch;
-    final before = beforeExclusive?.millisecondsSinceEpoch;
-    if (from != null && before != null && from >= before) {
-      throw ArgumentError('History requires a nonempty date range.');
-    }
+    final predicates = _historyPredicates(
+      accountId: accountId,
+      categoryId: categoryId,
+      type: type,
+      fromInclusive: fromInclusive,
+      beforeExclusive: beforeExclusive,
+      search: search,
+    );
     final conditions = [
-      if (type == null) _ordinaryTypes else 'transaction_type = ?',
-      if (accountId != null) 'account_id = ?',
-      if (categoryId != null) 'category_id = ?',
-      if (from != null) 'transaction_date_ms >= ?',
-      if (before != null) 'transaction_date_ms < ?',
+      ...predicates.conditions,
       if (after != null)
         'transaction_date_ms <= ? AND (transaction_date_ms < ? OR id < ?)',
     ];
     final arguments = <Object>[
-      if (type != null) type.name,
-      ?accountId,
-      ?categoryId,
-      ?from,
-      ?before,
+      ...predicates.arguments,
       if (after != null) ...[after._dateMs, after._dateMs, after._id],
     ];
     return _runOperation((db) async {
@@ -263,6 +256,48 @@ class FinanceTransactionRepository {
           : null;
       return FinanceTransactionPage._(entries, next);
     });
+  }
+
+  static ({List<String> conditions, List<Object> arguments})
+  _historyPredicates({
+    String? accountId,
+    String? categoryId,
+    FinanceTransactionType? type,
+    DateTime? fromInclusive,
+    DateTime? beforeExclusive,
+    String? search,
+  }) {
+    if (accountId != null) _requireNonblankId(accountId, 'accountId');
+    if (categoryId != null) _requireNonblankId(categoryId, 'categoryId');
+    if (type != null) _requireOrdinary(type);
+    final from = fromInclusive?.millisecondsSinceEpoch;
+    final before = beforeExclusive?.millisecondsSinceEpoch;
+    if (from != null && before != null && from >= before) {
+      throw ArgumentError('History requires a nonempty date range.');
+    }
+    final term = search?.trim() ?? '';
+    final conditions = [
+      if (type == null) _ordinaryTypes else 'transaction_type = ?',
+      if (accountId != null) 'account_id = ?',
+      if (categoryId != null) 'category_id = ?',
+      if (from != null) 'transaction_date_ms >= ?',
+      if (before != null) 'transaction_date_ms < ?',
+      if (term.isNotEmpty)
+        '(instr(lower(coalesce(note, \'\')), lower(?)) > 0 OR '
+            'EXISTS (SELECT 1 FROM ${FinanceSchema.accountsTable} AS a '
+            'WHERE a.id = $_table.account_id AND instr(lower(a.name), lower(?)) > 0) OR '
+            'EXISTS (SELECT 1 FROM ${FinanceSchema.categoriesTable} AS c '
+            'WHERE c.id = $_table.category_id AND instr(lower(c.name), lower(?)) > 0))',
+    ];
+    final arguments = <Object>[
+      if (type != null) type.name,
+      ?accountId,
+      ?categoryId,
+      ?from,
+      ?before,
+      if (term.isNotEmpty) ...[term, term, term],
+    ];
+    return (conditions: conditions, arguments: arguments);
   }
 
   /// Derives the ordinary ledger balance from a single SQLite snapshot.

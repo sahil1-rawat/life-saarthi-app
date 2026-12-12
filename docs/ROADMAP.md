@@ -11,7 +11,7 @@ Each approved sub-step closes with host verification and a local implementation 
 - [x] 9.17.01 — History and Navigation.
 - [x] 9.17.02 — Add Income and Expense.
 - [x] 9.17.03 — Edit Transaction.
-- [ ] 9.17.04 — Search, Filtering and Pagination.
+- [x] 9.17.04 — Search, Filtering and Pagination.
 - [ ] 9.17.05 — Live Balances and Summary.
 - [ ] 9.17.06 — Integration and Parent QA.
 
