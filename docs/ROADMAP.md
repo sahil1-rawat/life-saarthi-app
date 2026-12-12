@@ -4,7 +4,7 @@
 
 Each approved sub-step closes with host verification and a local implementation checkpoint. Physical Android QA happens once per major roadmap step, after implementation and automated integration checks. See the [QA workflow](../AGENTS.md#10-testing-standards) and [app-wide coverage matrix](TEST_COVERAGE_MATRIX.md).
 
-## Active development milestone
+## Completed development milestones
 
 ### 9.16 — Finance Transaction Repository
 
@@ -14,11 +14,9 @@ Implement an offline, session-scoped repository for ordinary Income and Expense 
 - [x] 9.16.02 — Atomic creation and editing. Verified eligibility, immutable fields, historical references, duplicate identity and optimistic concurrency in SQLite transactions.
 - [x] 9.16.03 — Lookup, filtered history, and pagination. Verified bounded, parameterized queries, stable ordering and v6 index usage.
 - [x] 9.16.04 — Derived account balance. Verified exact signed balances from stored rows, including typed unavailable and overflow results.
-- [x] 9.16.05 — Session integration and parent host verification. Verified authenticated scoping, persistence and shutdown. The app-wide host gate and release APK verification passed. See the [parent verification and pending Android smoke check](DEVELOPMENT_LOG.md#91605--session-integration-and-parent-verification).
+- [x] 9.16.05 — Session integration and parent host verification. Verified authenticated scoping, persistence and shutdown. The app-wide host gate and release APK verification passed. See the [parent host verification](DEVELOPMENT_LOG.md#91605--session-integration-and-parent-verification).
 
-The repository implementation is complete. The parent Android check covers only signed install-over, offline startup and existing data. It remains pending.
-
-## Completed development milestones
+Milestone 9.16 is functionally complete. The user reported six Android smoke passes and zero failures. Device APK checksum verification remains pending. See the [Android smoke record](QA_ANDROID_9_16.md) and [closure verification](DEVELOPMENT_LOG.md#916--final-milestone-closure).
 
 ### 9.15 — Finance Category Management
 
@@ -196,7 +194,7 @@ Do not begin either milestone until explicitly approved.
 
 ## Roadmap management
 
-- Finance milestones 9.14 and 9.15 are complete. The approved 9.16 repository sub-steps run in the order listed above. Physical verification is tracked at the parent gate.
+- Finance milestones 9.14, 9.15 and 9.16 are functionally complete. Proposed Step 9.17 covers the Finance Transaction Management UI and awaits plan approval.
 - M-04 Task Protection and the other planned enhancements retain their recorded scope. Their execution order requires user approval.
 - Additional recovered requirements may be appended later.
 - Do not invent missing historical milestones.

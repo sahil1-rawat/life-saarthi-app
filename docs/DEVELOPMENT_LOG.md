@@ -98,6 +98,7 @@ Paths in this table are relative to `life_saarthi_app/`. Verification for comple
 - The Finance Account Management milestone is **9.14 — Finance Account Providers, UI & Navigation**. Steps 9.14.01 through 9.14.09 and Steps 9.14.05A, 9.14.05B and 9.14.04A are complete. The approved sequence from 9.14.05 is **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. The developer reported passing all nine Edit Account Android checks and completing M-07 and Archive and Restore Android verification. Steps 9.14.10 through 9.14.12 are complete. The final evidence appears in the entries below. See [ROADMAP.md](ROADMAP.md) for the full requirements and acceptance criteria.
 - M-04, M-05, M-06, 9.30-A and 9.30-B remain planned. The roadmap retains every original substep.
 - **9.15 — Finance Category Management** is functionally complete. The full Android run reported 11 of 11 functional passes and zero failures. Quantitative cold startup and memory measurements carry forward to the [future performance audit](ROADMAP.md#future-application-performance-audit).
+- **9.16 — Finance Transaction Repository** is functionally complete. The user reported six Android smoke passes and zero failures. Device APK checksum verification remains pending. See the [Android smoke record](QA_ANDROID_9_16.md).
 
 ## 9.14.01 — Finance Account Repository Provider
 
@@ -603,7 +604,7 @@ TC-11 retains its functional pass. Online cold startup timing, offline cold star
 
 `flutter analyze --no-pub` reported zero issues. Dart formatting verification passed for all 38 Dart files changed during 9.15. Git whitespace checks passed. This closure changes documentation only. The verified APK remains the artifact built at the parent gate.
 
-The tracked roadmap has no Step 9.16 scope or sub-step list. The development log records the Finance Transaction Repository as future work with scope and timing to be confirmed. Step 9.16 remains awaiting scope approval.
+At the 9.15 closure, the Finance Transaction Repository was future work with scope and timing to be confirmed. The approved 9.16 work is recorded below.
 
 ## 9.16.01 — SQLite mapping and validation
 
@@ -643,7 +644,13 @@ The consolidated host run passed 78 focused model, SQLite, session, and Finance 
 
 The release build passed. The local smoke artifact is `life_saarthi_app/build/qa-916/app-release.apk`, 59,729,301 bytes, SHA-256 `8d83ba23a5bbf7a1a081eb3b4f1e8ab22d9b8c2da84d3d117b754f8c54886788`. It is byte-identical to the host-built 9.15 APK because this repository has no caller in the release UI. This host comparison leaves the 9.15 device checksum status unverified. The v2 signature verifies with the existing Android Debug QA certificate. Package `com.lifesaarthi.app`, version `1.0.0` code `1`, minimum API 24, target API 36, and ABIs `arm64-v8a`, `armeabi-v7a` and `x86_64` were verified. The packaged Material icon font is 16,664 bytes. The build retained the existing upcoming-support warnings for Gradle 8.14.0 and Android Gradle Plugin 8.11.1.
 
-The parent Android smoke run covers the existing app and SQLite data. Using a disposable, signed-in QA installation with an existing task, Finance account and custom category, verify the APK checksum, install it over the same-signer build, and launch offline. The authenticated workspace should open with the same data. Visit Tasks, Finance Accounts and Categories, then force-stop and relaunch. The saved task, account and category should still be present. There are no transaction screens to exercise. The smoke run remains pending.
+The parent smoke checklist covered APK checksum verification, installation, offline startup, persistence of existing Task and Finance data, and force-stop and relaunch. See the [reported results](QA_ANDROID_9_16.md).
+
+## 9.16 — Final Milestone Closure
+
+The repository milestone closed functionally after the user reported **6 passed, 0 failed, 0 skipped, 1 pending** in the seven-case Android smoke run. TC-02 through TC-07 passed as reported. TC-01 remains pending and the device APK checksum is unverified. The host release signature and SHA-256 are recorded separately above. The [9.15 Android history](QA_ANDROID_9_15.md#reported-android-results) and [deferred performance measurements](ROADMAP.md#future-application-performance-audit) retain their original status.
+
+The closure rerun passed 635 Flutter regression tests, 28 rules tests using the isolated Firestore emulator with `demo-life-saarthi`, and 2 Python backend tests. Each suite had zero failures and zero skips. Flutter analysis reported zero issues, formatting verification passed on all seven Dart files from Step 9.16, and Git whitespace checks passed. The closure updates documentation only. Proposed Step 9.17 is awaiting plan approval.
 
 ## Before implementation
 
