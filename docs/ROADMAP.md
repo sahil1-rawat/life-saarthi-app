@@ -1,8 +1,10 @@
 # Life Saarthi — Development Roadmap
 
-## Active development milestone
+## Development and QA workflow
 
 Each approved sub-step closes with host verification and a local implementation checkpoint. Physical Android QA happens once per major roadmap step, after implementation and automated integration checks. See the [QA workflow](../AGENTS.md#10-testing-standards) and [app-wide coverage matrix](TEST_COVERAGE_MATRIX.md).
+
+## Completed development milestones
 
 ### 9.15 — Finance Category Management
 
@@ -19,12 +21,10 @@ Each approved sub-step closes with host verification and a local implementation 
 - [x] 9.15.11 — Archive and Restore Categories. Verified version-checked actions, transaction reference preservation, and all 24 combined Android cases, including the archived-duplicate follow-up. See the [combined Android QA](DEVELOPMENT_LOG.md#combined-physical-android-qa).
 - [x] 9.15.12 — Search, Filtering and Navigation. Local search and session navigation passed focused and full host verification. Physical QA is tracked at the 9.15 parent gate.
 - [x] 9.15.13 — Automated Integration Tests. Flutter, Python, and isolated Firestore emulator suites passed. See the [host verification](DEVELOPMENT_LOG.md#91513--automated-integration-tests).
-- [ ] 9.15.14 — Android Verification for the full 9.15 milestone. The host gate passed and the release APK signature, package metadata, and icon tree shaking were verified. [Host and APK results](DEVELOPMENT_LOG.md#91514--parent-milestone-verification). [Consolidated physical Android QA](QA_ANDROID_9_15.md) is pending.
-- [ ] 9.15.15 — Final Milestone Closure and Git Push. Create the final local stable checkpoint after physical verification. Push only with explicit authorization.
+- [x] 9.15.14 — Android Verification for the full 9.15 milestone. The release APK passed host verification and all 11 Android cases were reported functionally passed. See the [host and APK results](DEVELOPMENT_LOG.md#91514--parent-milestone-verification) and the [consolidated Android results](QA_ANDROID_9_15.md#reported-android-results).
+- [x] 9.15.15 — Final Milestone Closure. The local closure gate passed with 615 Flutter, 28 isolated Firestore emulator, and 2 Python tests. Push requires separate authorization. See the [closure record](DEVELOPMENT_LOG.md#91515--final-milestone-closure).
 
-Thirteen of the 15 Category Management steps are complete. Step 9.15.14 is ready for consolidated physical verification. Step 9.15.15 follows confirmed device results. The earlier 24/24 Android run remains part of the QA history for Steps 9.15.10 and 9.15.11.
-
-## Completed development milestone
+Milestone 9.15 closed functionally on **2026-12-12**. Online and offline cold startup timing and repeated-navigation memory profiling carry forward to the [future performance audit](#future-application-performance-audit). The earlier 24/24 Android run remains part of the QA history for Steps 9.15.10 and 9.15.11.
 
 ### 9.14 — Finance Account Providers, UI & Navigation
 
@@ -121,6 +121,14 @@ High priority. Due 2026-12-09.
 - [x] Add responsive layout standards to `AGENTS.md` and verify the fixes with widget tests, analyzer, and the full regression suite.
 - [x] Record developer-reported completion of Android verification. See [M-07 verification results and checklist](DEVELOPMENT_LOG.md#m-07--application-wide-responsive-layout-and-safe-area-fixes).
 
+## Future application performance audit
+
+The following measurements were deferred from the [9.15 Android QA run](QA_ANDROID_9_15.md#reported-android-results):
+
+- [ ] Measure online cold startup from launch after a force-stop to a usable authenticated workspace.
+- [ ] Measure offline cold startup under the same conditions with local QA data.
+- [ ] Record settled Android process memory before and after repeatedly opening Accounts → Categories → Search → Back. Capture the iteration count, device and build identifiers, and any sustained growth after the final settle period.
+
 ## Future payment integration and learning milestones
 
 Payment gateway integration and UPI integration are separate learning objectives.
@@ -174,7 +182,7 @@ Do not begin either milestone until explicitly approved.
 
 ## Roadmap management
 
-- Milestone 9.14 is complete. The active Finance milestone is 9.15, with the remaining steps listed in their proposed order.
+- Finance milestones 9.14 and 9.15 are complete. Step 9.16 has no recorded scope or sub-steps in this roadmap. Its scope and execution order require confirmation before implementation.
 - M-04 Task Protection and the other planned enhancements retain their recorded scope. Their execution order requires user approval.
 - Additional recovered requirements may be appended later.
 - Do not invent missing historical milestones.

@@ -97,7 +97,7 @@ Paths in this table are relative to `life_saarthi_app/`. Verification for comple
 - Root `AGENTS.md`, `docs/ROADMAP.md`, and this log record the project's development standards and verification history.
 - The Finance Account Management milestone is **9.14 — Finance Account Providers, UI & Navigation**. Steps 9.14.01 through 9.14.09 and Steps 9.14.05A, 9.14.05B and 9.14.04A are complete. The approved sequence from 9.14.05 is **9.14.05 → 9.14.09 → 9.14.05A → 9.14.05B → 9.14.04A → 9.14.08 → 9.14.06 → 9.14.07 → 9.14.10 → 9.14.11 → 9.14.12**. The developer reported passing all nine Edit Account Android checks and completing M-07 and Archive and Restore Android verification. Steps 9.14.10 through 9.14.12 are complete. The final evidence appears in the entries below. See [ROADMAP.md](ROADMAP.md) for the full requirements and acceptance criteria.
 - M-04, M-05, M-06, 9.30-A and 9.30-B remain planned. The roadmap retains every original substep.
-- The active Finance milestone is **9.15 — Finance Category Management**. Steps 9.15.01 through 9.15.13 are complete. Step 9.15.14 passed host verification and has a verified release APK. The parent Android run and Step 9.15.15 closure remain pending.
+- **9.15 — Finance Category Management** is functionally complete. The full Android run reported 11 of 11 functional passes and zero failures. Quantitative cold startup and memory measurements carry forward to the [future performance audit](ROADMAP.md#future-application-performance-audit).
 
 ## 9.14.01 — Finance Account Repository Provider
 
@@ -587,7 +587,23 @@ The app-wide audit covered AuthGate and profile, the authenticated shell, Home, 
 - `apksigner` verified the v2 signature with the existing Android Debug certificate, SHA-256 `8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a`. This signer is for QA. Install-over requires a compatible installed build signed by the same certificate.
 - Material icon tree shaking reduced `MaterialIcons-Regular.otf` from 1,645,184 to 16,664 bytes (99.0%). The archived APK entry size agrees with the build output. The build reported upcoming Flutter support changes for Gradle 8.14.0 and Android Gradle Plugin 8.11.1. No build configuration changes were needed.
 
-The host migration and persistence coverage passed. The in-place Android upgrade, process recreation, TalkBack, real IME/Back behavior, startup and memory observations remain pending in the [11-case consolidated Android checklist](QA_ANDROID_9_15.md). Live Firebase auth and reconnect require an isolated QA environment. There was no production Firebase data access in host verification. App-level two-client replay and other gaps remain tracked in the [coverage matrix](TEST_COVERAGE_MATRIX.md). Step 9.15.15 remains pending until physical Android results are confirmed.
+The host migration and persistence coverage passed. At this checkpoint, the in-place Android upgrade, process recreation, TalkBack, real IME/Back behavior, startup and memory observations were pending in the [11-case consolidated Android checklist](QA_ANDROID_9_15.md). Live Firebase auth and reconnect require an isolated QA environment. There was no production Firebase data access in host verification. App-level two-client replay and other gaps remain tracked in the [coverage matrix](TEST_COVERAGE_MATRIX.md). See the closure entry below for the reported device results.
+
+## 9.15.15 — Final Milestone Closure
+
+Finance Category Management closed functionally on **2026-12-12** after the user reported **TC-01 through TC-11 functionally passed, zero failed** on a **Moto Edge Fustion 70** running **Android 17**, with gesture and three-button navigation. Device model, OS, and the match to the 9.15.14 APK checksum are user-reported. The earlier Android results, including the 24/24 Edit and Archive/Restore run and the archived-duplicate follow-up, retain their original records. See the [consolidated Android results](QA_ANDROID_9_15.md#reported-android-results).
+
+TC-11 retains its functional pass. Online cold startup timing, offline cold startup timing, and memory profiling before and after repeated navigation were deferred without measurements. The [future performance audit](ROADMAP.md#future-application-performance-audit) owns those follow-ups.
+
+| Closure rerun | Passed | Failed | Skipped |
+|---|---:|---:|---:|
+| `flutter test --no-pub` | 615 | 0 | 0 |
+| Firestore rules on the `demo-life-saarthi` loopback emulator | 28 | 0 | 0 |
+| Python backend unit and local ASGI route | 2 | 0 | 0 |
+
+`flutter analyze --no-pub` reported zero issues. Dart formatting verification passed for all 38 Dart files changed during 9.15. Git whitespace checks passed. This closure changes documentation only. The verified APK remains the artifact built at the parent gate.
+
+The tracked roadmap has no Step 9.16 scope or sub-step list. The development log records the Finance Transaction Repository as future work with scope and timing to be confirmed. Step 9.16 remains awaiting scope approval.
 
 ## Before implementation
 

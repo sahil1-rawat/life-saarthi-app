@@ -17,3 +17,14 @@ Use a disposable QA installation and QA accounts. For the upgrade case, start wi
 | 09 | Use light and dark themes, portrait and short landscape, 2× text, and gesture and three-button navigation. With TalkBack, open search, type, clear, browse matches, and open a category action and its form or dialog. | Focus order, labels and selected states make sense. The keyboard and system bars leave Search, Clear, Back and primary actions reachable. Long category names wrap and the layout remains scrollable. |
 | 10 | In the QA account, open Finance Accounts and save or edit one ordinary test account. Switch to Tasks and complete the offline test task. Check Home and Insights, then open More and return. | The Finance account and task each update once. Home and Insights show the expected task state. Navigation and profile display remain usable. |
 | 11 | Measure cold launch to a usable workspace online and offline. If ADB is available, capture `adb shell am start -W -n com.lifesaarthi.app/.MainActivity` after a force-stop, and sample `adb shell dumpsys meminfo com.lifesaarthi.app` after settling. Repeat a ten-cycle Accounts → Categories → Search → Back loop, settle, then sample again. | Startup remains usable offline without waiting for the network. Search remains responsive. Report elapsed times and memory samples, together with visible stalls, crashes, or repeated growth after settling. Memory samples support follow-up investigation. |
+
+## Reported Android results
+
+The user reported 11 of 11 functional cases passed and zero failed. Device and OS were reported as **Moto Edge Fustion 70** and **Android 17**. The run covered gesture and three-button navigation. The user reported that the APK checksum matched the [9.15.14 release record](DEVELOPMENT_LOG.md#91514--parent-milestone-verification).
+
+| Cases | Functional result | Quantitative result |
+|---|---|---|
+| TC-01 through TC-10 | PASS, user-reported for every case | — |
+| TC-11 | PASS, user-reported | Deferred online cold startup timing, offline cold startup timing, and before/after repeated-navigation memory profiling |
+
+The three unmeasured items remain open in the [future application performance audit](ROADMAP.md#future-application-performance-audit). The previous 24/24 Android run and the archived-duplicate follow-up remain in the [combined QA history](DEVELOPMENT_LOG.md#combined-physical-android-qa).
