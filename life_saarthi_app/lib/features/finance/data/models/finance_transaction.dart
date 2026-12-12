@@ -1,5 +1,6 @@
 import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
 
+import '../../utils/finance_date_utils.dart';
 import 'finance_enums.dart';
 
 class FinanceTransaction {
@@ -47,6 +48,45 @@ class FinanceTransaction {
   bool get isReversal =>
       type == FinanceTransactionType.expenseRefund ||
       type == FinanceTransactionType.incomeReversal;
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'account_id': accountId,
+    'destination_account_id': destinationAccountId,
+    'category_id': categoryId,
+    'reference_transaction_id': referenceTransactionId,
+    'transaction_type': type.name,
+    'amount_paise': amountPaise,
+    'adjustment_direction': adjustmentDirection?.name,
+    'note': note,
+    'transaction_date_ms': FinanceDateUtils.encodeTimestamp(transactionDate),
+    'created_at_ms': FinanceDateUtils.encodeTimestamp(createdAt),
+    'updated_at_ms': FinanceDateUtils.encodeTimestamp(updatedAt),
+  };
+
+  factory FinanceTransaction.fromMap(Map<String, Object?> map) {
+    final direction = map['adjustment_direction'] as String?;
+    return FinanceTransaction(
+      id: map['id'] as String,
+      accountId: map['account_id'] as String,
+      destinationAccountId: map['destination_account_id'] as String?,
+      categoryId: map['category_id'] as String?,
+      referenceTransactionId: map['reference_transaction_id'] as String?,
+      type: FinanceTransactionType.values.byName(
+        map['transaction_type'] as String,
+      ),
+      amountPaise: map['amount_paise'] as int,
+      adjustmentDirection: direction == null
+          ? null
+          : BalanceAdjustmentDirection.values.byName(direction),
+      note: map['note'] as String?,
+      transactionDate: FinanceDateUtils.decodeTimestamp(
+        map['transaction_date_ms'] as int,
+      ),
+      createdAt: FinanceDateUtils.decodeTimestamp(map['created_at_ms'] as int),
+      updatedAt: FinanceDateUtils.decodeTimestamp(map['updated_at_ms'] as int),
+    );
+  }
 
   void _validate() {
     if (id.trim().isEmpty || accountId.trim().isEmpty) {

@@ -125,6 +125,99 @@ void main() {
   });
 
   group('FinanceTransaction', () {
+    test('maps ordinary rows to v6 with exact paise and UTC milliseconds', () {
+      for (final type in [
+        FinanceTransactionType.income,
+        FinanceTransactionType.expense,
+      ]) {
+        final instant = DateTime.parse('2026-12-07T00:15:01.123456+05:30');
+        final original = FinanceTransaction(
+          id: 'transaction-001',
+          accountId: 'account-001',
+          categoryId: 'category-001',
+          type: type,
+          amountPaise: MoneyUtils.maxAbsPaise,
+          note: '  memo  ',
+          transactionDate: instant,
+          createdAt: testDate,
+          updatedAt: testDate.add(const Duration(milliseconds: 1)),
+        );
+        final row = original.toMap();
+        expect(row, {
+          'id': 'transaction-001',
+          'account_id': 'account-001',
+          'destination_account_id': null,
+          'category_id': 'category-001',
+          'reference_transaction_id': null,
+          'transaction_type': type.name,
+          'amount_paise': 9007199254740991,
+          'adjustment_direction': null,
+          'note': '  memo  ',
+          'transaction_date_ms': DateTime.utc(
+            2026,
+            12,
+            6,
+            18,
+            45,
+            1,
+            123,
+          ).millisecondsSinceEpoch,
+          'created_at_ms': testDate.millisecondsSinceEpoch,
+          'updated_at_ms': testDate.millisecondsSinceEpoch + 1,
+        });
+        final decoded = FinanceTransaction.fromMap(row);
+        expect(decoded.transactionDate.isUtc, isTrue);
+        expect(decoded.toMap(), row);
+        expect(FinanceTransaction.fromMap({...row, 'note': null}).note, isNull);
+        expect(
+          () => FinanceTransaction.fromMap({
+            ...row,
+            'amount_paise': MoneyUtils.maxAbsPaise + 1,
+          }),
+          throwsRangeError,
+        );
+        expect(
+          () => FinanceTransaction.fromMap({...row, 'amount_paise': 1.5}),
+          throwsA(isA<TypeError>()),
+        );
+        expect(
+          () => FinanceTransaction.fromMap({...row, 'category_id': null}),
+          throwsArgumentError,
+        );
+        expect(
+          () =>
+              FinanceTransaction.fromMap({...row, 'transaction_type': 'other'}),
+          throwsArgumentError,
+        );
+      }
+    });
+
+    test('round-trips v6 fields for existing special transaction rows', () {
+      for (final original in [
+        createTransaction(
+          type: FinanceTransactionType.transfer,
+          destinationAccountId: 'destination',
+        ),
+        createTransaction(
+          type: FinanceTransactionType.expenseRefund,
+          categoryId: 'category',
+          referenceTransactionId: 'original',
+        ),
+        createTransaction(
+          type: FinanceTransactionType.incomeReversal,
+          categoryId: 'category',
+          referenceTransactionId: 'original',
+        ),
+        createTransaction(
+          type: FinanceTransactionType.balanceAdjustment,
+          adjustmentDirection: BalanceAdjustmentDirection.decrease,
+        ),
+      ]) {
+        final row = original.toMap();
+        expect(FinanceTransaction.fromMap(row).toMap(), row);
+      }
+    });
+
     test('creates income and expense transactions', () {
       for (final type in [
         FinanceTransactionType.income,

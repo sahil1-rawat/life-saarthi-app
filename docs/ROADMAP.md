@@ -4,6 +4,18 @@
 
 Each approved sub-step closes with host verification and a local implementation checkpoint. Physical Android QA happens once per major roadmap step, after implementation and automated integration checks. See the [QA workflow](../AGENTS.md#10-testing-standards) and [app-wide coverage matrix](TEST_COVERAGE_MATRIX.md).
 
+## Active development milestone
+
+### 9.16 — Finance Transaction Repository
+
+Implement an offline, session-scoped repository for ordinary Income and Expense transactions using SQLite v6. Transaction UI and special transaction operations require separate approval.
+
+- [x] 9.16.01 — SQLite mapping and validation. Verified existing row formats, exact paise and UTC millisecond timestamps.
+- [ ] 9.16.02 — Atomic creation and editing. Enforce eligibility, immutable fields, historical references, duplicate identity and optimistic concurrency in SQLite transactions.
+- [ ] 9.16.03 — Lookup, filtered history, and pagination. Use bounded, parameterized queries with stable ordering and review index usage.
+- [ ] 9.16.04 — Derived account balance. Calculate signed balances from stored rows and opening balances, using exact arithmetic and typed unavailable or overflow results.
+- [ ] 9.16.05 — Session integration and parent verification. Verify authenticated scoping, persistence, shutdown and the app-wide host gate. Evaluate applicable Android release smoke checks at the parent level.
+
 ## Completed development milestones
 
 ### 9.15 — Finance Category Management
@@ -182,7 +194,7 @@ Do not begin either milestone until explicitly approved.
 
 ## Roadmap management
 
-- Finance milestones 9.14 and 9.15 are complete. Step 9.16 has no recorded scope or sub-steps in this roadmap. Its scope and execution order require confirmation before implementation.
+- Finance milestones 9.14 and 9.15 are complete. The approved 9.16 repository sub-steps run in the order listed above. Physical verification is tracked at the parent gate.
 - M-04 Task Protection and the other planned enhancements retain their recorded scope. Their execution order requires user approval.
 - Additional recovered requirements may be appended later.
 - Do not invent missing historical milestones.

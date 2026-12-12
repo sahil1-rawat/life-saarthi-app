@@ -605,6 +605,12 @@ TC-11 retains its functional pass. Online cold startup timing, offline cold star
 
 The tracked roadmap has no Step 9.16 scope or sub-step list. The development log records the Finance Transaction Repository as future work with scope and timing to be confirmed. Step 9.16 remains awaiting scope approval.
 
+## 9.16.01 — SQLite mapping and validation
+
+Added `FinanceTransaction` SQLite row encoding and decoding with the existing v6 column names, integer paise and UTC millisecond helpers. The shared model still accepts existing special transaction rows. New ordinary-only operations are the responsibility of the repository. Tests verify both ordinary types, nullable notes, exact maximum paise, offset conversion, malformed rows and preservation of special-type fields.
+
+Host verification passed 31 focused model and schema tests and 617 full Flutter tests. Analysis reported zero issues. Formatting passed on both changed Dart files and Git whitespace checks passed. Physical verification remains at the parent gate.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
