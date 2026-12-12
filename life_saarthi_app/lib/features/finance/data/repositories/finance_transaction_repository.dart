@@ -1,4 +1,5 @@
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../../core/services/database_service.dart';
 import '../../utils/finance_date_utils.dart';
@@ -39,6 +40,30 @@ class FinanceTransactionRepository {
   final DatabaseService _databaseService;
   final DateTime Function() _clock;
   final bool Function()? _isSessionClosing;
+
+  /// Generates the ID once. Reuse the returned draft to retry a create.
+  FinanceTransaction newTransactionDraft({
+    required String accountId,
+    required String categoryId,
+    required FinanceTransactionType type,
+    required int amountPaise,
+    required DateTime transactionDate,
+    String? note,
+  }) {
+    _requireOrdinary(type);
+    final now = _clock();
+    return FinanceTransaction(
+      id: const Uuid().v4(),
+      accountId: accountId,
+      categoryId: categoryId,
+      type: type,
+      amountPaise: amountPaise,
+      transactionDate: transactionDate,
+      createdAt: now,
+      updatedAt: now,
+      note: note,
+    );
+  }
 
   /// Reuse the supplied ID when retrying the same create command.
   Future<FinanceTransaction> createTransaction(FinanceTransaction draft) async {

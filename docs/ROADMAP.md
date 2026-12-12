@@ -14,7 +14,9 @@ Implement an offline, session-scoped repository for ordinary Income and Expense 
 - [x] 9.16.02 — Atomic creation and editing. Verified eligibility, immutable fields, historical references, duplicate identity and optimistic concurrency in SQLite transactions.
 - [x] 9.16.03 — Lookup, filtered history, and pagination. Verified bounded, parameterized queries, stable ordering and v6 index usage.
 - [x] 9.16.04 — Derived account balance. Verified exact signed balances from stored rows, including typed unavailable and overflow results.
-- [ ] 9.16.05 — Session integration and parent verification. Verify authenticated scoping, persistence, shutdown and the app-wide host gate. Evaluate applicable Android release smoke checks at the parent level.
+- [x] 9.16.05 — Session integration and parent host verification. Verified authenticated scoping, persistence and shutdown. The app-wide host gate and release APK verification passed. See the [parent verification and pending Android smoke check](DEVELOPMENT_LOG.md#91605--session-integration-and-parent-verification).
+
+The repository implementation is complete. The parent Android check covers only signed install-over, offline startup and existing data. It remains pending.
 
 ## Completed development milestones
 

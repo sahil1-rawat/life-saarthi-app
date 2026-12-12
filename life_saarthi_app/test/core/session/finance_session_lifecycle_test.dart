@@ -21,6 +21,7 @@ import 'package:life_saarthi_app/features/finance/data/models/finance_category_i
 import 'package:life_saarthi_app/features/finance/data/models/finance_category_update_error.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category_validation_error.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_transaction_error.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_category_repository.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_notifier.dart';
@@ -28,6 +29,7 @@ import 'package:life_saarthi_app/features/finance/presentation/providers/finance
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_initialization_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_notifier.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_transaction_repository_provider.dart';
 import 'package:life_saarthi_app/features/tasks/data/models/task.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repository_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
@@ -181,6 +183,98 @@ void main() {
     addTearDown(session.close);
     return session;
   }
+
+  test(
+    'accepted transaction drains on sign-out and reopens only for the owning session',
+    () async {
+      const owner = 'transaction-owner';
+      const accountId = 'shared-account-id';
+      const categoryId = 'shared-expense-id';
+      final session = await openSession(owner);
+      await automaticCategoryResult(session);
+      await repositoryOf(session).createAccount(makeAccount(accountId));
+      await session.container
+          .read(financeCategoryRepositoryProvider)
+          .createCategory(
+            FinanceCategory(
+              id: categoryId,
+              name: 'Session fixture category',
+              type: FinanceCategoryType.expense,
+              createdAt: DateTime.utc(2026, 12, 7),
+              updatedAt: DateTime.utc(2026, 12, 7),
+            ),
+          );
+      final repo = session.container.read(financeTransactionRepositoryProvider);
+      final draft = repo.newTransactionDraft(
+        accountId: accountId,
+        categoryId: categoryId,
+        type: FinanceTransactionType.expense,
+        amountPaise: 701,
+        transactionDate: DateTime(2026, 12, 8),
+      );
+      final guard = await holdSqlite(session);
+      final accepted = repo.createTransaction(draft);
+      final closing = session.close();
+      try {
+        await expectLater(repo.getTransactionById(draft.id), throwsStateError);
+        await expectLater(repo.getHistory(), throwsStateError);
+        await expectLater(
+          repo.getAccountBalancePaise(accountId),
+          throwsStateError,
+        );
+        await expectLater(repo.createTransaction(draft), throwsStateError);
+        await expectLater(repo.updateTransaction(draft), throwsStateError);
+      } finally {
+        guard.release();
+      }
+      final saved = await accepted;
+      await closing;
+      expect(saved.id, draft.id);
+
+      final other = await openSession('transaction-other');
+      await automaticCategoryResult(other);
+      await repositoryOf(
+        other,
+      ).createAccount(makeAccount(accountId, balance: 13));
+      final otherRepo = other.container.read(
+        financeTransactionRepositoryProvider,
+      );
+      expect(await otherRepo.getTransactionById(draft.id), isNull);
+      expect(
+        (await otherRepo.getHistory(accountId: accountId)).entries,
+        isEmpty,
+      );
+      expect(await otherRepo.getAccountBalancePaise(accountId), 13);
+      await other.close();
+
+      final reopened = await openSession(owner);
+      final reopenedRepo = reopened.container.read(
+        financeTransactionRepositoryProvider,
+      );
+      expect(
+        (await reopenedRepo.getTransactionById(draft.id))?.toMap(),
+        saved.toMap(),
+      );
+      expect(
+        await reopenedRepo.getAccountBalancePaise(accountId),
+        100000 - 701,
+      );
+      await expectLater(
+        reopenedRepo.createTransaction(draft),
+        throwsA(
+          isA<FinanceTransactionError>().having(
+            (error) => error.issue,
+            'issue',
+            FinanceTransactionIssue.duplicate,
+          ),
+        ),
+      );
+      expect(
+        (await reopenedRepo.getHistory()).entries.single.toMap(),
+        saved.toMap(),
+      );
+    },
+  );
 
   test(
     'the full category lifecycle preserves history, defaults and account isolation',

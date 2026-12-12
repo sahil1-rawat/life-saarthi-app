@@ -627,11 +627,23 @@ Passed 12 focused SQLite tests and 629 full Flutter tests. Analysis, formatting 
 
 ## 9.16.04 — Derived account balance
 
-The new read derives a balance from the account opening amount and committed ordinary rows in one SQLite snapshot. Income adds and Expense subtracts. A bounded cursor uses the account and destination indexes and is released on completion or error. BigInt accumulation preserves exact paise even when intermediate totals exceed SQLite's signed integer range. The final value can be negative. A final out-of-range value or an existing special transaction on either side of the account produces a typed error. No balance column or write was added.
+The new read derives a balance from the account opening amount and committed ordinary rows in one SQLite snapshot. Income adds and Expense subtracts. A bounded cursor queries the indexed account and destination keys and is released on completion or error. BigInt accumulation preserves exact paise even when intermediate totals exceed SQLite's signed integer range. The final value can be negative. A final out-of-range value or an existing special transaction on either side of the account produces a typed error. No balance column or write was added.
 
 SQLite coverage checks amount changes, reassignment in both directions, an injected database failure, positive and negative overflow, the cancellation of 2,050 large entries to one paise, and all existing special transaction types.
 
 Passed 17 focused SQLite tests and 634 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
+## 9.16.05 — Session integration and parent verification
+
+The lazy repository provider uses the authenticated session's database, clock and closing signal. The draft factory uses the existing UUID dependency to assign an identity once, and the caller can retry the same draft. A production-session SQLite test queues a write behind an active database operation, closes the session, checks rejection of new operations, and verifies that the accepted write drains. Reopening under a second session with the same account ID exposes only that session's balance and history. Reopening the original owner restores the committed row and detects a duplicate draft retry.
+
+The scope review found no change to app navigation, dependencies, SQLite schema, Firebase rules, sync or API interfaces. See the [coverage matrix](TEST_COVERAGE_MATRIX.md) for implemented cases and current app-wide host coverage gaps. History pages observe current committed rows at each request, and balance reads scan only the account's relevant rows in one snapshot. Cross-client Task sync replay and larger-ledger performance measurements remain open.
+
+The consolidated host run passed 78 focused model, SQLite, session, and Finance integration tests and 635 full Flutter tests. The loopback Firestore emulator passed 28 rules tests using `demo-life-saarthi`, and the Python backend passed both local tests. All suites reported zero failures and zero skips. Analysis reported zero issues. All seven changed Dart files passed formatting verification, and Git whitespace checks passed. No production Firebase data was accessed.
+
+The release build passed. The local smoke artifact is `life_saarthi_app/build/qa-916/app-release.apk`, 59,729,301 bytes, SHA-256 `8d83ba23a5bbf7a1a081eb3b4f1e8ab22d9b8c2da84d3d117b754f8c54886788`. It is byte-identical to the host-built 9.15 APK because this repository has no caller in the release UI. This host comparison leaves the 9.15 device checksum status unverified. The v2 signature verifies with the existing Android Debug QA certificate. Package `com.lifesaarthi.app`, version `1.0.0` code `1`, minimum API 24, target API 36, and ABIs `arm64-v8a`, `armeabi-v7a` and `x86_64` were verified. The packaged Material icon font is 16,664 bytes. The build retained the existing upcoming-support warnings for Gradle 8.14.0 and Android Gradle Plugin 8.11.1.
+
+The parent Android smoke run covers the existing app and SQLite data. Using a disposable, signed-in QA installation with an existing task, Finance account and custom category, verify the APK checksum, install it over the same-signer build, and launch offline. The authenticated workspace should open with the same data. Visit Tasks, Finance Accounts and Categories, then force-stop and relaunch. The saved task, account and category should still be present. There are no transaction screens to exercise. The smoke run remains pending.
 
 ## Before implementation
 
