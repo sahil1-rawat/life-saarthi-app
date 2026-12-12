@@ -10,6 +10,7 @@ import '../widgets/finance_account_archive_dialog.dart';
 import '../widgets/finance_account_card.dart';
 import '../widgets/finance_dashboard_colors.dart';
 import '../widgets/finance_opening_balance_summary.dart';
+import 'finance_transactions_screen.dart';
 import 'add_finance_account_screen.dart';
 import 'edit_finance_account_screen.dart';
 import 'finance_categories_screen.dart';
@@ -26,9 +27,27 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
   bool _showArchived = false;
   bool _openingForm = false;
   bool _openingCategories = false;
+  bool _openingTransactions = false;
   bool _changingArchiveStatus = false;
   String? _accountActionError;
   FinanceAccountLayout _layout = FinanceAccountLayout.list;
+
+  Future<void> _openTransactions({String? accountId}) async {
+    final lifecycle = ref.read(userSessionLifecycleProvider);
+    if (_openingTransactions || lifecycle.isClosing) return;
+    setState(() => _openingTransactions = true);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FinanceTransactionsScreen(accountId: accountId),
+        ),
+      );
+    } finally {
+      if (mounted && !lifecycle.isClosing) {
+        setState(() => _openingTransactions = false);
+      }
+    }
+  }
 
   Future<void> _openCategories() async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
@@ -322,6 +341,8 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
                           accounts: accounts,
                           layout: _layout,
                           onAction: _onAccountAction,
+                          onHistory: (account) =>
+                              _openTransactions(accountId: account.id),
                           actionsEnabled: actionsEnabled,
                         ),
                       ),
@@ -368,6 +389,16 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
       spacing: 8,
       runSpacing: 4,
       children: [
+        IconButton.filled(
+          tooltip: 'Transactions',
+          onPressed: _openingTransactions ? null : _openTransactions,
+          style: IconButton.styleFrom(
+            shape: shape,
+            backgroundColor: colors.surface,
+            foregroundColor: colors.text,
+          ),
+          icon: const Icon(Icons.receipt_long_outlined),
+        ),
         IconButton.filled(
           tooltip: 'Categories',
           onPressed: _openingCategories ? null : _openCategories,
@@ -602,12 +633,14 @@ class _AccountCollection extends StatelessWidget {
     required this.accounts,
     required this.layout,
     required this.onAction,
+    required this.onHistory,
     required this.actionsEnabled,
   });
 
   final List<FinanceAccount> accounts;
   final FinanceAccountLayout layout;
   final void Function(FinanceAccount, FinanceAccountAction) onAction;
+  final ValueChanged<FinanceAccount> onHistory;
   final bool actionsEnabled;
 
   FinanceAccountCard _card(int index) {
@@ -617,6 +650,7 @@ class _AccountCollection extends StatelessWidget {
       account: account,
       layout: layout,
       onAction: (action) => onAction(account, action),
+      onHistory: () => onHistory(account),
       actionsEnabled: actionsEnabled,
     );
   }

@@ -21,6 +21,8 @@ Inventory of implemented modules through Step 9.16 closure. See the [host rerun]
 
 Prioritize authentication/session transitions, SQLite upgrades, offline/reconnect behavior, and transaction or outbox integrity before broader UI combinations. Use targeted widget semantics, query counts, and disposal tests for regressions. Keep device-only regression checks in the applicable parent QA checklist. The [future performance audit](ROADMAP.md#future-application-performance-audit) tracks the three deferred quantitative 9.15 measurements.
 
+9.17 history coverage includes guarded navigation, archived reference labels, account scope and failed-read retry. Add, Edit and richer filtering remain pending.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

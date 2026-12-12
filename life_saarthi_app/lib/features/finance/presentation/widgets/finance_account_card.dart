@@ -26,12 +26,14 @@ class FinanceAccountCard extends StatelessWidget {
     required this.account,
     this.layout = FinanceAccountLayout.list,
     this.onAction,
+    this.onHistory,
     this.actionsEnabled = true,
   });
 
   final FinanceAccount account;
   final FinanceAccountLayout layout;
   final ValueChanged<FinanceAccountAction>? onAction;
+  final VoidCallback? onHistory;
   final bool actionsEnabled;
 
   Widget _buildActionMenu(BuildContext context, FinanceDashboardColors colors) {
@@ -113,7 +115,7 @@ class FinanceAccountCard extends StatelessWidget {
     final actionMenu = onAction == null
         ? null
         : _buildActionMenu(context, colors);
-    final name = Column(
+    final labels = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
@@ -126,6 +128,12 @@ class FinanceAccountCard extends StatelessWidget {
         Text(typeLabel, style: detailsStyle),
       ],
     );
+    final name = onHistory == null
+        ? labels
+        : Tooltip(
+            message: 'Transaction history for ${account.name}',
+            child: InkWell(onTap: onHistory, child: labels),
+          );
     final identity = layout == FinanceAccountLayout.grid
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,

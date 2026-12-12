@@ -652,6 +652,12 @@ The repository milestone closed functionally after the user reported **6 passed,
 
 The closure rerun passed 635 Flutter regression tests, 28 rules tests using the isolated Firestore emulator with `demo-life-saarthi`, and 2 Python backend tests. Each suite had zero failures and zero skips. Flutter analysis reported zero issues, formatting verification passed on all seven Dart files from Step 9.16, and Git whitespace checks passed. The closure updates documentation only. Proposed Step 9.17 is awaiting plan approval.
 
+## 9.17.01 — History and Navigation
+
+Transaction history opens from Finance or the account name in List and Grid. Archived labels remain readable. The session route displays one bounded page at a time and provides loading, empty, error and retry states. The account edit, archive and restore menu retains its existing actions.
+
+Passed 49 focused tests and 637 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

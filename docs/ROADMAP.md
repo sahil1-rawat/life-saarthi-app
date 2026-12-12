@@ -4,6 +4,17 @@
 
 Each approved sub-step closes with host verification and a local implementation checkpoint. Physical Android QA happens once per major roadmap step, after implementation and automated integration checks. See the [QA workflow](../AGENTS.md#10-testing-standards) and [app-wide coverage matrix](TEST_COVERAGE_MATRIX.md).
 
+## Active development milestone
+
+### 9.17 — Finance Transaction Management UI
+
+- [x] 9.17.01 — History and Navigation.
+- [ ] 9.17.02 — Add Income and Expense.
+- [ ] 9.17.03 — Edit Transaction.
+- [ ] 9.17.04 — Search, Filtering and Pagination.
+- [ ] 9.17.05 — Live Balances and Summary.
+- [ ] 9.17.06 — Integration and Parent QA.
+
 ## Completed development milestones
 
 ### 9.16 — Finance Transaction Repository
@@ -194,7 +205,7 @@ Do not begin either milestone until explicitly approved.
 
 ## Roadmap management
 
-- Finance milestones 9.14, 9.15 and 9.16 are functionally complete. Proposed Step 9.17 covers the Finance Transaction Management UI and awaits plan approval.
+- Finance milestones 9.14, 9.15 and 9.16 are functionally complete. The approved 9.17 Finance Transaction Management UI tracks physical verification at its parent gate.
 - M-04 Task Protection and the other planned enhancements retain their recorded scope. Their execution order requires user approval.
 - Additional recovered requirements may be appended later.
 - Do not invent missing historical milestones.
