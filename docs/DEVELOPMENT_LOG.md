@@ -658,6 +658,12 @@ Transaction history opens from Finance or the account name in List and Grid. Arc
 
 Passed 49 focused tests and 637 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
 
+## 9.17.02 — Add Income and Expense
+
+The session-owned Add form uses MoneyUtils for exact paise, refreshes category eligibility when type changes, and checks the local opening date before save. It preserves the draft and ID on errors, rejects duplicate submissions, confirms discard, and refreshes the first history page after the committed save. The success notice belongs to the history route.
+
+Passed 21 focused tests and 639 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

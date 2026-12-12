@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/session/user_session_lifecycle.dart';
 import '../../data/models/finance_enums.dart';
 import '../../data/models/finance_transaction.dart';
 import '../../data/repositories/finance_transaction_repository.dart';
@@ -9,6 +10,7 @@ import '../providers/finance_account_notifier.dart';
 import '../providers/finance_category_notifier.dart';
 import '../providers/finance_transaction_history_provider.dart';
 import '../widgets/finance_dashboard_colors.dart';
+import 'finance_transaction_form_screen.dart';
 
 class FinanceTransactionsScreen extends ConsumerStatefulWidget {
   const FinanceTransactionsScreen({super.key, this.accountId});
@@ -23,6 +25,36 @@ class FinanceTransactionsScreen extends ConsumerStatefulWidget {
 class _FinanceTransactionsScreenState
     extends ConsumerState<FinanceTransactionsScreen> {
   FinanceTransactionCursor? _cursor;
+  bool _formOpen = false;
+  String? _saveMessage;
+
+  Future<void> _openForm() async {
+    final lifecycle = ref.read(userSessionLifecycleProvider);
+    if (_formOpen || lifecycle.isClosing) return;
+    _formOpen = true;
+    FocusScope.of(context).unfocus();
+    try {
+      final saved = await Navigator.of(context).push<FinanceTransaction>(
+        MaterialPageRoute(
+          builder: (_) =>
+              FinanceTransactionFormScreen(accountId: widget.accountId),
+        ),
+      );
+      if (!mounted || lifecycle.isClosing || saved == null) return;
+      setState(() {
+        _cursor = null;
+        _saveMessage = 'Transaction saved.';
+      });
+      ref.invalidate(
+        financeTransactionHistoryProvider((
+          accountId: widget.accountId,
+          cursor: null,
+        )),
+      );
+    } finally {
+      _formOpen = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +82,16 @@ class _FinanceTransactionsScreenState
     final colors = FinanceDashboardColors.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Transactions')),
+      appBar: AppBar(
+        title: const Text('Transactions'),
+        actions: [
+          IconButton(
+            tooltip: 'Add transaction',
+            onPressed: _openForm,
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
       backgroundColor: colors.page,
       body: SafeArea(
         top: false,
@@ -60,6 +101,8 @@ class _FinanceTransactionsScreenState
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (_saveMessage case final message?)
+                  Semantics(liveRegion: true, child: Text(message)),
                 if (widget.accountId != null)
                   Text(
                     accountNames[widget.accountId] ?? 'Selected account',

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,6 +82,39 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
   List<FinanceTransaction> entries = [];
   bool failHistory = false;
 
+  final saves = <FinanceTransaction>[];
+  bool failSave = false;
+  Completer<void>? saveGate;
+
+  @override
+  FinanceTransaction newTransactionDraft({
+    required String accountId,
+    required String categoryId,
+    required FinanceTransactionType type,
+    required int amountPaise,
+    required DateTime transactionDate,
+    String? note,
+  }) => FinanceTransaction(
+    id: 'created',
+    accountId: accountId,
+    categoryId: categoryId,
+    type: type,
+    amountPaise: amountPaise,
+    transactionDate: transactionDate,
+    createdAt: _date,
+    updatedAt: _date,
+    note: note,
+  );
+
+  @override
+  Future<FinanceTransaction> createTransaction(FinanceTransaction draft) async {
+    saves.add(draft);
+    await saveGate?.future;
+    if (failSave) throw StateError('fixture unavailable');
+    entries = [draft, ...entries];
+    return draft;
+  }
+
   @override
   Future<FinanceTransactionPage> getHistory({
     String? accountId,
@@ -107,12 +142,101 @@ Future<void> _mount(WidgetTester tester, _Transactions fixture, Widget home) =>
           financeAccountRepositoryProvider.overrideWithValue(_Accounts()),
           financeCategoryRepositoryProvider.overrideWithValue(_Categories()),
           financeTransactionRepositoryProvider.overrideWithValue(fixture),
+          financeTransactionClockProvider.overrideWithValue(() => _date),
         ],
         child: MaterialApp(home: home),
       ),
     );
 
 void main() {
+  testWidgets(
+    'Add validates exact amounts, retries the same ID, and reloads the history',
+    (tester) async {
+      final repo = _Transactions()..failSave = true;
+      await _mount(
+        tester,
+        repo,
+        const FinanceTransactionsScreen(accountId: 'cash'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add transaction'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Income'));
+      await tester.pumpAndSettle();
+      final category = find.byType(DropdownButtonFormField<String>).at(1);
+      await tester.tap(category);
+      await tester.pumpAndSettle();
+      expect(find.text('Groceries'), findsNothing);
+      expect(find.text('Old category'), findsNothing);
+      await tester.tap(find.text('Salary').last);
+      await tester.pumpAndSettle();
+      final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
+      final note = find.widgetWithText(TextFormField, 'Note (optional)');
+      final save = find.text('Save transaction');
+      await tester.enterText(amount, '1.234');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repo.saves, isEmpty);
+      expect(
+        find.text('Enter a valid amount with up to two decimal places.'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(amount, '1.23');
+      await tester.enterText(note, 'Fixture note');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repo.saves.single.amountPaise, 123);
+      expect(find.text('Fixture note'), findsOneWidget);
+      expect(
+        find.text('Unable to save the transaction. Try again.'),
+        findsOneWidget,
+      );
+
+      repo.failSave = false;
+      final gate = repo.saveGate = Completer<void>();
+      await tester.tap(save);
+      await tester.pump();
+      expect(find.text('Saving…'), findsOneWidget);
+      await tester.tap(find.text('Saving…'), warnIfMissed: false);
+      await tester.pump();
+      expect(repo.saves.map((draft) => draft.id), ['created', 'created']);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Income · ₹1.23'), findsOneWidget);
+      expect(find.text('Fixture note'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'confirming discard preserves the draft until explicitly discarded',
+    (tester) async {
+      final repo = _Transactions();
+      await _mount(tester, repo, const FinanceTransactionsScreen());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add transaction'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Amount (₹)'),
+        '12.50',
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.text('12.50'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard changes'));
+      await tester.pumpAndSettle();
+      expect(find.text('No transactions found'), findsOneWidget);
+      expect(repo.saves, isEmpty);
+    },
+  );
+
   testWidgets(
     'global history displays archived references and opens only once',
     (tester) async {

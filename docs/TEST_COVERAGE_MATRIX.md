@@ -23,6 +23,8 @@ Prioritize authentication/session transitions, SQLite upgrades, offline/reconnec
 
 9.17 history coverage includes guarded navigation, archived reference labels, account scope and failed-read retry. Add, Edit and richer filtering remain pending.
 
+9.17 Add coverage includes invalid precision, category eligibility, retry with the same stable ID, in-flight save protection and draft discard.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |
