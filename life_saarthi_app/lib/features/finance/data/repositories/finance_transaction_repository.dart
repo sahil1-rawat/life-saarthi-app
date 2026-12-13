@@ -581,11 +581,10 @@ class FinanceTransactionRepository {
         !(includeTransfers && type == FinanceTransactionType.transfer)) {
       _requireOrdinary(type);
     }
-    final from = fromInclusive?.millisecondsSinceEpoch;
-    final before = beforeExclusive?.millisecondsSinceEpoch;
-    if (from != null && before != null && from >= before) {
-      throw ArgumentError('History requires a nonempty date range.');
-    }
+    final dates = FinanceSchema.transactionDateBounds(
+      fromInclusive: fromInclusive,
+      beforeExclusive: beforeExclusive,
+    );
     final term = search?.trim() ?? '';
     final destinationSearch = includeTransfers
         ? 'EXISTS (SELECT 1 FROM ${FinanceSchema.accountsTable} AS destination '
@@ -602,8 +601,7 @@ class FinanceTransactionRepository {
             ? '(account_id = ? OR destination_account_id = ?)'
             : 'account_id = ?',
       if (categoryId != null) 'category_id = ?',
-      if (from != null) 'transaction_date_ms >= ?',
-      if (before != null) 'transaction_date_ms < ?',
+      ...dates.conditions,
       if (term.isNotEmpty)
         '(instr(lower(coalesce(note, \'\')), lower(?)) > 0 OR '
             'EXISTS (SELECT 1 FROM ${FinanceSchema.accountsTable} AS a '
@@ -617,8 +615,7 @@ class FinanceTransactionRepository {
       ?accountId,
       if (includeTransfers) ?accountId,
       ?categoryId,
-      ?from,
-      ?before,
+      ...dates.arguments,
       if (term.isNotEmpty) ...[term, term, if (includeTransfers) term, term],
     ];
     return (conditions: conditions, arguments: arguments);

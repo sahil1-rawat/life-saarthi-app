@@ -18,7 +18,7 @@ Physical Android verification for 9.17–9.24 is pending at the combined 9.24 ga
 ### 9.20 — Budget Management
 
 - [x] 9.20.01 — Budget periods and SQLite v8.
-- [ ] 9.20.02 — Exact spending calculations.
+- [x] 9.20.02 — Exact spending calculations.
 - [ ] 9.20.03 — Budget dashboard and forms.
 - [ ] 9.20.04 — Budget reconciliation.
 

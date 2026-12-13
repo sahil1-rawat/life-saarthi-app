@@ -47,6 +47,8 @@ The Android SDK 36 emulator ran an isolated v7 fixture for fresh creation, rollb
 
 Step 9.20.01 covers SQLite v8 migration and budget storage on disposable host fixtures. Coverage includes v7 upgrade, rejected schema collisions and retry, forward reopen after an older version marker, tombstone and Tasks/outbox preservation, unique month and scope slots, archive and restore eligibility, local-month boundaries, exact amount limits, stale writes, no-op updates, session closure, and separate user databases. Budget spending, screens, and the v8 Android emulator check remain pending.
 
+Step 9.20.02 compares budget spending with matching live expense history across local month boundaries. SQLite fixtures exercise archived categories and budgets, deleted and restored expenses, excluded income, transfers and legacy refunds, zero budgets, threshold edges, and exact totals beyond SQLite integer range. Budget presentation and emulator verification remain pending.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

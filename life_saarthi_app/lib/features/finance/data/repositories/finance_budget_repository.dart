@@ -23,15 +23,74 @@ class FinanceBudgetRepository {
 
   Future<List<FinanceBudget>> getBudgets(DateTime month) async {
     final key = _monthKey(month);
-    return _run((db) async {
-      final rows = await db.query(
-        _table,
-        where: 'month_start = ?',
-        whereArgs: [key],
-        orderBy: 'id',
-      );
-      return List.unmodifiable(rows.map(FinanceBudget.fromMap));
-    });
+    return _run((db) => _readMonth(db, key));
+  }
+
+  /// Reads both the limits and spending from one local database snapshot.
+  Future<List<FinanceBudgetProgress>> getProgress(DateTime month) async {
+    final key = _monthKey(month);
+    final bounds = FinanceDateUtils.localMonthBounds(month);
+    final dates = FinanceSchema.transactionDateBounds(
+      fromInclusive: bounds.fromInclusive,
+      beforeExclusive: bounds.beforeExclusive,
+    );
+    return _run(
+      (db) => db.transaction((txn) async {
+        final budgets = await _readMonth(txn, key);
+        if (budgets.isEmpty) return const <FinanceBudgetProgress>[];
+        final hasOverall = budgets.any((budget) => budget.isOverall);
+        var overall = BigInt.zero;
+        final expenses = <String, BigInt>{
+          for (final budget in budgets) ?budget.categoryId: BigInt.zero,
+        };
+        final cursor = await txn.queryCursor(
+          FinanceSchema.transactionsTable,
+          columns: ['category_id', 'amount_paise'],
+          where: [
+            'transaction_type = ?',
+            FinanceSchema.liveTransactions,
+            ...dates.conditions,
+          ].join(' AND '),
+          whereArgs: [FinanceTransactionType.expense.name, ...dates.arguments],
+          bufferSize: 128,
+        );
+        try {
+          while (await cursor.moveNext()) {
+            final row = cursor.current;
+            final amount = BigInt.from(row['amount_paise'] as int);
+            if (hasOverall) overall += amount;
+            final category = row['category_id'] as String;
+            if (expenses[category] case final subtotal?) {
+              expenses[category] = subtotal + amount;
+            }
+          }
+        } finally {
+          await cursor.close();
+        }
+        return List.unmodifiable([
+          for (final budget in budgets)
+            FinanceBudgetProgress(
+              budget: budget,
+              spentPaise: budget.isOverall
+                  ? overall
+                  : expenses[budget.categoryId]!,
+            ),
+        ]);
+      }),
+    );
+  }
+
+  static Future<List<FinanceBudget>> _readMonth(
+    DatabaseExecutor db,
+    String key,
+  ) async {
+    final rows = await db.query(
+      _table,
+      where: 'month_start = ?',
+      whereArgs: [key],
+      orderBy: 'id',
+    );
+    return List.unmodifiable(rows.map(FinanceBudget.fromMap));
   }
 
   Future<FinanceBudget> createBudget({

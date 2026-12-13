@@ -814,6 +814,12 @@ SQLite v8 adds budget limits without rewriting Tasks, outbox rows, Finance refer
 
 Host verification passed 116 focused and 688 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.20.02 — Exact spending calculations
+
+Budget limits and spending now share a local SQLite snapshot. The calculation streams live expense rows inside the selected half-open calendar month, sums with BigInt and leaves transfers, income, legacy refunds and tombstones out. Matching transaction history uses the same SQL date predicates. Archives retain their original limits and still reflect ledger corrections. Tests check exact 80%, 100% and overspent thresholds, archived references, recovery and an aggregate larger than signed SQLite integer range. Budget UI and Android v8 verification remain pending.
+
+Host verification passed 248 focused and 690 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

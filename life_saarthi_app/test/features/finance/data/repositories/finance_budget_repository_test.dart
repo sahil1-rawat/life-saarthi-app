@@ -3,11 +3,16 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_saarthi_app/core/services/database_service.dart';
 import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_account.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_budget.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_transaction.dart';
+import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_budget_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_category_repository.dart';
+import 'package:life_saarthi_app/features/finance/data/repositories/finance_transaction_repository.dart';
+import 'package:life_saarthi_app/features/finance/utils/finance_date_utils.dart';
 import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -246,6 +251,203 @@ void main() {
       expect(
         updated.updatedAt.millisecondsSinceEpoch,
         original.updatedAt.millisecondsSinceEpoch + 1,
+      );
+    },
+  );
+
+  test('monthly progress matches live expense history and recovery', () async {
+    final ledger = FinanceTransactionRepository(
+      databaseService: service,
+      clock: () => DateTime(2027, 2, 1),
+    );
+    final accountRepository = FinanceAccountRepository(
+      databaseService: service,
+    );
+    for (final id in ['bank', 'cash']) {
+      await accountRepository.createAccount(
+        FinanceAccount(
+          id: id,
+          name: id,
+          type: FinanceAccountType.cash,
+          openingBalancePaise: 0,
+          openingBalanceDate: DateTime(2026, 1),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
+    await budgets.createBudget(id: 'overall', month: month, limitPaise: 1000);
+    final grocery = await budgets.createBudget(
+      id: 'groceries',
+      month: month,
+      limitPaise: 1000,
+      categoryId: 'groceries',
+    );
+    final archived = await budgets.setArchived(
+      grocery.id,
+      archived: true,
+      expectedUpdatedAt: grocery.updatedAt,
+    );
+    final bounds = FinanceDateUtils.localMonthBounds(month);
+    Future<FinanceTransaction> record(
+      String category,
+      int amount,
+      DateTime date, {
+      FinanceTransactionType type = FinanceTransactionType.expense,
+    }) => ledger.createTransaction(
+      ledger.newTransactionDraft(
+        accountId: 'bank',
+        categoryId: category,
+        type: type,
+        amountPaise: amount,
+        transactionDate: date,
+      ),
+    );
+    final first = await record('groceries', 799, bounds.fromInclusive);
+    final extra = await record(
+      'groceries',
+      1,
+      bounds.beforeExclusive.subtract(const Duration(milliseconds: 1)),
+    );
+    await record('transport', 130, bounds.fromInclusive);
+    await record(
+      'groceries',
+      900,
+      bounds.fromInclusive.subtract(const Duration(milliseconds: 1)),
+    );
+    await record('groceries', 400, bounds.beforeExclusive);
+    await record(
+      'salary',
+      500,
+      bounds.fromInclusive,
+      type: FinanceTransactionType.income,
+    );
+    await ledger.createTransfer(
+      ledger.newTransferDraft(
+        fromAccountId: 'bank',
+        toAccountId: 'cash',
+        amountPaise: 900,
+        transactionDate: bounds.fromInclusive,
+      ),
+    );
+    final historicalRefund = FinanceTransaction(
+      id: 'historical-refund',
+      accountId: 'bank',
+      categoryId: 'groceries',
+      type: FinanceTransactionType.expenseRefund,
+      referenceTransactionId: first.id,
+      amountPaise: 75,
+      transactionDate: bounds.fromInclusive,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await service.runOperation(
+      (db) =>
+          db.insert(FinanceSchema.transactionsTable, historicalRefund.toMap()),
+    );
+    final categories = FinanceCategoryRepository(databaseService: service);
+    await categories.archiveCategory('groceries');
+
+    Future<(FinanceBudgetProgress, FinanceBudgetProgress)> figures() async {
+      final progress = await budgets.getProgress(month);
+      final total = progress.singleWhere((row) => row.budget.isOverall);
+      final specific = progress.singleWhere((row) => !row.budget.isOverall);
+      final summary = await ledger.getSummary(
+        type: FinanceTransactionType.expense,
+        fromInclusive: bounds.fromInclusive,
+        beforeExclusive: bounds.beforeExclusive,
+      );
+      expect(total.spentPaise.toInt(), summary.expensePaise);
+      expect(specific.budget.updatedAt, archived.updatedAt);
+      expect(specific.budget.isArchived, isTrue);
+      return (total, specific);
+    }
+
+    final (all, food) = await figures();
+    expect(all.spentPaise, BigInt.from(930));
+    expect(food.spentPaise, BigInt.from(800));
+    expect(food.status, FinanceBudgetStatus.nearLimit);
+    final removed = await ledger.deleteTransaction(
+      extra.id,
+      expectedUpdatedAt: extra.updatedAt,
+    );
+    final (reduced, reducedFood) = await figures();
+    expect(reduced.spentPaise, BigInt.from(929));
+    expect(reducedFood.status, FinanceBudgetStatus.withinLimit);
+    await ledger.restoreTransaction(
+      removed.id,
+      expectedUpdatedAt: removed.updatedAt,
+    );
+    expect((await figures()).$2.spentPaise, BigInt.from(800));
+    expect(await budgets.getProgress(DateTime(2027, 1)), isEmpty);
+  });
+
+  test(
+    'progress handles every threshold and totals beyond SQLite integer range',
+    () async {
+      final original = await budgets.createBudget(
+        id: 'overall',
+        month: month,
+        limitPaise: 1000,
+      );
+      for (final (spent, status) in [
+        (799, FinanceBudgetStatus.withinLimit),
+        (800, FinanceBudgetStatus.nearLimit),
+        (999, FinanceBudgetStatus.nearLimit),
+        (1000, FinanceBudgetStatus.limitReached),
+        (1001, FinanceBudgetStatus.overspent),
+      ]) {
+        final progress = FinanceBudgetProgress(
+          budget: original,
+          spentPaise: BigInt.from(spent),
+        );
+        expect(progress.status, status);
+        expect(progress.remainingPaise, BigInt.from(1000 - spent));
+      }
+      final accountRepository = FinanceAccountRepository(
+        databaseService: service,
+      );
+      await accountRepository.createAccount(
+        FinanceAccount(
+          id: 'cash',
+          name: 'Cash',
+          type: FinanceAccountType.cash,
+          openingBalancePaise: 0,
+          openingBalanceDate: DateTime(2026, 1),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final fixture = FinanceTransaction(
+        id: 'fixture',
+        accountId: 'cash',
+        categoryId: 'groceries',
+        type: FinanceTransactionType.expense,
+        amountPaise: MoneyUtils.maxAbsPaise,
+        transactionDate: now,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await service.runOperation((db) async {
+        final batch = db.batch();
+        final row = fixture.toMap();
+        for (var index = 0; index < 1025; index++) {
+          batch.insert(FinanceSchema.transactionsTable, {
+            ...row,
+            'id': 'large-$index',
+          });
+        }
+        await batch.commit(noResult: true);
+      });
+      final exact = (await budgets.getProgress(month)).single;
+      expect(
+        exact.spentPaise,
+        BigInt.from(MoneyUtils.maxAbsPaise) * BigInt.from(1025),
+      );
+      expect(exact.status, FinanceBudgetStatus.overspent);
+      expect(
+        MoneyUtils.formatAggregatePaise(BigInt.parse('9223372036854775808')),
+        '₹92,23,37,20,36,85,47,758.08',
       );
     },
   );

@@ -10,6 +10,23 @@ abstract final class FinanceSchema {
   static const String transactionsTable = 'finance_transactions';
   static const String budgetsTable = 'finance_budgets';
   static const String liveTransactions = 'deleted_at_ms IS NULL';
+
+  static ({List<String> conditions, List<int> arguments})
+  transactionDateBounds({DateTime? fromInclusive, DateTime? beforeExclusive}) {
+    final from = fromInclusive?.millisecondsSinceEpoch;
+    final before = beforeExclusive?.millisecondsSinceEpoch;
+    if (from != null && before != null && from >= before) {
+      throw ArgumentError('Finance queries require a nonempty date range.');
+    }
+    return (
+      conditions: [
+        if (from != null) 'transaction_date_ms >= ?',
+        if (before != null) 'transaction_date_ms < ?',
+      ],
+      arguments: [?from, ?before],
+    );
+  }
+
   static const _trashColumn =
       "deleted_at_ms INTEGER CHECK (deleted_at_ms IS NULL OR typeof(deleted_at_ms) = 'integer')";
   static const _trashIndex =

@@ -51,3 +51,24 @@ class FinanceBudgetError implements Exception {
   @override
   String toString() => 'Budget operation failed: ${issue.name}';
 }
+
+enum FinanceBudgetStatus { withinLimit, nearLimit, limitReached, overspent }
+
+class FinanceBudgetProgress {
+  const FinanceBudgetProgress({required this.budget, required this.spentPaise});
+
+  final FinanceBudget budget;
+  final BigInt spentPaise;
+
+  BigInt get remainingPaise => BigInt.from(budget.limitPaise) - spentPaise;
+
+  FinanceBudgetStatus get status {
+    final limit = BigInt.from(budget.limitPaise);
+    if (spentPaise > limit) return FinanceBudgetStatus.overspent;
+    if (spentPaise == limit) return FinanceBudgetStatus.limitReached;
+    if (spentPaise * BigInt.from(5) >= limit * BigInt.from(4)) {
+      return FinanceBudgetStatus.nearLimit;
+    }
+    return FinanceBudgetStatus.withinLimit;
+  }
+}

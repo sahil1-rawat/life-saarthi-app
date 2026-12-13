@@ -143,6 +143,16 @@ abstract final class MoneyUtils {
   // PLAIN RUPEE VALUE
   // ==========================================
 
+  /// Formats an exact aggregate that may exceed the limit for a single entry.
+  static String formatAggregatePaise(BigInt amountPaise) {
+    final absolute = amountPaise.abs();
+    final hundred = BigInt.from(100);
+    final whole = _formatIndianGrouping((absolute ~/ hundred).toString());
+    final fraction = (absolute % hundred).toString().padLeft(2, '0');
+    final sign = amountPaise.isNegative ? '-' : '';
+    return '$sign₹$whole.$fraction';
+  }
+
   static String toPlainRupees(int amountPaise) {
     return formatPaise(amountPaise, includeSymbol: false, useGrouping: false);
   }
