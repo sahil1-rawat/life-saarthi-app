@@ -892,6 +892,12 @@ Savings Goals is available in Finance tools. The authenticated routes support an
 
 Host verification passed 39 focused and 720 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.24.01 — Cross-feature integration and migrations
+
+The cross-feature SQLite integration reconciles ordinary income, changed expenses, transfer edits, tombstones and restoration with History, both balances, budgets, reports, analytics and virtual goals. Tasks outbox, exact identifiers and archived references are preserved. On SDK 36, an isolated QA APK staged the v9 database, an APK built from the approved v6 storage source opened it without application writes, and the current APK recovered the v9 version marker. Row snapshots matched before and after, including Tasks and outbox, the ledger, budgets, savings goals and allocation history. Foreign keys and repeat reopening passed. The older app compatibility exercise used disposable data only. The three captures and original emulator state checks are retained under the QA build directory.
+
+Host verification passed 123 focused and 721 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

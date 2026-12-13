@@ -75,6 +75,8 @@ Step 9.23.02 verifies exact virtual allocations, release and correction amounts,
 
 Step 9.23.03 verifies Savings Goals navigation, exact over-target progress, editable goal details, release and correction inputs, rejection of an allocation below zero, archival, and read-only history after reopening. Real SQLite and widget fixtures cover ledger isolation, repeated taps, preserved drafts and stable IDs, a committed save followed by read-only recovery, a replacement session during an accepted save, and a short dark 2× keyboard layout. The SDK 36 emulator verified SQLite v9 fresh creation, rollback, upgrade retry, preservation of v8 budgets, v7 tombstones and Tasks/outbox, foreign keys, and forward reopen after an older version marker. Seven distinct captures record migration, Goal list, progress and history, edit forms, archived state and the dark overview. Physical QA remains pending at the combined gate.
 
+Step 9.24.01 adds real SQLite reconciliation for creating, editing, moving, transferring, deleting and restoring transactions across active and archived accounts. The fixture checks exact History, both balances, ordinary totals, Budget, Reports, Analytics and virtual allocations, plus unchanged Tasks outbox data, account isolation and intact references after reopen. Three SDK 36 captures verify a v9 → v6 → v9 sequence using an APK compiled with the older project's storage code and a disposable user file. The v6 open changed the header only. Reinstalling v9 restored the marker and preserved all saved rows. Continued operation with older software after migration remains unsupported.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

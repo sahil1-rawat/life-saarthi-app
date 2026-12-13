@@ -43,7 +43,7 @@ Physical Android verification for 9.17–9.24 is pending at the combined 9.24 ga
 
 ### 9.24 — Finance Integration and Performance Audit
 
-- [ ] 9.24.01 — Cross-feature integration and migrations.
+- [x] 9.24.01 — Cross-feature integration and migrations.
 - [ ] 9.24.02 — Performance, security and lifecycle audit.
 - [ ] 9.24.03 — Host gate and final QA APK.
 - [ ] 9.24.04 — Combined physical Android QA and closure.
