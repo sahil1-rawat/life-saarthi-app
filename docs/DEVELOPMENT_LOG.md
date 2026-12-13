@@ -730,6 +730,10 @@ The host-verified release candidate is `life_saarthi_app/build/qa-918/app-releas
 
 The [consolidated Android checklist](QA_ANDROID_9_18.md) maps all ten original 9.17 cases to one combined device run. All original 9.17 and combined cases are pending. The 9.16 device checksum and previous performance deferrals retain their recorded status.
 
+## 9.18.06 — Shared Finance design system
+
+The refinement begins from the verified transfer checkpoint, with the combined Android run still pending. Finance summary surfaces, exact amount typography, icon containers, spacing and inline retry feedback use shared theme-driven components. The existing history figures consume the shared components without changes to repository reads. Host verification passed 18 focused tests, all 664 Flutter tests, analysis, Dart formatting and Git whitespace checks.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

@@ -7,6 +7,7 @@ import '../../data/models/finance_transaction_error.dart';
 import '../../utils/money_utils.dart';
 import '../providers/finance_transaction_history_provider.dart';
 import '../providers/finance_transaction_figures_provider.dart';
+import 'finance_ui.dart';
 
 class FinanceTransactionFigures extends ConsumerWidget {
   const FinanceTransactionFigures({
@@ -32,94 +33,69 @@ class FinanceTransactionFigures extends ConsumerWidget {
     final style = Theme.of(context).textTheme.titleSmall;
 
     if (totals == null && balance == null) return const SizedBox.shrink();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          spacing: 4,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (selected != null && balance != null) ...[
-              Text('Current balance', style: style),
-              balance.when(
-                skipLoadingOnRefresh: false,
-                data: (paise) => Text(MoneyUtils.formatPaise(paise)),
-                loading: () => const LinearProgressIndicator(
-                  semanticsLabel: 'Loading current balance',
-                ),
-                error: (error, _) => _FigureError(
-                  message: switch (error) {
-                    FinanceTransactionError(
-                      issue: FinanceTransactionIssue.balanceOutOfRange,
-                    ) =>
-                      'Current balance is outside the supported range.',
-                    FinanceTransactionError(
-                      issue: FinanceTransactionIssue.balanceUnavailable,
-                    ) =>
-                      'Current balance unavailable for this account.',
-                    _ => 'Unable to load current balance.',
-                  },
-                  onRetry: () => ref.invalidate(
-                    financeCurrentBalanceProvider(selected.id),
-                  ),
-                  retryLabel: 'Retry balance',
-                ),
+    return FinanceSurface(
+      child: Column(
+        spacing: 4,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (selected != null && balance != null) ...[
+            Text('Current balance', style: style),
+            balance.when(
+              skipLoadingOnRefresh: false,
+              data: (paise) =>
+                  FinanceAmount(MoneyUtils.formatPaise(paise), prominent: true),
+              loading: () => const LinearProgressIndicator(
+                semanticsLabel: 'Loading current balance',
               ),
-              Text(
-                'Opening balance · ${MoneyUtils.formatPaise(selected.openingBalancePaise)}',
+              error: (error, _) => FinanceFeedback(
+                message: switch (error) {
+                  FinanceTransactionError(
+                    issue: FinanceTransactionIssue.balanceOutOfRange,
+                  ) =>
+                    'Current balance is outside the supported range.',
+                  FinanceTransactionError(
+                    issue: FinanceTransactionIssue.balanceUnavailable,
+                  ) =>
+                    'Current balance unavailable for this account.',
+                  _ => 'Unable to load current balance.',
+                },
+                onAction: () =>
+                    ref.invalidate(financeCurrentBalanceProvider(selected.id)),
+                actionLabel: 'Retry balance',
               ),
-              if (totals != null) const Divider(),
-            ],
-            if (totals != null) ...[
-              Text('Filtered totals', style: style),
-              totals.when(
-                skipLoadingOnRefresh: false,
-                data: (summary) => Wrap(
-                  spacing: 16,
-                  runSpacing: 4,
-                  children: [
-                    Text('Income · ${_total(summary.incomePaise)}'),
-                    Text('Expense · ${_total(summary.expensePaise)}'),
-                  ],
-                ),
-                loading: () => const LinearProgressIndicator(
-                  semanticsLabel: 'Loading filtered totals',
-                ),
-                error: (_, _) => _FigureError(
-                  message: 'Unable to load filtered totals.',
-                  onRetry: () => ref.invalidate(summaryProvider),
-                  retryLabel: 'Retry totals',
-                ),
-              ),
-            ],
+            ),
+            Text(
+              'Opening balance · ${MoneyUtils.formatPaise(selected.openingBalancePaise)}',
+            ),
+            if (totals != null) const Divider(),
           ],
-        ),
+          if (totals != null) ...[
+            Text('Filtered totals', style: style),
+            totals.when(
+              skipLoadingOnRefresh: false,
+              data: (summary) => Wrap(
+                spacing: 16,
+                runSpacing: 4,
+                children: [
+                  Text('Income · ${_total(summary.incomePaise)}'),
+                  Text('Expense · ${_total(summary.expensePaise)}'),
+                ],
+              ),
+              loading: () => const LinearProgressIndicator(
+                semanticsLabel: 'Loading filtered totals',
+              ),
+              error: (_, _) => FinanceFeedback(
+                message: 'Unable to load filtered totals.',
+                onAction: () => ref.invalidate(summaryProvider),
+                actionLabel: 'Retry totals',
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 
   String _total(int? paise) =>
       paise == null ? 'Outside supported range' : MoneyUtils.formatPaise(paise);
-}
-
-class _FigureError extends StatelessWidget {
-  const _FigureError({
-    required this.message,
-    required this.onRetry,
-    required this.retryLabel,
-  });
-
-  final String message;
-  final VoidCallback onRetry;
-  final String retryLabel;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    children: [
-      Text(message),
-      TextButton(onPressed: onRetry, child: Text(retryLabel)),
-    ],
-  );
 }

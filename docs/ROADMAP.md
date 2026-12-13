@@ -15,6 +15,7 @@ The combined 9.17–9.18 [Android device run](QA_ANDROID_9_18.md) is pending. Th
 - [x] 9.18.03 — Transfer entry and navigation.
 - [x] 9.18.04 — Safe transfer editing.
 - [x] 9.18.05 — Integration and parent QA.
+- [ ] 9.18.06 — Premium Finance UI/UX redesign and financial date validation. The combined Android run remains pending for the refined release.
 
 ### 9.17 — Finance Transaction Management UI
 
