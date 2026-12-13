@@ -826,6 +826,12 @@ Finance tools opens Budgets inside the authenticated Navigator. Current-month fo
 
 Host verification passed 5 focused and 695 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.20.04 — Budget reconciliation
+
+The real SQLite widget workflow reconciled expense creation, note and amount edits, deletion, and restoration with the budget. The integration and migration run passed 34 focused tests. The final contrast change passed five targeted widget tests and the full standalone run. An earlier concurrent run timed out in an existing Finance integration test and was superseded by the successful standalone run. The SDK 36 emulator verified v8 creation, migration, rollback and retry, Tasks and outbox preservation, intact references and tombstones, and forward reopen. Six final captures are in life_saarthi_app/build/qa-finance-roadmap/9.20-emulator-screenshots.zip. The disposable fixture was removed and the emulator's original APK and settings matched. Combined physical verification remains pending.
+
+Host verification passed 5 focused and 696 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

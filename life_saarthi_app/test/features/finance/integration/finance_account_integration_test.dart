@@ -13,18 +13,22 @@ import 'package:life_saarthi_app/features/auth/presentation/providers/profile_pr
 import 'package:life_saarthi_app/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_account.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_budget.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_account_validation_error.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_notifier.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_budget_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_initialization_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_notifier.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_ledger_revision_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_transaction_repository_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/add_finance_account_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/edit_finance_account_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/finance_budgets_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_transactions_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_account_type_tile.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_opening_balance_summary.dart';
@@ -344,6 +348,95 @@ void main() {
       await _tap(tester, find.byTooltip('Transactions'));
       expect(find.text('Reserve % allocation'), findsNothing);
       expect(find.text('No transactions found'), findsOneWidget);
+    },
+  );
+
+  financeTest(
+    'budget reconciles committed expense edits, deletion and restoration from Finance screens',
+    (tester) async {
+      await harness.mount(tester);
+      await harness.repository.createAccount(
+        makeAccount('bank', name: 'QA Bank', balance: 20000),
+      );
+      await harness.container
+          .read(financeCategoryInitializationProvider.notifier)
+          .retry();
+      await harness.container
+          .read(financeCategoryNotifierProvider.notifier)
+          .createCategory(
+            FinanceCategory(
+              id: 'budget-grocery',
+              name: 'QA Groceries',
+              type: FinanceCategoryType.expense,
+              createdAt: _today,
+              updatedAt: _today,
+            ),
+          );
+      await harness.container
+          .read(financeAccountNotifierProvider.notifier)
+          .refresh();
+      await _settle(tester);
+      await _tap(tester, find.byTooltip('Finance tools'));
+      await _tap(tester, find.text('Budgets'));
+      final screen = tester.element(find.byType(FinanceBudgetsScreen));
+      expect(Navigator.of(screen), same(harness.navigator.currentState));
+      await _tap(tester, find.text('Add budget'));
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Expense category'));
+      await _tap(tester, find.byType(DropdownButtonFormField<String>));
+      await _tap(tester, find.text('QA Groceries').last);
+      await _enter(tester, 'Limit (₹)', '100.00');
+      await _tap(tester, find.text('Save budget'));
+      expect(find.text('Budget added.'), findsOneWidget);
+      expect(find.text('Spent ₹0.00'), findsOneWidget);
+
+      final provider = financeBudgetProgressProvider(DateTime.utc(2026, 12));
+      final subscription = harness.container.listen(provider, (_, _) {});
+      try {
+        Future<void> checkSpent(int paise, FinanceBudgetStatus status) async {
+          final result = (await harness.container.read(provider.future)).single;
+          expect(result.spentPaise, BigInt.from(paise));
+          expect(result.status, status);
+          expect(result.budget.limitPaise, 10000);
+          expect(result.budget.categoryId, 'budget-grocery');
+        }
+
+        await tester.pageBack();
+        await _settle(tester);
+        await _tap(tester, find.byTooltip('Transaction history for QA Bank'));
+        await _tap(tester, find.byTooltip('Add transaction'));
+        await _tap(tester, find.text('Add income or expense'));
+        await _tap(tester, find.byType(DropdownButtonFormField<String>).at(1));
+        await _tap(tester, find.text('QA Groceries').last);
+        await _enter(tester, 'Amount (₹)', '79.99');
+        await _tap(tester, find.text('Save Expense'));
+        await checkSpent(7999, FinanceBudgetStatus.withinLimit);
+
+        final revision = harness.container.read(financeLedgerRevisionProvider);
+        await _tap(tester, find.byTooltip('Edit transaction'));
+        await _enter(tester, 'Note (optional)', 'Household order');
+        await _tap(tester, find.text('Save Expense'));
+        expect(harness.container.read(financeLedgerRevisionProvider), revision);
+        await checkSpent(7999, FinanceBudgetStatus.withinLimit);
+
+        await _tap(tester, find.byTooltip('Edit transaction'));
+        await _enter(tester, 'Amount (₹)', '80.00');
+        await _tap(tester, find.text('Save Expense'));
+        await checkSpent(8000, FinanceBudgetStatus.nearLimit);
+        await _tap(tester, find.byTooltip('Delete transaction'));
+        await _tap(tester, find.widgetWithText(FilledButton, 'Delete'));
+        await checkSpent(0, FinanceBudgetStatus.withinLimit);
+        await _tap(tester, find.byTooltip('Recently Deleted'));
+        await _tap(tester, find.text('Restore'));
+        await checkSpent(8000, FinanceBudgetStatus.nearLimit);
+        expect(
+          (await harness.rows(
+            FinanceSchema.transactionsTable,
+          )).single['amount_paise'],
+          8000,
+        );
+      } finally {
+        subscription.close();
+      }
     },
   );
 

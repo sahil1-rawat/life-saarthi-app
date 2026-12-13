@@ -365,7 +365,7 @@ class _BudgetCard extends StatelessWidget {
           Text(
             status,
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: color,
+              color: theme.colorScheme.onSurface,
               fontWeight: FontWeight.w600,
             ),
           ),

@@ -51,6 +51,10 @@ Step 9.20.02 compares budget spending with matching live expense history across 
 
 Step 9.20.03 adds host widget coverage for current and past budget months, archive confirmation and restoration at 2× text, stable draft IDs, duplicate-save protection, stale draft recovery, post-commit read-only retry, and an edit above a short landscape keyboard. A separate widget case verifies that visible budget spending refreshes once on an expense change and does not refresh for income or transfers. End-to-end SQLite and Android emulator checks remain due at the 9.20 parent gate.
 
+Step 9.20.04 covers real SQLite reconciliation across budget creation and expense creation, note-only edit, amount edit, deletion, and restoration through the authenticated Finance screens. Note-only edits leave the expense revision unchanged. The integration passed in the focused suite. After an initial full-suite timeout during concurrent emulator work, the standalone host run passed all 696 Flutter tests, including the corrected dark-theme status contrast assertion.
+
+The SDK 36 Android emulator verified v8 fresh creation, the v7 upgrade and retry on a disposable schema collision, Tasks and outbox preservation, intact tombstones and foreign keys, and forward reopening. Six actual captures show the migration evidence, current and past months, the budget form, the corrected dark-theme screen, and Finance navigation. The disposable package was removed and the original APK and settings matched their pre-run records. Physical cases remain pending at the combined gate.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

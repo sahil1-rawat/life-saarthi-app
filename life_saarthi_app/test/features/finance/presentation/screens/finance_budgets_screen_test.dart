@@ -356,6 +356,11 @@ void main() {
       expect(find.text('Add budget'), findsNothing);
       await _tap(tester, find.byTooltip('Next month'));
       expect(find.text('Near limit'), findsOneWidget);
+      final status = find.text('Near limit');
+      expect(
+        tester.widget<Text>(status).style?.color,
+        Theme.of(tester.element(status)).colorScheme.onSurface,
+      );
       await _tap(tester, find.byTooltip('Actions for Overall spending'));
       await _tap(tester, find.text('Archive budget'));
       await _tap(tester, find.text('Cancel'));
