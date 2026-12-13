@@ -450,220 +450,205 @@ class _FinanceTransactionFormScreenState
           ),
           leading: BackButton(onPressed: _leave),
         ),
-        body: SafeArea(
-          top: false,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: Form(
-                key: _form,
-                // Keep all inputs registered with Form at short IME heights.
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      FinanceSurface(
-                        emphasized: true,
-                        child: TextFormField(
-                          controller: _amount,
-                          enabled: !fieldsLocked,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          style: Theme.of(context).textTheme.headlineSmall,
-                          decoration: financeFieldDecoration(
-                            context,
-                            'Amount (₹)',
-                            Icons.currency_rupee,
-                          ),
-                          onChanged: _textChanged,
-                          validator: (value) {
-                            if (noteOnly) return null;
-                            try {
-                              MoneyUtils.parseRupees(
-                                value ?? '',
-                                allowZero: false,
-                              );
-                              return null;
-                            } on FormatException catch (error) {
-                              return error.message;
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final (type, label) in [
-                            (FinanceTransactionType.income, 'Income'),
-                            (FinanceTransactionType.expense, 'Expense'),
-                          ])
-                            ChoiceChip(
-                              label: Text(label),
-                              selected: _type == type,
-                              onSelected: _saving || original != null
-                                  ? null
-                                  : (selected) {
-                                      if (!selected || type == _type) return;
-                                      setState(() {
-                                        _type = type;
-                                        _categoryId = null;
-                                        _error = null;
-                                      });
-                                    },
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        key: ValueKey(('account', selectedAccount?.id)),
-                        initialValue: selectedAccount?.id,
-                        isExpanded: true,
-                        decoration: financeFieldDecoration(
-                          context,
-                          'Account',
-                          Icons.account_balance_wallet_outlined,
-                        ),
-                        items: activeAccounts.map(_accountOption).toList(),
-                        onChanged: fieldsLocked
-                            ? null
-                            : (id) => setState(() {
-                                _accountId = id;
-                                _error = null;
-                              }),
-                        validator: (id) => !noteOnly && id == null
-                            ? 'Choose an active account.'
-                            : null,
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        key: ValueKey((
-                          'category',
-                          _type,
-                          selectedCategory?.id,
-                        )),
-                        initialValue: selectedCategory?.id,
-                        isExpanded: true,
-                        decoration: financeFieldDecoration(
-                          context,
-                          'Category',
-                          Icons.category_outlined,
-                        ),
-                        items: eligible.map(_categoryOption).toList(),
-                        onChanged: fieldsLocked
-                            ? null
-                            : (id) => setState(() {
-                                _categoryId = id;
-                                _error = null;
-                              }),
-                        validator: (id) => !noteOnly && id == null
-                            ? 'Choose an eligible category.'
-                            : null,
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        style: financeOutlineStyle(context),
-                        onPressed: fieldsLocked ? null : _pickDate,
-                        icon: const Icon(Icons.calendar_today_outlined),
-                        label: Text(
-                          'Transaction date · ${MaterialLocalizations.of(context).formatShortDate(_date)}',
-                        ),
-                      ),
-                      if (selectedAccount != null &&
-                          FinanceDateUtils.dateOnly(
-                            _date,
-                          ).isBefore(selectedAccount.openingBalanceDate))
-                        const Text('Date is before the account opening date.'),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _note,
-                        enabled: !_saving,
-                        minLines: 1,
-                        maxLines: 4,
-                        decoration: financeFieldDecoration(
-                          context,
-                          'Note (optional)',
-                          Icons.notes_outlined,
-                        ),
-                        onChanged: _textChanged,
-                      ),
-                      if (noteOnly) ...[
-                        Text(
-                          'Account: ${historicalAccount?.name ?? 'Unavailable'}',
-                        ),
-                        Text(
-                          'Category: ${historicalCategory?.name ?? 'Unavailable'}',
-                        ),
-                        const Text(
-                          'Only the note can be changed for this transaction.',
-                        ),
-                      ],
-                      if (checking)
-                        const LinearProgressIndicator(
-                          semanticsLabel: 'Checking transaction references',
-                        ),
-                      if (cannotCheck)
-                        TextButton(
-                          onPressed: () => ref.invalidate(
-                            financeTransactionDependentsProvider(original!.id),
-                          ),
-                          child: const Text(
-                            'Retry checking transaction references',
-                          ),
-                        ),
-                      if (_stale && !_missing)
-                        TextButton(
-                          onPressed: _saving
-                              ? null
-                              : () => _leave(reload: true),
-                          child: const Text('Reload transaction'),
-                        ),
-                      if (!noteOnly &&
-                          (activeAccounts.isEmpty || eligible.isEmpty))
-                        const Padding(
-                          padding: EdgeInsets.only(top: 12),
-                          child: Text(
-                            'An active account and an eligible category are required.',
-                          ),
-                        ),
-                      if (_error case final error?)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Text(error),
-                          ),
-                        ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed:
-                            _saving ||
-                                _missing ||
-                                _stale ||
-                                checking ||
-                                cannotCheck ||
-                                (noteOnly && !_noteDirty)
-                            ? null
-                            : () => _save(noteOnly: noteOnly),
-                        child: Text(
-                          _saving
-                              ? 'Saving…'
-                              : noteOnly
-                              ? 'Save note only'
-                              : _type == FinanceTransactionType.income
-                              ? 'Save Income'
-                              : 'Save Expense',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+        body: FinanceFormLayout(
+          formKey: _form,
+          message: _error,
+          action: FilledButton(
+            onPressed:
+                _saving ||
+                    _missing ||
+                    _stale ||
+                    checking ||
+                    cannotCheck ||
+                    (noteOnly && !_noteDirty)
+                ? null
+                : () => _save(noteOnly: noteOnly),
+            child: Text(
+              _saving
+                  ? 'Saving…'
+                  : noteOnly
+                  ? 'Save note only'
+                  : _type == FinanceTransactionType.income
+                  ? 'Save Income'
+                  : 'Save Expense',
             ),
           ),
+          children: [
+            FinanceSurface(
+              compact: true,
+              child: TextFormField(
+                controller: _amount,
+                enabled: !fieldsLocked,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  color: financeToneColor(
+                    context,
+                    (_type == FinanceTransactionType.income
+                        ? FinanceTone.income
+                        : FinanceTone.expense),
+                  ),
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+                decoration: financeFieldDecoration(
+                  context,
+                  'Amount (₹)',
+                  Icons.currency_rupee,
+                  amount: true,
+                  tone: (_type == FinanceTransactionType.income
+                      ? FinanceTone.income
+                      : FinanceTone.expense),
+                ),
+                onChanged: _textChanged,
+                validator: (value) {
+                  if (noteOnly) return null;
+                  try {
+                    MoneyUtils.parseRupees(value ?? '', allowZero: false);
+                    return null;
+                  } on FormatException catch (error) {
+                    return error.message;
+                  }
+                },
+              ),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (type, label) in [
+                  (FinanceTransactionType.income, 'Income'),
+                  (FinanceTransactionType.expense, 'Expense'),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _type == type,
+                    avatar: Icon(
+                      type == FinanceTransactionType.income
+                          ? Icons.south_west
+                          : Icons.north_east,
+                      size: 16,
+                    ),
+                    onSelected: _saving || original != null
+                        ? null
+                        : (selected) {
+                            if (!selected || type == _type) return;
+                            setState(() {
+                              _type = type;
+                              _categoryId = null;
+                              _error = null;
+                            });
+                          },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            FinanceSurface(
+              compact: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(('account', selectedAccount?.id)),
+                    initialValue: selectedAccount?.id,
+                    isExpanded: true,
+                    decoration: financeFieldDecoration(
+                      context,
+                      'Account',
+                      Icons.account_balance_wallet_outlined,
+                    ),
+                    items: activeAccounts.map(_accountOption).toList(),
+                    onChanged: fieldsLocked
+                        ? null
+                        : (id) => setState(() {
+                            _accountId = id;
+                            _error = null;
+                          }),
+                    validator: (id) => !noteOnly && id == null
+                        ? 'Choose an active account.'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(('category', _type, selectedCategory?.id)),
+                    initialValue: selectedCategory?.id,
+                    isExpanded: true,
+                    decoration: financeFieldDecoration(
+                      context,
+                      'Category',
+                      Icons.category_outlined,
+                    ),
+                    items: eligible.map(_categoryOption).toList(),
+                    onChanged: fieldsLocked
+                        ? null
+                        : (id) => setState(() {
+                            _categoryId = id;
+                            _error = null;
+                          }),
+                    validator: (id) => !noteOnly && id == null
+                        ? 'Choose an eligible category.'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    style: financeOutlineStyle(context),
+                    onPressed: fieldsLocked ? null : _pickDate,
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Text(
+                      'Transaction date · ${MaterialLocalizations.of(context).formatShortDate(_date)}',
+                    ),
+                  ),
+                  if (selectedAccount != null &&
+                      FinanceDateUtils.dateOnly(
+                        _date,
+                      ).isBefore(selectedAccount.openingBalanceDate))
+                    const Text('Date is before the account opening date.'),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _note,
+                    enabled: !_saving,
+                    minLines: 1,
+                    maxLines: 4,
+                    decoration: financeFieldDecoration(
+                      context,
+                      'Note (optional)',
+                      Icons.notes_outlined,
+                    ),
+                    onChanged: _textChanged,
+                  ),
+                ],
+              ),
+            ),
+            if (noteOnly) ...[
+              Text('Account: ${historicalAccount?.name ?? 'Unavailable'}'),
+              Text('Category: ${historicalCategory?.name ?? 'Unavailable'}'),
+              const Text('Only the note can be changed for this transaction.'),
+            ],
+            if (checking)
+              const LinearProgressIndicator(
+                semanticsLabel: 'Checking transaction references',
+              ),
+            if (cannotCheck)
+              TextButton(
+                onPressed: () => ref.invalidate(
+                  financeTransactionDependentsProvider(original!.id),
+                ),
+                child: const Text('Retry checking transaction references'),
+              ),
+            if (_stale && !_missing)
+              TextButton(
+                onPressed: _saving ? null : () => _leave(reload: true),
+                child: const Text('Reload transaction'),
+              ),
+            if (!noteOnly && (activeAccounts.isEmpty || eligible.isEmpty))
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text(
+                  'An active account and an eligible category are required.',
+                ),
+              ),
+          ],
         ),
       ),
     );

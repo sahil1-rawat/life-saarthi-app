@@ -403,171 +403,161 @@ class _FinanceTransferFormScreenState
           title: Text(original == null ? 'Transfer money' : 'Edit transfer'),
           leading: BackButton(onPressed: _leave),
         ),
-        body: SafeArea(
-          top: false,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Form(
-                  key: _form,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 12,
-                    children: [
-                      FinanceSurface(
-                        emphasized: true,
-                        child: TextFormField(
-                          controller: _amount,
-                          enabled: !locked,
-                          onChanged: _onTextChanged,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                          decoration: financeFieldDecoration(
-                            context,
-                            'Amount (₹)',
-                            Icons.currency_rupee,
-                          ),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          validator: (value) {
-                            if (noteOnly) return null;
-                            try {
-                              MoneyUtils.parseRupees(
-                                value ?? '',
-                                allowZero: false,
-                              );
-                              return null;
-                            } on FormatException catch (error) {
-                              return error.message;
-                            }
-                          },
-                        ),
-                      ),
-                      if (state.isInitialLoading)
-                        const LinearProgressIndicator(
-                          semanticsLabel: 'Loading accounts',
-                        )
-                      else if (!noteOnly && accounts.length < 2)
-                        const Text(
-                          'Two active accounts are required to transfer money.',
-                        ),
-                      if (noteOnly) ...[
-                        Text(
-                          'From: ${originalFrom?.name ?? 'Account unavailable'}',
-                        ),
-                        Text(
-                          'To: ${originalTo?.name ?? 'Account unavailable'}',
-                        ),
-                        const Text(
-                          'Only the note can be changed for this transfer.',
-                        ),
-                      ] else ...[
-                        _picker(
-                          label: 'From',
-                          accounts: accounts,
-                          id: _from,
-                          exclude: _to,
-                          locked: locked,
-                          select: (id) => setState(() => _from = id),
-                        ),
-                        _picker(
-                          label: 'To',
-                          accounts: accounts,
-                          id: _to,
-                          exclude: _from,
-                          locked: locked,
-                          select: (id) => setState(() => _to = id),
-                        ),
-                        if (from != null && to != null)
-                          TextButton.icon(
-                            onPressed: locked
-                                ? null
-                                : () => setState(() {
-                                    final source = _from;
-                                    _from = _to;
-                                    _to = source;
-                                  }),
-                            icon: const Icon(Icons.swap_horiz),
-                            label: const Text('Swap accounts'),
-                          ),
-                        if (!checking &&
-                            !readFailed &&
-                            from != null &&
-                            to != null)
-                          FinanceTransferBalances(
-                            fromId: from.id,
-                            toId: to.id,
-                            amount: _amount,
-                            original: original,
-                          ),
-                      ],
-                      OutlinedButton.icon(
-                        style: financeOutlineStyle(context),
-                        onPressed: locked ? null : _pickDate,
-                        icon: const Icon(Icons.calendar_today_outlined),
-                        label: Text(
-                          'Transfer date · ${MaterialLocalizations.of(context).formatShortDate(_date)}',
-                        ),
-                      ),
-                      TextFormField(
-                        controller: _note,
-                        enabled: !_saving,
-                        onChanged: _onTextChanged,
-                        minLines: 1,
-                        maxLines: 4,
-                        decoration: financeFieldDecoration(
-                          context,
-                          'Note (optional)',
-                          Icons.notes_outlined,
-                        ),
-                      ),
-                      if (checking)
-                        const LinearProgressIndicator(
-                          semanticsLabel: 'Checking transfer references',
-                        ),
-                      if (readFailed)
-                        TextButton(
-                          onPressed: () => ref.invalidate(
-                            financeTransactionDependentsProvider(original!.id),
-                          ),
-                          child: const Text('Retry checking references'),
-                        ),
-                      if (_stale && !_missing)
-                        TextButton(
-                          onPressed: _saving
-                              ? null
-                              : () => _leave(reload: true),
-                          child: const Text('Reload transfer'),
-                        ),
-                      if (_notice case final notice?)
-                        Semantics(liveRegion: true, child: Text(notice)),
-                      FilledButton(
-                        onPressed:
-                            _saving ||
-                                _stale ||
-                                _missing ||
-                                checking ||
-                                readFailed ||
-                                (noteOnly ? !_noteDirty : accounts.length < 2)
-                            ? null
-                            : () => _save(noteOnly: noteOnly),
-                        child: Text(
-                          _saving
-                              ? 'Saving…'
-                              : noteOnly
-                              ? 'Save note only'
-                              : 'Save Transfer',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+        body: FinanceFormLayout(
+          formKey: _form,
+          message: _notice,
+          action: FilledButton(
+            onPressed:
+                _saving ||
+                    _stale ||
+                    _missing ||
+                    checking ||
+                    readFailed ||
+                    (noteOnly ? !_noteDirty : accounts.length < 2)
+                ? null
+                : () => _save(noteOnly: noteOnly),
+            child: Text(
+              _saving
+                  ? 'Saving…'
+                  : noteOnly
+                  ? 'Save note only'
+                  : 'Save Transfer',
             ),
           ),
+          children: [
+            FinanceSurface(
+              compact: true,
+              child: TextFormField(
+                controller: _amount,
+                enabled: !locked,
+                onChanged: _onTextChanged,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  color: financeToneColor(context, FinanceTone.neutral),
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+                decoration: financeFieldDecoration(
+                  context,
+                  'Amount (₹)',
+                  Icons.currency_rupee,
+                  amount: true,
+                  tone: FinanceTone.neutral,
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                validator: (value) {
+                  if (noteOnly) return null;
+                  try {
+                    MoneyUtils.parseRupees(value ?? '', allowZero: false);
+                    return null;
+                  } on FormatException catch (error) {
+                    return error.message;
+                  }
+                },
+              ),
+            ),
+            if (state.isInitialLoading)
+              const LinearProgressIndicator(semanticsLabel: 'Loading accounts')
+            else if (!noteOnly && accounts.length < 2)
+              const Text('Two active accounts are required to transfer money.'),
+            if (noteOnly) ...[
+              Text('From: ${originalFrom?.name ?? 'Account unavailable'}'),
+              Text('To: ${originalTo?.name ?? 'Account unavailable'}'),
+              const Text('Only the note can be changed for this transfer.'),
+            ] else ...[
+              FinanceSurface(
+                compact: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 6,
+                  children: [
+                    _picker(
+                      label: 'From',
+                      accounts: accounts,
+                      id: _from,
+                      exclude: _to,
+                      locked: locked,
+                      select: (id) => setState(() => _from = id),
+                    ),
+                    _picker(
+                      label: 'To',
+                      accounts: accounts,
+                      id: _to,
+                      exclude: _from,
+                      locked: locked,
+                      select: (id) => setState(() => _to = id),
+                    ),
+                    if (from != null && to != null)
+                      OutlinedButton.icon(
+                        style: financeOutlineStyle(context),
+                        onPressed: locked
+                            ? null
+                            : () => setState(() {
+                                final source = _from;
+                                _from = _to;
+                                _to = source;
+                              }),
+                        icon: const Icon(Icons.swap_horiz),
+                        label: const Text('Swap accounts'),
+                      ),
+                  ],
+                ),
+              ),
+              if (!checking && !readFailed && from != null && to != null)
+                FinanceTransferBalances(
+                  fromId: from.id,
+                  toId: to.id,
+                  amount: _amount,
+                  original: original,
+                ),
+            ],
+            FinanceSurface(
+              compact: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 4,
+                children: [
+                  OutlinedButton.icon(
+                    style: financeOutlineStyle(context),
+                    onPressed: locked ? null : _pickDate,
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Text(
+                      'Transfer date · ${MaterialLocalizations.of(context).formatShortDate(_date)}',
+                    ),
+                  ),
+                  TextFormField(
+                    controller: _note,
+                    enabled: !_saving,
+                    onChanged: _onTextChanged,
+                    minLines: 1,
+                    maxLines: 4,
+                    decoration: financeFieldDecoration(
+                      context,
+                      'Note (optional)',
+                      Icons.notes_outlined,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (checking)
+              const LinearProgressIndicator(
+                semanticsLabel: 'Checking transfer references',
+              ),
+            if (readFailed)
+              TextButton(
+                onPressed: () => ref.invalidate(
+                  financeTransactionDependentsProvider(original!.id),
+                ),
+                child: const Text('Retry checking references'),
+              ),
+            if (_stale && !_missing)
+              TextButton(
+                onPressed: _saving ? null : () => _leave(reload: true),
+                child: const Text('Reload transfer'),
+              ),
+          ],
         ),
       ),
     );

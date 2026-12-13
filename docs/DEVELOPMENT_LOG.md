@@ -772,6 +772,18 @@ The release candidate is `life_saarthi_app/build/qa-91806/app-release.apk`, 60,4
 
 The change adds no API requests, Firestore operations, SQLite schema changes, dependencies or Firebase rules changes. Current balances use the existing scoped reads, and transfer typing and filter-sheet drafts require no extra balance or history reads. Larger-ledger performance and previously deferred quantitative measurements remain open. All original 9.17 physical cases and the [combined Android run](QA_ANDROID_9_18.md) remain pending.
 
+## 9.18.07 — Final Finance visual polish
+
+The dashboard leads with exact current balances for all active accounts and shows opening balances separately. Its aggregate reuses the account cards' session-scoped reads and reports loading, failed reads and values outside the supported range explicitly. Icon actions retain the existing destinations. History uses compact dated rows with category or transfer titles and directional amounts. The entry screens share restrained fields and a Save area that moves into the scroll on short viewports.
+
+After the unexpected shutdown, the working-tree edits and prior checkpoints were intact. The original focused run completed 436 Finance and session tests. The interrupted full-suite log stops at 437 tests and was kept separate. The recovery run completed all 675 Flutter tests with zero failures or skips. Analysis found zero issues, formatting passed on all 12 changed Dart files, and Git whitespace checks passed. The confirmed pre-shutdown isolated Firestore and Python runs passed 28 and 2 tests respectively.
+
+The release APK is `life_saarthi_app/build/qa-91807/app-release.apk`, 60,466,997 bytes. SHA-256 `61d8b50896c969be4f2e4790293b0442760a77bcb6e47aaba63c91b4ffa225a7`. APK Signature Scheme v2 verified with the existing Android Debug QA certificate. Package `com.lifesaarthi.app`, version `1.0.0` (code `1`), minimum API 24 and target API 36. ABIs are `arm64-v8a`, `armeabi-v7a` and `x86_64`. Material icon tree shaking reduced the font to 17,340 bytes. The release uses the production entry point and the screenshot fixture is absent. The existing Gradle and Android Gradle Plugin support warnings remain.
+
+The 13 actual emulator screenshots are packaged at `life_saarthi_app/build/qa-91807/finance-emulator-screenshots.zip`. They use an offline SQLite fixture on the Pixel 8 API 36 AVD and cover both layouts, populated and empty history, forms, advanced filters, dark mode and 320-pixel 2× text. The ₹43.27 transfer preview shows ₹1,44,795.98 and ₹1,585.77 before swapping, then ₹1,499.23 and ₹1,44,882.52 with the endpoints swapped. The keyboard capture shows Save above the keyboard. The fixture transfer remained uncommitted. The original emulator APK checksum, display size and density, theme, font scale, gesture navigation and airplane mode were verified before and after capture.
+
+There are no dependency, SQLite schema, Finance repository, Firebase rules or API changes. The [combined physical checklist](QA_ANDROID_9_18.md) remains pending, along with the prior device checksum limitation and deferred performance measurements.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

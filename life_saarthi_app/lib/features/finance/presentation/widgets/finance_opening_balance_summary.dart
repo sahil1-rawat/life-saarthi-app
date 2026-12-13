@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/finance_account.dart';
 import '../../utils/money_utils.dart';
+import '../providers/finance_transaction_figures_provider.dart';
 import 'finance_dashboard_colors.dart';
 
-class FinanceOpeningBalanceSummary extends StatelessWidget {
+class FinanceOpeningBalanceSummary extends ConsumerWidget {
   const FinanceOpeningBalanceSummary({
     super.key,
     required this.activeAccounts,
@@ -15,7 +17,7 @@ class FinanceOpeningBalanceSummary extends StatelessWidget {
   final int archivedCount;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = FinanceDashboardColors.of(context);
     // Check the final signed total so accounts can offset even large subtotals.
@@ -25,6 +27,20 @@ class FinanceOpeningBalanceSummary extends StatelessWidget {
     );
     final overflow = total.abs() > BigInt.from(MoneyUtils.maxAbsPaise);
     final amount = overflow ? null : MoneyUtils.formatPaise(total.toInt());
+    var current = BigInt.zero;
+    var loading = false;
+    final failed = <String>[];
+    for (final account in activeAccounts) {
+      final balance = ref.watch(financeCurrentBalanceProvider(account.id));
+      if (balance.isLoading) {
+        loading = true;
+      } else if (balance.asData case final data?) {
+        current += BigInt.from(data.value);
+      } else {
+        failed.add(account.id);
+      }
+    }
+    final currentOverflow = current.abs() > BigInt.from(MoneyUtils.maxAbsPaise);
     final detailStyle = theme.textTheme.bodySmall?.copyWith(
       color: FinanceDashboardColors.summaryDetail,
     );
@@ -33,27 +49,58 @@ class FinanceOpeningBalanceSummary extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.summary,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: theme.colorScheme.shadow.withValues(alpha: 0.12),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Total opening balance', style: detailStyle),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Total current balance', style: detailStyle),
+                ),
+                if (failed.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Retry current total',
+                    color: FinanceDashboardColors.summaryText,
+                    onPressed: () {
+                      for (final id in failed) {
+                        ref.invalidate(financeCurrentBalanceProvider(id));
+                      }
+                    },
+                    icon: const Icon(Icons.refresh, size: 19),
+                  ),
+              ],
+            ),
             const SizedBox(height: 4),
             Text(
-              amount ?? 'Total unavailable',
+              switch ((failed.isNotEmpty, loading, currentOverflow)) {
+                (true, _, _) => 'Current total unavailable',
+                (_, true, _) => 'Calculating balances…',
+                (_, _, true) => 'Current total outside supported range',
+                _ => MoneyUtils.formatPaise(current.toInt()),
+              },
+              key: const ValueKey('finance-current-total'),
               style: theme.textTheme.headlineSmall?.copyWith(
                 color: FinanceDashboardColors.summaryText,
                 fontWeight: FontWeight.w700,
               ),
+            ),
+            Text('Active accounts · All recorded activity', style: detailStyle),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Total opening balance', style: detailStyle),
+                Text(
+                  amount ?? 'Total unavailable',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: FinanceDashboardColors.summaryText,
+                  ),
+                ),
+              ],
             ),
             if (overflow) ...[
               const SizedBox(height: 4),
@@ -63,7 +110,6 @@ class FinanceOpeningBalanceSummary extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 10),
-            Text('Active accounts · All opening dates', style: detailStyle),
             Wrap(
               spacing: 16,
               runSpacing: 4,

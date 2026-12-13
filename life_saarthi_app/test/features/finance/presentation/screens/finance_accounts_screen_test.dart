@@ -114,8 +114,17 @@ Finder _inCard(String id, Finder child) =>
     find.descendant(of: find.byKey(ValueKey(id)), matching: child);
 
 Future<void> _selectLayout(WidgetTester tester, String label) async {
-  await tester.ensureVisible(find.byTooltip('$label view'));
-  await tester.tap(find.byTooltip('$label view'));
+  final control = find.byTooltip('$label view');
+  if (control.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      control,
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await tester.ensureVisible(control);
+  await tester.pumpAndSettle();
+  await tester.tap(control);
   await tester.pumpAndSettle();
 }
 
@@ -126,10 +135,52 @@ final _refreshButton = find.descendant(
 
 final _summary = find.byType(FinanceOpeningBalanceSummary);
 
-Finder _inSummary(String text) =>
-    find.descendant(of: _summary, matching: find.text(text));
+Finder _inSummary(String text) => find.descendant(
+  of: _summary,
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is Text &&
+        widget.key != const ValueKey('finance-current-total') &&
+        widget.data == text,
+  ),
+);
 
 void main() {
+  testWidgets(
+    'current total waits for every active balance and retries failures',
+    (tester) async {
+      final pending = Completer<int>();
+      final reads = <String>[];
+      var retry = false;
+      await _mount(
+        tester,
+        _AccountsRepository([
+          makeAccount('bank', balance: 300),
+          makeAccount('cash', name: 'Cash', balance: 500),
+          makeAccount('archived', name: 'Archived bank', archived: true),
+        ]),
+        balance: (id) async {
+          reads.add(id);
+          if (id == 'bank') return -129;
+          return retry ? 345 : pending.future;
+        },
+      );
+      final total = find.byKey(const ValueKey('finance-current-total'));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<Text>(total).data, 'Calculating balances…');
+      pending.completeError(StateError('Read failed'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(total).data, 'Current total unavailable');
+      expect(_inSummary('₹8.00'), findsOneWidget);
+      retry = true;
+      await tester.tap(find.byTooltip('Retry current total'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(total).data, '₹2.16');
+      expect(reads, ['bank', 'cash', 'cash']);
+    },
+  );
+
   testWidgets(
     'quick actions open the selected entry and show exact current separately',
     (tester) async {

@@ -468,18 +468,19 @@ class _FinanceTransactionsScreenState
                     ),
                   ],
                   error: (_, _) => [
-                    const Text('Unable to load transactions.'),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: () => ref.invalidate(provider),
-                        child: const Text('Retry'),
+                    FinanceSurface(
+                      compact: true,
+                      child: FinanceFeedback(
+                        message: 'Unable to load transactions.',
+                        actionLabel: 'Retry',
+                        onAction: () => ref.invalidate(provider),
                       ),
                     ),
                   ],
                   data: (page) => [
                     if (page.entries.isEmpty)
                       FinanceSurface(
+                        compact: true,
                         child: FinanceFeedback(
                           message: 'No transactions found',
                           actionLabel: _term.isNotEmpty
@@ -501,7 +502,7 @@ class _FinanceTransactionsScreenState
                             entry.transactionDate.toLocal(),
                           ))
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 14, 0, 6),
+                          padding: const EdgeInsets.fromLTRB(4, 12, 0, 4),
                           child: Semantics(
                             header: true,
                             child: Text(
@@ -595,43 +596,86 @@ class _TransactionRow extends StatelessWidget {
             : 'Received',
       _ => 'Transaction',
     };
+    final tone = switch (type) {
+      'Income' || 'Received' => FinanceTone.income,
+      'Expense' || 'Sent' => FinanceTone.expense,
+      _ => FinanceTone.neutral,
+    };
+    final paise = tone == FinanceTone.expense
+        ? -transaction.amountPaise
+        : transaction.amountPaise;
+    final sign = tone == FinanceTone.income ? '+' : '';
     final note = transaction.note;
+    final theme = Theme.of(context);
+    final secondary = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final title = Text(
+      transaction.isTransfer ? 'Account transfer' : category,
+      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+    );
+    final amount = Text(
+      '$type · $sign${MoneyUtils.formatPaise(paise)}',
+      style: theme.textTheme.titleSmall?.copyWith(
+        color: financeToneColor(context, tone),
+        fontWeight: FontWeight.w700,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
     return FinanceSurface(
-      child: Column(
+      compact: true,
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 4,
+        spacing: 8,
         children: [
-          Row(
-            children: [
-              FinanceIcon(
-                transaction.isTransfer
-                    ? Icons.swap_horiz
-                    : categoryIcon ?? Icons.category_outlined,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '$type · ${MoneyUtils.formatPaise(transaction.amountPaise)}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              IconButton(
-                tooltip: transaction.isTransfer
-                    ? 'Edit transfer'
-                    : 'Edit transaction',
-                onPressed: onEdit,
-                icon: const Icon(Icons.edit_outlined),
-              ),
-            ],
+          FinanceIcon(
+            transaction.isTransfer
+                ? Icons.swap_horiz
+                : categoryIcon ?? Icons.category_outlined,
+            tone: tone,
           ),
-          if (destination case final to?) ...[
-            Text('From: $account'),
-            Text('To: $to'),
-          ] else ...[
-            Text(account),
-            Text(category),
-          ],
-          if (note != null && note.isNotEmpty) Text(note),
+          Expanded(
+            child: Column(
+              spacing: 2,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final horizontal =
+                        constraints.maxWidth >= 250 &&
+                        MediaQuery.textScalerOf(context).scale(16) <= 20;
+                    return horizontal
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 8,
+                            children: [
+                              Expanded(child: title),
+                              Flexible(child: amount),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 2,
+                            children: [title, amount],
+                          );
+                  },
+                ),
+                Text(
+                  destination == null ? account : '$account → $destination',
+                  style: secondary,
+                ),
+                if (note != null && note.isNotEmpty)
+                  Text(note, style: secondary),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: transaction.isTransfer
+                ? 'Edit transfer'
+                : 'Edit transaction',
+            onPressed: onEdit,
+            icon: const Icon(Icons.edit_outlined, size: 19),
+          ),
         ],
       ),
     );

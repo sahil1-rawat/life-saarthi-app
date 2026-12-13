@@ -652,7 +652,7 @@ void main() {
     await tester.tap(retry);
     await tester.pumpAndSettle();
     expect(repo.saves, hasLength(2));
-    expect(find.text('Sent · ₹1.29'), findsOneWidget);
+    expect(find.text('Sent · -₹1.29'), findsOneWidget);
   });
 
   testWidgets(
@@ -1052,7 +1052,7 @@ void main() {
       await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(repo.saves, hasLength(2));
-      expect(find.text('Income · ₹1.23'), findsOneWidget);
+      expect(find.text('Income · +₹1.23'), findsOneWidget);
       expect(find.text('Fixture note'), findsOneWidget);
     },
   );
@@ -1109,7 +1109,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(FinanceTransactionsScreen), findsOneWidget);
       expect(repo.requestedAccountIds, [null]);
-      expect(find.text('Expense · ₹1.25'), findsOneWidget);
+      expect(find.text('Expense · -₹1.25'), findsOneWidget);
       expect(find.text('Old wallet (archived)'), findsOneWidget);
       expect(find.text('Old category (archived)'), findsOneWidget);
       expect(find.text('Dec 12, 2026'), findsOneWidget);

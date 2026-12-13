@@ -1,5 +1,52 @@
 import 'package:flutter/material.dart';
 
+enum FinanceTone { income, expense, neutral }
+
+Color financeToneColor(BuildContext context, FinanceTone tone) {
+  final theme = Theme.of(context);
+  return switch (tone) {
+    FinanceTone.income =>
+      theme.brightness == Brightness.dark
+          ? const Color(0xFF8CDBC2)
+          : const Color(0xFF00634C),
+    FinanceTone.expense => theme.colorScheme.error,
+    FinanceTone.neutral => theme.colorScheme.onSurface,
+  };
+}
+
+class FinanceQuickAction extends StatelessWidget {
+  const FinanceQuickAction({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.tone = FinanceTone.neutral,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final FinanceTone tone;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      minimumSize: const Size(62, 48),
+      foregroundColor: financeToneColor(context, tone),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        FinanceIcon(icon, tone: tone),
+        Text(label),
+      ],
+    ),
+  );
+}
+
 abstract final class FinanceSpacing {
   static const small = 8.0;
   static const medium = 12.0;
@@ -14,47 +61,49 @@ ButtonStyle financeOutlineStyle(BuildContext context) =>
 InputDecoration financeFieldDecoration(
   BuildContext context,
   String label,
-  IconData icon,
-) {
+  IconData icon, {
+  bool amount = false,
+  FinanceTone tone = FinanceTone.neutral,
+}) {
   final colors = Theme.of(context).colorScheme;
+  final accent = financeToneColor(context, tone);
   return InputDecoration(
     labelText: label,
-    prefixIcon: Icon(icon, size: 20),
-    filled: true,
-    fillColor: colors.surfaceContainerLow,
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(FinanceSpacing.medium),
+    prefixIcon: Icon(icon, size: amount ? 26 : 20, color: accent),
+    floatingLabelStyle: TextStyle(color: accent),
+    errorMaxLines: 3,
+    border: UnderlineInputBorder(
+      borderSide: BorderSide(color: colors.outlineVariant),
+    ),
+    enabledBorder: UnderlineInputBorder(
+      borderSide: BorderSide(color: colors.outlineVariant),
+    ),
+    focusedBorder: UnderlineInputBorder(
+      borderSide: BorderSide(color: accent, width: 2),
     ),
   );
 }
 
 class FinanceSurface extends StatelessWidget {
-  const FinanceSurface({
-    super.key,
-    required this.child,
-    this.emphasized = false,
-  });
+  const FinanceSurface({super.key, required this.child, this.compact = false});
 
   final Widget child;
-  final bool emphasized;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: emphasized
-            ? colors.secondaryContainer
-            : colors.surfaceContainerLow,
-        border: Border.all(color: colors.outlineVariant),
+        color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(FinanceSpacing.large),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(FinanceSpacing.large),
+        padding: EdgeInsets.all(
+          compact ? FinanceSpacing.medium : FinanceSpacing.large,
+        ),
         child: DefaultTextStyle.merge(
-          style: TextStyle(
-            color: emphasized ? colors.onSecondaryContainer : colors.onSurface,
-          ),
+          style: TextStyle(color: colors.onSurface),
           child: child,
         ),
       ),
@@ -84,9 +133,10 @@ class FinanceAmount extends StatelessWidget {
 }
 
 class FinanceIcon extends StatelessWidget {
-  const FinanceIcon(this.icon, {super.key});
+  const FinanceIcon(this.icon, {super.key, this.tone = FinanceTone.neutral});
 
   final IconData icon;
+  final FinanceTone tone;
 
   @override
   Widget build(BuildContext context) {
@@ -94,12 +144,12 @@ class FinanceIcon extends StatelessWidget {
     return ExcludeSemantics(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.secondaryContainer,
+          color: colors.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(FinanceSpacing.medium),
         ),
         child: Padding(
           padding: const EdgeInsets.all(FinanceSpacing.small),
-          child: Icon(icon, color: colors.onSecondaryContainer, size: 20),
+          child: Icon(icon, color: financeToneColor(context, tone), size: 20),
         ),
       ),
     );
@@ -133,5 +183,71 @@ class FinanceFeedback extends StatelessWidget {
           child: Text(label),
         ),
     ],
+  );
+}
+
+class FinanceFormLayout extends StatelessWidget {
+  const FinanceFormLayout({
+    super.key,
+    required this.formKey,
+    required this.children,
+    required this.action,
+    this.message,
+  });
+
+  final GlobalKey<FormState> formKey;
+  final List<Widget> children;
+  final Widget action;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 600),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final hasFooter =
+                constraints.maxHeight >=
+                MediaQuery.textScalerOf(context).scale(16) * 25;
+            final submit = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                if (message case final error?) FinanceFeedback(message: error),
+                action,
+              ],
+            );
+            return Column(
+              children: [
+                Expanded(
+                  child: Form(
+                    key: formKey,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 10,
+                        children: [...children, if (!hasFooter) submit],
+                      ),
+                    ),
+                  ),
+                ),
+                if (hasFooter)
+                  Material(
+                    color: Theme.of(context).colorScheme.surfaceContainerLow,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: submit,
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
   );
 }

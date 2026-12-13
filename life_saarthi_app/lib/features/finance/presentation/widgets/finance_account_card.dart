@@ -125,7 +125,7 @@ class FinanceAccountCard extends ConsumerWidget {
       children: [
         Text(
           account.name,
-          style: theme.textTheme.titleSmall?.copyWith(
+          style: theme.textTheme.titleMedium?.copyWith(
             color: colors.text,
             fontWeight: FontWeight.w700,
           ),
@@ -198,9 +198,9 @@ class FinanceAccountCard extends ConsumerWidget {
                 ),
                 Text(
                   MoneyUtils.formatPaise(account.openingBalancePaise),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: colors.text,
-                    fontWeight: FontWeight.w700,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.detail,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                   textAlign: horizontal ? TextAlign.end : TextAlign.start,
                 ),

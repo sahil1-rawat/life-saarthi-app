@@ -566,6 +566,11 @@ void main() {
       expect(find.byType(AddFinanceAccountScreen), findsNothing);
       _expectSuccessToast();
       expect(find.text('Unable to refresh accounts.'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Committed account'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Committed account'), findsOneWidget);
     },
   );

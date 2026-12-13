@@ -491,19 +491,22 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
               (FinanceTransactionType.expense, 'Expense', Icons.north_east),
               (FinanceTransactionType.transfer, 'Transfer', Icons.swap_horiz),
             ])
-              OutlinedButton.icon(
-                style: financeOutlineStyle(context),
+              FinanceQuickAction(
                 onPressed: _openingTransactions ? null : () => _openEntry(type),
-                icon: Icon(icon, size: 18),
-                label: Text(label),
+                icon: icon,
+                label: label,
+                tone: switch (type) {
+                  FinanceTransactionType.income => FinanceTone.income,
+                  FinanceTransactionType.expense => FinanceTone.expense,
+                  _ => FinanceTone.neutral,
+                },
               ),
             Tooltip(
               message: 'Transactions',
-              child: OutlinedButton.icon(
-                style: financeOutlineStyle(context),
+              child: FinanceQuickAction(
                 onPressed: _openingTransactions ? null : _openTransactions,
-                icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                label: const Text('History'),
+                icon: Icons.receipt_long_outlined,
+                label: 'History',
               ),
             ),
           ],

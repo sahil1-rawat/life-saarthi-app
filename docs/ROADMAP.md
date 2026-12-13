@@ -8,7 +8,7 @@ Each approved sub-step closes with host verification and a local implementation 
 
 ### 9.18 — Finance Account Transfers
 
-The combined 9.17–9.18 [Android device run](QA_ANDROID_9_18.md) is pending. Use the refined 9.18.06 release and host checksum in the [development log](DEVELOPMENT_LOG.md#91806--final-host-and-android-release). The original 9.18 host release remains part of the QA history.
+The combined 9.17–9.18 [Android device run](QA_ANDROID_9_18.md) is pending. Use the final 9.18.07 release and host checksum in the [development log](DEVELOPMENT_LOG.md#91807--final-finance-visual-polish). Earlier 9.18 releases remain part of the QA history.
 
 - [x] 9.18.01 — Atomic transfer creation.
 - [x] 9.18.02 — Balances, history and summaries.
@@ -16,6 +16,7 @@ The combined 9.17–9.18 [Android device run](QA_ANDROID_9_18.md) is pending. Us
 - [x] 9.18.04 — Safe transfer editing.
 - [x] 9.18.05 — Integration and parent QA.
 - [x] 9.18.06 — Premium Finance UI/UX redesign and financial date validation. Host verification and Android emulator visual review passed. Physical verification remains pending at the combined gate.
+- [x] 9.18.07 — Final Finance visual polish. Host verification, emulator capture, and release APK verification passed. Physical verification remains pending at the combined gate.
 
 ### 9.17 — Finance Transaction Management UI
 

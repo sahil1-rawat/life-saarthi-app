@@ -104,7 +104,15 @@ void _expectSummary(int paise, {required int active, required int archived}) {
     'Archived accounts: $archived',
   ]) {
     expect(
-      find.descendant(of: summary, matching: find.text(label)),
+      find.descendant(
+        of: summary,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              widget.key != const ValueKey('finance-current-total') &&
+              widget.data == label,
+        ),
+      ),
       findsOneWidget,
     );
   }
@@ -280,7 +288,7 @@ void main() {
       await _enter(tester, 'Amount (₹)', '1.29');
       await _enter(tester, 'Note (optional)', 'Reserve % allocation');
       await _tap(tester, find.text('Save Transfer'));
-      expect(find.text('Sent · ₹1.29'), findsOneWidget);
+      expect(find.text('Sent · -₹1.29'), findsOneWidget);
       expect(find.text('₹8.71'), findsOneWidget);
       final original = (await harness.rows(
         FinanceSchema.transactionsTable,
@@ -321,7 +329,7 @@ void main() {
       });
       await harness.mount(tester);
       await _tap(tester, find.byTooltip('Transaction history for QA Cash'));
-      expect(find.text('Received · ₹2.39'), findsOneWidget);
+      expect(find.text('Received · +₹2.39'), findsOneWidget);
       expect(find.text('Reserve % allocation'), findsOneWidget);
       expect(
         (await harness.rows(FinanceSchema.transactionsTable)).single,
@@ -414,7 +422,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       await _settle(tester);
       expect(find.text('Train % pass'), findsOneWidget);
-      expect(find.text('Expense · ₹2.39'), findsNWidgets(2));
+      expect(find.text('Expense · ₹2.39'), findsOneWidget);
+      expect(find.text('Expense · -₹2.39'), findsOneWidget);
       final repository = harness.container.read(
         financeTransactionRepositoryProvider,
       );

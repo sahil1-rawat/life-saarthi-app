@@ -34,6 +34,7 @@ class FinanceTransactionFigures extends ConsumerWidget {
 
     if (totals == null && balance == null) return const SizedBox.shrink();
     return FinanceSurface(
+      compact: true,
       child: Column(
         spacing: 4,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,8 +92,20 @@ class FinanceTransactionFigures extends ConsumerWidget {
                 spacing: 16,
                 runSpacing: 4,
                 children: [
-                  Text('Income · ${_total(summary.incomePaise)}'),
-                  Text('Expense · ${_total(summary.expensePaise)}'),
+                  Text(
+                    'Income · ${_total(summary.incomePaise)}',
+                    style: style?.copyWith(
+                      color: financeToneColor(context, FinanceTone.income),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    'Expense · ${_total(summary.expensePaise)}',
+                    style: style?.copyWith(
+                      color: financeToneColor(context, FinanceTone.expense),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ],
               ),
               loading: () => const LinearProgressIndicator(
