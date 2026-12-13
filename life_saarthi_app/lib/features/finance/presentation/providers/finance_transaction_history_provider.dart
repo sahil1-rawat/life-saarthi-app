@@ -12,6 +12,14 @@ final financeTransactionDependentsProvider = FutureProvider.autoDispose
       retry: (_, _) => null,
     );
 
+final financeDeletedHistoryProvider = FutureProvider.autoDispose
+    .family<FinanceTransactionPage, FinanceTransactionCursor?>(
+      (ref, cursor) => ref
+          .watch(financeTransactionRepositoryProvider)
+          .getDeletedHistory(after: cursor),
+      retry: (_, _) => null,
+    );
+
 typedef FinanceTransactionHistoryFilters = ({
   String? accountId,
   String? categoryId,

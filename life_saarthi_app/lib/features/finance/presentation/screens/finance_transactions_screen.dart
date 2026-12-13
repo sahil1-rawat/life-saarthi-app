@@ -4,20 +4,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/session/user_session_lifecycle.dart';
+import '../../../../core/widgets/layout/responsive_alert_dialog.dart';
 import '../../data/models/finance_enums.dart';
 import '../../data/models/finance_transaction.dart';
+import '../../data/models/finance_transaction_error.dart';
 import '../../data/repositories/finance_transaction_repository.dart';
+import '../../utils/finance_date_utils.dart';
 import '../../utils/money_utils.dart';
 import '../providers/finance_account_notifier.dart';
 import '../providers/finance_category_notifier.dart';
 import '../providers/finance_transaction_figures_provider.dart';
 import '../providers/finance_transaction_history_provider.dart';
+import '../providers/finance_transaction_repository_provider.dart';
 import '../widgets/finance_dashboard_colors.dart';
 import '../widgets/finance_category_icons.dart';
 import '../widgets/finance_transaction_figures.dart';
 import '../widgets/finance_ui.dart';
 import 'finance_transaction_form_screen.dart';
 import 'finance_transfer_form_screen.dart';
+import 'finance_trashed_transactions_screen.dart';
 
 enum _AddTransactionAction { ordinary, transfer }
 
@@ -36,6 +41,8 @@ class _FinanceTransactionsScreenState
   FinanceTransactionCursor? _cursor;
   bool _formOpen = false;
   String? _saveMessage;
+  bool _deleting = false;
+  bool _recoveryOpen = false;
   final _search = TextEditingController();
   Timer? _searchDebounce;
   String _term = '';
@@ -44,6 +51,8 @@ class _FinanceTransactionsScreenState
   FinanceTransactionType? _filterType;
   DateTimeRange? _range;
   bool _rangeOpen = false;
+
+  bool get _actionOpen => _formOpen || _rangeOpen || _deleting || _recoveryOpen;
 
   FinanceTransactionHistoryFilters get _filters {
     final end = _range?.end;
@@ -88,7 +97,7 @@ class _FinanceTransactionsScreenState
     Map<String, String> categories,
   ) async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
-    if (_rangeOpen || _formOpen || lifecycle.isClosing) return;
+    if (_actionOpen || lifecycle.isClosing) return;
     _rangeOpen = true;
     FocusScope.of(context).unfocus();
     try {
@@ -325,7 +334,7 @@ class _FinanceTransactionsScreenState
     bool isTransfer = false,
   }) async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
-    if (_formOpen || _rangeOpen || lifecycle.isClosing) return;
+    if (_actionOpen || lifecycle.isClosing) return;
     _formOpen = true;
     FocusScope.of(context).unfocus();
     try {
@@ -384,6 +393,95 @@ class _FinanceTransactionsScreenState
     }
   }
 
+  Future<void> _openRecentlyDeleted() async {
+    final lifecycle = ref.read(userSessionLifecycleProvider);
+    if (_actionOpen || lifecycle.isClosing) return;
+    _recoveryOpen = true;
+    FocusScope.of(context).unfocus();
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => const FinanceTrashedTransactionsScreen(),
+        ),
+      );
+    } finally {
+      _recoveryOpen = false;
+    }
+  }
+
+  Future<void> _delete(FinanceTransaction entry) async {
+    final lifecycle = ref.read(userSessionLifecycleProvider);
+    if (_actionOpen || lifecycle.isClosing) return;
+    setState(() {
+      _deleting = true;
+      _saveMessage = null;
+    });
+    FocusScope.of(context).unfocus();
+    try {
+      final futureDate = FinanceDateUtils.isAfterLocalToday(
+        entry.transactionDate.toLocal(),
+        ref.read(financeTransactionClockProvider)(),
+      );
+      final confirmed = await showDialog<bool>(
+        context: context,
+        useRootNavigator: false,
+        builder: (dialogContext) => ResponsiveAlertDialog(
+          title: Text(
+            entry.isTransfer ? 'Delete transfer?' : 'Delete transaction?',
+          ),
+          content: Text(
+            futureDate
+                ? 'This entry will move to Recently Deleted. You can restore it on or after its recorded date.'
+                : 'This entry will move to Recently Deleted and its effect on balances and totals will be removed.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted || lifecycle.isClosing) return;
+      final deleted = await ref
+          .read(financeTransactionRepositoryProvider)
+          .deleteTransaction(entry.id, expectedUpdatedAt: entry.updatedAt);
+      if (!mounted || lifecycle.isClosing) return;
+      setState(() {
+        _cursor = null;
+        _saveMessage = 'Moved to Recently Deleted.';
+      });
+      refreshAfterTransactionRecovery(ref, deleted);
+    } on FinanceTransactionError catch (error) {
+      if (!mounted || lifecycle.isClosing) return;
+      setState(() {
+        _saveMessage = switch (error.issue) {
+          FinanceTransactionIssue.referenced =>
+            'This entry has related records and cannot be deleted.',
+          FinanceTransactionIssue.stale ||
+          FinanceTransactionIssue.deleted ||
+          FinanceTransactionIssue.missing =>
+            'This entry changed. Review the refreshed history before trying again.',
+          _ => 'Could not delete this entry. Try again.',
+        };
+      });
+      if (error.issue == FinanceTransactionIssue.stale ||
+          error.issue == FinanceTransactionIssue.deleted ||
+          error.issue == FinanceTransactionIssue.missing) {
+        ref.invalidate(financeTransactionHistoryProvider);
+      }
+    } catch (_) {
+      if (!mounted || lifecycle.isClosing) return;
+      setState(() => _saveMessage = 'Could not delete this entry. Try again.');
+    } finally {
+      if (mounted && !lifecycle.isClosing) setState(() => _deleting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final request = (filters: _filters, cursor: _cursor);
@@ -413,11 +511,17 @@ class _FinanceTransactionsScreenState
     };
     final colors = FinanceDashboardColors.of(context);
 
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(
         title: const Text('Transactions'),
         actions: [
+          IconButton(
+            tooltip: 'Recently Deleted',
+            onPressed: _deleting ? null : _openRecentlyDeleted,
+            icon: const Icon(Icons.restore_from_trash_outlined),
+          ),
           PopupMenuButton<_AddTransactionAction>(
+            enabled: !_deleting,
             tooltip: 'Add transaction',
             icon: const Icon(Icons.add),
             onSelected: (action) =>
@@ -522,6 +626,7 @@ class _FinanceTransactionsScreenState
                             original: entry,
                             isTransfer: entry.isTransfer,
                           ),
+                          onDelete: _deleting ? null : () => _delete(entry),
                           destination: entry.isTransfer
                               ? accountNames[entry.destinationAccountId] ??
                                     'Account unavailable'
@@ -560,6 +665,7 @@ class _FinanceTransactionsScreenState
         ),
       ),
     );
+    return PopScope(canPop: !_deleting, child: scaffold);
   }
 }
 
@@ -570,6 +676,7 @@ class _TransactionRow extends StatelessWidget {
     required this.account,
     required this.category,
     required this.onEdit,
+    required this.onDelete,
     this.categoryIcon,
     this.destination,
     this.scopedAccountId,
@@ -579,6 +686,7 @@ class _TransactionRow extends StatelessWidget {
   final String account;
   final String category;
   final VoidCallback onEdit;
+  final VoidCallback? onDelete;
   final IconData? categoryIcon;
   final String? destination;
   final String? scopedAccountId;
@@ -675,6 +783,13 @@ class _TransactionRow extends StatelessWidget {
                 : 'Edit transaction',
             onPressed: onEdit,
             icon: const Icon(Icons.edit_outlined, size: 19),
+          ),
+          IconButton(
+            tooltip: transaction.isTransfer
+                ? 'Delete transfer'
+                : 'Delete transaction',
+            onPressed: onDelete,
+            icon: const Icon(Icons.delete_outline, size: 19),
           ),
         ],
       ),

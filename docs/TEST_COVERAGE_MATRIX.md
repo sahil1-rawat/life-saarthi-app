@@ -39,6 +39,8 @@ Step 9.19.01 adds v7 transaction trash storage. SQLite fixtures cover fresh crea
 
 Step 9.19.02 covers deletion and restoration of income, expenses and transfers in real SQLite, including exact balances and totals, chronological trash pagination, historical dependents, archived references, legacy future dates, opening-balance protection, and stale versions. The host fixtures use disposable databases. Android migration and UI verification are still pending.
 
+Step 9.19.03 widget coverage exercises cancellation, suppression of duplicate delete actions while SQLite is pending, recovery through Recently Deleted, and a committed restore followed by a failed refresh and a read-only retry. A narrow dark layout at 2× text verifies that the future-date restriction is visible before confirmation. The existing history, filtering, pagination, and session regressions remain in the suite.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

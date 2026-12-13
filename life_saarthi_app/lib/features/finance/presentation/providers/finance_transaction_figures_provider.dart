@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/models/finance_transaction.dart';
 import '../../data/repositories/finance_transaction_repository.dart';
 import 'finance_transaction_history_provider.dart';
 import 'finance_transaction_repository_provider.dart';
@@ -26,3 +27,13 @@ final financeTransactionSummaryProvider = FutureProvider.autoDispose
           ),
       retry: (_, _) => null,
     );
+
+void refreshAfterTransactionRecovery(WidgetRef ref, FinanceTransaction entry) {
+  ref.invalidate(financeTransactionHistoryProvider);
+  ref.invalidate(financeDeletedHistoryProvider);
+  if (!entry.isTransfer) ref.invalidate(financeTransactionSummaryProvider);
+  ref.invalidate(financeCurrentBalanceProvider(entry.accountId));
+  if (entry.destinationAccountId case final destination?) {
+    ref.invalidate(financeCurrentBalanceProvider(destination));
+  }
+}

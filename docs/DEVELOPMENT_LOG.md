@@ -796,6 +796,12 @@ Recoverable deletion uses a single version-checked ledger write. Deleted rows st
 
 Host verification passed 207 focused and 678 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.19.03 — Recently Deleted and transaction history
+
+Transaction history now confirms deletion, warns about restoration of future-dated entries and links to a session-scoped Recently Deleted screen. Recovery reads bounded pages, keeps original references visible and refreshes history and affected balances after commit. Widget coverage exercises cancellation, duplicate action guards, read-only retry after a commit and the future-date warning at 2× text in a narrow dark layout. Physical verification remains pending.
+
+Host verification passed 44 focused and 680 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

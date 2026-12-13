@@ -16,6 +16,7 @@ import 'package:life_saarthi_app/features/finance/presentation/providers/finance
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_transaction_repository_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_transactions_screen.dart';
+import 'package:life_saarthi_app/features/finance/utils/finance_date_utils.dart';
 
 final _date = DateTime(2026, 12, 12);
 
@@ -142,6 +143,66 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
   FinanceTransactionError? balanceError;
   int summaryReads = 0;
   bool failHistoryAfterSave = false;
+  bool failTrash = false;
+  bool failRefreshAfterRestore = false;
+  final trashed = <FinanceTransaction>[];
+  final deletedVersions = <DateTime>[];
+  final restoredVersions = <DateTime>[];
+  Completer<void>? deleteGate;
+
+  @override
+  Future<FinanceTransaction> deleteTransaction(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) async {
+    deletedVersions.add(expectedUpdatedAt);
+    await deleteGate?.future;
+    if (referenced) {
+      throw const FinanceTransactionError(FinanceTransactionIssue.referenced);
+    }
+    final item = entries.singleWhere((entry) => entry.id == id);
+    final result = FinanceTransaction.fromMap({
+      ...item.toMap(),
+      'deleted_at_ms': _date.millisecondsSinceEpoch,
+      'updated_at_ms': item.updatedAt.millisecondsSinceEpoch + 1,
+    });
+    entries.remove(item);
+    trashed.add(result);
+    return result;
+  }
+
+  @override
+  Future<FinanceTransactionPage> getDeletedHistory({
+    FinanceTransactionCursor? after,
+    int limit = 50,
+  }) async {
+    if (failTrash) throw StateError('fixture unavailable');
+    return _Page(trashed.toList());
+  }
+
+  @override
+  Future<FinanceTransaction> restoreTransaction(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) async {
+    restoredVersions.add(expectedUpdatedAt);
+    final item = trashed.singleWhere((entry) => entry.id == id);
+    if (FinanceDateUtils.isAfterLocalToday(
+      item.transactionDate.toLocal(),
+      _date,
+    )) {
+      throw const FinanceTransactionError(FinanceTransactionIssue.futureDate);
+    }
+    final result = FinanceTransaction.fromMap({
+      ...item.toMap(),
+      'deleted_at_ms': null,
+      'updated_at_ms': item.updatedAt.millisecondsSinceEpoch + 1,
+    });
+    trashed.remove(item);
+    entries.add(result);
+    if (failRefreshAfterRestore) failTrash = true;
+    return result;
+  }
 
   @override
   Future<int> getAccountBalancePaise(String accountId) async {
@@ -298,6 +359,119 @@ Future<void> _mount(
 );
 
 void main() {
+  testWidgets(
+    'delete confirms once and committed recovery retries only the read',
+    (tester) async {
+      final original = FinanceTransaction(
+        id: 'trash-row',
+        accountId: 'cash',
+        categoryId: 'Groceries',
+        type: FinanceTransactionType.expense,
+        amountPaise: 300,
+        transactionDate: _date,
+        createdAt: _date,
+        updatedAt: _date,
+        note: 'Keep this original note',
+      );
+      final repo = _Transactions()
+        ..entries = [original]
+        ..deleteGate = Completer<void>()
+        ..failRefreshAfterRestore = true;
+      await _mount(tester, repo, const FinanceTransactionsScreen());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Delete transaction'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(repo.deletedVersions, isEmpty);
+      await tester.tap(find.byTooltip('Delete transaction'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(repo.deletedVersions, [original.updatedAt]);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is IconButton &&
+                    widget.tooltip == 'Delete transaction',
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      repo.deleteGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Moved to Recently Deleted.'), findsOneWidget);
+      expect(find.text('Keep this original note'), findsNothing);
+      await tester.tap(find.byTooltip('Recently Deleted'));
+      await tester.pumpAndSettle();
+      expect(find.text('All accounts'), findsOneWidget);
+      expect(find.text('Keep this original note'), findsOneWidget);
+      final deletedVersion = repo.trashed.single.updatedAt;
+      await tester.tap(find.text('Restore'));
+      await tester.pumpAndSettle();
+      expect(find.text('Transaction restored.'), findsOneWidget);
+      expect(find.text('Could not load Recently Deleted.'), findsOneWidget);
+      repo.failTrash = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('No deleted transactions.'), findsOneWidget);
+      expect(repo.restoredVersions, [deletedVersion]);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Keep this original note'), findsOneWidget);
+      expect(repo.entries.single.id, original.id);
+    },
+  );
+
+  testWidgets(
+    'legacy future deletions warn before confirmation on a narrow screen',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final future = DateTime(2027, 1, 15);
+      final repo = _Transactions()
+        ..entries = [
+          FinanceTransaction(
+            id: 'previously-future',
+            accountId: 'cash',
+            categoryId: 'Groceries',
+            type: FinanceTransactionType.expense,
+            amountPaise: 300,
+            transactionDate: future,
+            createdAt: _date,
+            updatedAt: _date,
+          ),
+        ];
+      await _mount(
+        tester,
+        repo,
+        const FinanceTransactionsScreen(),
+        theme: ThemeData.dark(),
+        textScale: 2,
+        longLabels: true,
+      );
+      await tester.pumpAndSettle();
+      final delete = find.byTooltip('Delete transaction');
+      await tester.dragUntilVisible(
+        delete,
+        find.byType(ListView),
+        const Offset(0, -200),
+      );
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('on or after its recorded date'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      expect(repo.deletedVersions, isEmpty);
+    },
+  );
   for (final (width, height, scale, mode) in [
     (360.0, 680.0, 1.0, Brightness.light),
     (390.0, 650.0, 2.0, Brightness.dark),
