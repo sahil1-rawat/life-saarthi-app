@@ -535,7 +535,7 @@ class FinanceTransactionRepository {
     );
   }
 
-  /// Derives the ordinary ledger balance from a single SQLite snapshot.
+  /// Derives the ledger balance, including transfers, from one SQLite snapshot.
   Future<int> getAccountBalancePaise(String accountId) async {
     _requireNonblankId(accountId, 'accountId');
     return _runOperation(

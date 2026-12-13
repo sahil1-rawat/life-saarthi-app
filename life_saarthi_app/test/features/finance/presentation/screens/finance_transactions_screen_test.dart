@@ -298,6 +298,51 @@ Future<void> _mount(
 );
 
 void main() {
+  for (final (theme, size) in [
+    (ThemeData.light(), const Size(320, 540)),
+    (ThemeData.dark(), const Size(680, 360)),
+  ]) {
+    testWidgets(
+      'transfer form is reachable at 2× in ${theme.brightness.name}',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final repo = _Transactions()..transferReady = true;
+        await _mount(
+          tester,
+          repo,
+          const FinanceTransactionsScreen(accountId: 'cash'),
+          theme: theme,
+          textScale: 2,
+          longLabels: true,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Add transaction'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Transfer money'));
+        await tester.pumpAndSettle();
+        expect(find.text(_longAccount), findsOneWidget);
+        final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
+        await tester.ensureVisible(amount);
+        await tester.enterText(amount, '1.29');
+        tester.view.viewInsets = const FakeViewPadding(bottom: 115);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        final save = find.text('Save transfer');
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        expect(tester.getBottomRight(save).dy, lessThan(size.height - 115));
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(find.text('Choose an active account.'), findsOneWidget);
+        expect(repo.saves, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'stale transfer edit needs reload and swap preserves the recorded instant',
     (tester) async {
@@ -426,6 +471,7 @@ void main() {
       findsOneWidget,
     );
     repo.failSave = false;
+    repo.failHistoryAfterSave = true;
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(repo.saves.map((row) => row.id), [
@@ -434,6 +480,13 @@ void main() {
     ]);
     expect(repo.entries.single.amountPaise, 129);
     expect(find.text('Transfer saved.'), findsOneWidget);
+    expect(find.text('Unable to load transactions.'), findsOneWidget);
+    repo.failHistory = false;
+    final retry = find.text('Retry');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(repo.saves, hasLength(2));
     expect(find.text('Sent · ₹1.29'), findsOneWidget);
   });
 

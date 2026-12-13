@@ -248,6 +248,98 @@ void main() {
   }
 
   financeTest(
+    'transfer persists through search, endpoint edits, offline reopen and user isolation',
+    (tester) async {
+      await harness.mount(tester);
+      await harness.repository.createAccount(
+        makeAccount('bank', name: 'QA Bank', balance: 1000),
+      );
+      await harness.repository.createAccount(
+        makeAccount(
+          'wallet',
+          name: 'QA Wallet',
+          balance: 3000,
+        ).copyWith(type: FinanceAccountType.wallet),
+      );
+      await harness.repository.createAccount(
+        makeAccount(
+          'cash',
+          name: 'QA Cash',
+          balance: 200,
+        ).copyWith(type: FinanceAccountType.cash),
+      );
+      await harness.container
+          .read(financeAccountNotifierProvider.notifier)
+          .refresh();
+      await _settle(tester);
+      await _tap(tester, find.byTooltip('Transaction history for QA Bank'));
+      await _tap(tester, find.byTooltip('Add transaction'));
+      await _tap(tester, find.text('Transfer money'));
+      await _tap(tester, find.byType(DropdownButtonFormField<String>).last);
+      await _tap(tester, find.text('QA Wallet').last);
+      await _enter(tester, 'Amount (₹)', '1.29');
+      await _enter(tester, 'Note (optional)', 'Reserve % allocation');
+      await _tap(tester, find.text('Save transfer'));
+      expect(find.text('Sent · ₹1.29'), findsOneWidget);
+      expect(find.text('₹8.71'), findsOneWidget);
+      final original = (await harness.rows(
+        FinanceSchema.transactionsTable,
+      )).single;
+      expect(original['category_id'], isNull);
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Transfer'));
+      await _enter(tester, 'Search transactions', 'RESERVE %');
+      await tester.pump(const Duration(milliseconds: 350));
+      await _settle(tester);
+      expect(find.text('Reserve % allocation'), findsOneWidget);
+      expect(find.text('Filtered totals'), findsNothing);
+      await _tap(tester, find.byTooltip('Edit transfer'));
+      await _tap(tester, find.text('Swap accounts'));
+      await _tap(tester, find.byType(DropdownButtonFormField<String>).last);
+      await _tap(tester, find.text('QA Cash').last);
+      await _enter(tester, 'Amount (₹)', '2.39');
+      await _tap(tester, find.text('Save transfer'));
+      expect(find.text('Transfer updated.'), findsOneWidget);
+      expect(find.text('₹10.00'), findsOneWidget);
+      final edited = (await harness.rows(
+        FinanceSchema.transactionsTable,
+      )).single;
+      expect(edited['id'], original['id']);
+      expect(edited['transaction_date_ms'], original['transaction_date_ms']);
+      expect(edited['created_at_ms'], original['created_at_ms']);
+      expect(edited['account_id'], 'wallet');
+      expect(edited['destination_account_id'], 'cash');
+      final repo = harness.container.read(financeTransactionRepositoryProvider);
+      expect(await repo.getAccountBalancePaise('bank'), 1000);
+      expect(await repo.getAccountBalancePaise('wallet'), 2761);
+      expect(await repo.getAccountBalancePaise('cash'), 439);
+      expect(await repo.getSummary(), (incomePaise: 0, expensePaise: 0));
+
+      await harness.unmount(tester);
+      harness = _FinanceHarness(DatabaseService.forUser('finance-test'));
+      await tester.runAsync(() async {
+        await harness.database.database;
+      });
+      await harness.mount(tester);
+      await _tap(tester, find.byTooltip('Transaction history for QA Cash'));
+      expect(find.text('Received · ₹2.39'), findsOneWidget);
+      expect(find.text('Reserve % allocation'), findsOneWidget);
+      expect(
+        (await harness.rows(FinanceSchema.transactionsTable)).single,
+        edited,
+      );
+      await harness.unmount(tester);
+      harness = _FinanceHarness(DatabaseService.forUser('finance-other'));
+      await tester.runAsync(() async {
+        await harness.database.database;
+      });
+      await harness.mount(tester);
+      await _tap(tester, find.byTooltip('Transactions'));
+      expect(find.text('Reserve % allocation'), findsNothing);
+      expect(find.text('No transactions found'), findsOneWidget);
+    },
+  );
+
+  financeTest(
     'ordinary transaction survives add, history, reassignment, literal search and session reopen',
     (tester) async {
       await harness.mount(tester);

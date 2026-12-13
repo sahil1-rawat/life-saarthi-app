@@ -114,6 +114,68 @@ void main() {
 
   group('derived balances', () {
     test(
+      'transfer overflow stays typed and failed update preserves both endpoints',
+      () async {
+        await service.runOperation(
+          (db) => db.update(
+            FinanceSchema.accountsTable,
+            {'opening_balance_paise': MoneyUtils.maxAbsPaise},
+            where: 'id = ?',
+            whereArgs: ['bank'],
+          ),
+        );
+        final saved = await repository.createTransfer(
+          repository.newTransferDraft(
+            fromAccountId: 'cash',
+            toAccountId: 'bank',
+            amountPaise: 1,
+            transactionDate: _date,
+          ),
+        );
+        expect(await repository.getAccountBalancePaise('cash'), -1);
+        await expectLater(
+          repository.getAccountBalancePaise('bank'),
+          _issue(FinanceTransactionIssue.balanceOutOfRange),
+        );
+        await service.runOperation(
+          (db) => db.execute(
+            "CREATE TEMP TRIGGER forbid_transfer_update BEFORE UPDATE ON "
+            "${FinanceSchema.transactionsTable} BEGIN SELECT RAISE(ABORT, 'test rejection'); END",
+          ),
+        );
+        await expectLater(
+          repository.updateTransfer(
+            FinanceTransaction.fromMap({
+              ...saved.toMap(),
+              'account_id': 'bank',
+              'destination_account_id': 'cash',
+            }),
+          ),
+          throwsA(isA<sqflite.DatabaseException>()),
+        );
+        expect(await rows(), [saved.toMap()]);
+        expect(await repository.getAccountBalancePaise('cash'), -1);
+        await expectLater(
+          repository.getAccountBalancePaise('bank'),
+          _issue(FinanceTransactionIssue.balanceOutOfRange),
+        );
+        await repository.createTransfer(
+          repository.newTransferDraft(
+            fromAccountId: 'bank',
+            toAccountId: 'cash',
+            amountPaise: 1,
+            transactionDate: _date,
+          ),
+        );
+        expect(await repository.getAccountBalancePaise('cash'), 0);
+        expect(
+          await repository.getAccountBalancePaise('bank'),
+          MoneyUtils.maxAbsPaise,
+        );
+      },
+    );
+
+    test(
       'transfer edit swaps and reassigns endpoints with exact conservation and a stale guard',
       () async {
         final draft = repository.newTransferDraft(

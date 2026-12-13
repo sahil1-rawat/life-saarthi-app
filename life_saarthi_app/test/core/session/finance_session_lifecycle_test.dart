@@ -277,6 +277,51 @@ void main() {
   );
 
   test(
+    'an accepted transfer drains before close and applies both balance effects',
+    () async {
+      const owner = 'transfer-session-owner';
+      final session = await openSession(owner);
+      await automaticCategoryResult(session);
+      await repositoryOf(
+        session,
+      ).createAccount(makeAccount('source', name: 'Source', balance: 100));
+      await repositoryOf(
+        session,
+      ).createAccount(makeAccount('target', name: 'Target', balance: 200));
+      final repo = session.container.read(financeTransactionRepositoryProvider);
+      final draft = repo.newTransferDraft(
+        fromAccountId: 'source',
+        toAccountId: 'target',
+        amountPaise: 129,
+        transactionDate: DateTime(2026, 12, 8),
+      );
+      final guard = await holdSqlite(session);
+      final accepted = repo.createTransfer(draft);
+      final closing = session.close();
+      try {
+        await expectLater(repo.createTransfer(draft), throwsStateError);
+        await expectLater(repo.getTransferById(draft.id), throwsStateError);
+        await expectLater(repo.updateTransfer(draft), throwsStateError);
+      } finally {
+        guard.release();
+      }
+      final saved = await accepted;
+      await closing;
+      final reopened = await openSession(owner);
+      final storage = reopened.container.read(
+        financeTransactionRepositoryProvider,
+      );
+      expect((await storage.getTransferById(draft.id))?.toMap(), saved.toMap());
+      expect(await storage.getAccountBalancePaise('source'), -29);
+      expect(await storage.getAccountBalancePaise('target'), 329);
+      expect(
+        (await storage.getHistory(includeTransfers: true)).entries.single.id,
+        draft.id,
+      );
+    },
+  );
+
+  test(
     'the full category lifecycle preserves history, defaults and account isolation',
     () async {
       const owner = 'lifecycle-owner';

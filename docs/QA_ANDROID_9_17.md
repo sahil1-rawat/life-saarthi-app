@@ -2,6 +2,8 @@
 
 All cases are pending. Record the device, Android release, navigation mode and actual status for each case. Use a disposable dataset and the host-verified QA APK listed in the [development log](DEVELOPMENT_LOG.md#91706--integration-and-parent-qa). Use accounts and categories created for QA.
 
+The user deferred this device run to the [combined 9.17 and 9.18 checklist](QA_ANDROID_9_18.md), which maps all ten original cases to the combined candidate.
+
 | Case | Device steps | Expected result |
 |---|---|---|
 | TC-01 | Verify the APK SHA-256 against the host release record. Install it over a compatible, same-signer QA build with existing Tasks, Finance Accounts and Categories. | The file checksum matches the 9.17 host record. The update opens with the same existing data. Report the checksum and install outcomes separately if either check is unavailable. |

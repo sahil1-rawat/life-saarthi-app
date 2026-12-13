@@ -716,6 +716,20 @@ Version-checked edits preserve identity, creation time and the exact timestamp f
 
 Host verification passed 40 focused and 659 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
 
+## 9.18.05 — Integration and parent QA
+
+The real SQLite UI test creates a transfer, searches for a literal note, swaps and reassigns endpoints, verifies exact balance conservation and zero ordinary totals, then reopens storage and verifies user isolation. Additional fixtures cover accepted writes draining during session shutdown, typed overflow and rollback, responsive light and dark layouts with 2× text and keyboard insets, and a committed transfer acknowledged despite a history read failure.
+
+Host verification passed 77 focused and 664 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
+
+The separately run Finance SQLite integration suite passed 10 tests, AuthGate integration passed 1, the isolated loopback Firestore demo emulator passed 28, and the Python backend passed 2. The integration counts are included in the full Flutter total. Every suite reported zero failures and zero skips. Formatting verification covered all nine changed Dart files.
+
+Repository and dependency review found no new API requests, Firestore operations, listeners, dependencies, SQLite schema changes, or Firebase rules changes. History is bounded by a keyset cursor. The balance query uses both endpoint indexes and streams paise in bounded batches. Transfer controllers and cursors have explicit disposal. Query plans and source lifecycle review provide host evidence. Larger and skewed ledger timing, cold startup, and device memory profiling remain deferred.
+
+The host-verified release candidate is `life_saarthi_app/build/qa-918/app-release.apk`, 60,417,589 bytes. SHA-256 `2ed388181cc2f6ec00b66c901aa1f29d8cec22a8331ed7fbdd427a45a43de94d`. `apksigner` verified APK Signature Scheme v2 with the same Android Debug QA certificate as 9.17, SHA-256 `8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a`. Package `com.lifesaarthi.app`, version `1.0.0` (code `1`), minimum API 24 and target API 36. ABIs are `arm64-v8a`, `armeabi-v7a` and `x86_64`. Material icon tree shaking reduced the font from 1,645,184 to 16,924 bytes. Existing Gradle 8.14.0 and Android Gradle Plugin 8.11.1 support warnings remain. Install-over compatibility with existing data awaits the device run. The original 9.17 APK retains its recorded host checksum.
+
+The [consolidated Android checklist](QA_ANDROID_9_18.md) maps all ten original 9.17 cases to one combined device run. All original 9.17 and combined cases are pending. The 9.16 device checksum and previous performance deferrals retain their recorded status.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
