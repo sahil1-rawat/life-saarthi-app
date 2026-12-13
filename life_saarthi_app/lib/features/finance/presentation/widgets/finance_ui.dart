@@ -4,7 +4,6 @@ abstract final class FinanceSpacing {
   static const small = 8.0;
   static const medium = 12.0;
   static const large = 16.0;
-  static const section = 24.0;
 }
 
 InputDecoration financeFieldDecoration(
@@ -47,7 +46,12 @@ class FinanceSurface extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.all(FinanceSpacing.large),
-        child: child,
+        child: DefaultTextStyle.merge(
+          style: TextStyle(
+            color: emphasized ? colors.onSecondaryContainer : colors.onSurface,
+          ),
+          child: child,
+        ),
       ),
     );
   }

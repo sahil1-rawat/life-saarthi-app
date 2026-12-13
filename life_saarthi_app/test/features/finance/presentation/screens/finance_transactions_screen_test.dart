@@ -298,6 +298,63 @@ Future<void> _mount(
 );
 
 void main() {
+  for (final (width, height, scale, mode) in [
+    (360.0, 680.0, 1.0, Brightness.light),
+    (390.0, 650.0, 2.0, Brightness.dark),
+    (430.0, 730.0, 2.0, Brightness.light),
+    (900.0, 640.0, 2.0, Brightness.dark),
+    (680.0, 340.0, 2.0, Brightness.dark),
+  ]) {
+    testWidgets(
+      'advanced filters remain operable at $width×$height with $scale× text',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, height);
+        tester.view.padding = const FakeViewPadding(
+          top: 24,
+          left: 12,
+          bottom: 24,
+        );
+        tester.view.viewPadding = const FakeViewPadding(
+          top: 24,
+          left: 12,
+          bottom: 24,
+        );
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.view.resetViewPadding);
+        final repo = _Transactions();
+        await _mount(
+          tester,
+          repo,
+          const FinanceTransactionsScreen(),
+          theme: mode == Brightness.dark ? ThemeData.dark() : ThemeData.light(),
+          textScale: scale,
+          longLabels: true,
+        );
+        await tester.pumpAndSettle();
+        final filters = find.widgetWithText(OutlinedButton, 'Filters');
+        await tester.ensureVisible(filters);
+        await tester.pumpAndSettle();
+        await tester.tap(filters);
+        await tester.pumpAndSettle();
+        final apply = find.text('Apply filters');
+        await tester.ensureVisible(apply);
+        await tester.pumpAndSettle();
+        final bounds = tester.getRect(apply);
+        expect(bounds.left, greaterThanOrEqualTo(12));
+        expect(bounds.right, lessThanOrEqualTo(width));
+        expect(bounds.bottom, lessThanOrEqualTo(height - 24));
+        await tester.tap(apply);
+        await tester.pumpAndSettle();
+        expect(apply, findsNothing);
+        expect(repo.requestedAccountIds, [null]);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('legacy future entry permits notes and clamps date correction', (
     tester,
   ) async {

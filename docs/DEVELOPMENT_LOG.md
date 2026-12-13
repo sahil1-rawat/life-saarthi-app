@@ -754,6 +754,10 @@ Transfers share the amount-first control and use account type icons for eligible
 
 Income, Expense and Transfer validate local completed dates in forms and SQLite write transactions using the injected clock. Entry pickers and typed input use the applicable opening dates and today's date. Financial changes require correction of future-dated legacy history, while reads and eligible note-only edits preserve the exact timestamp. Test fixture clocks were moved to keep existing history scenarios valid under the newly approved rule. Host verification passed 74 focused tests and all 669 Flutter tests, analysis, Dart formatting and Git whitespace checks.
 
+## 9.18.06 — Responsive and accessibility verification
+
+The responsive filter suite sends real taps at 360, 390, 430 and 900 logical pixels and in short landscape, using both themes, 1× and 2× text and simulated system insets. Existing 320-pixel and IME fixtures cover the amount-first forms, long labels and navigation. Theming uses the text role matched to each finance surface. Host verification passed 227 focused tests and all 674 Flutter tests, analysis, formatting and Git whitespace checks.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
