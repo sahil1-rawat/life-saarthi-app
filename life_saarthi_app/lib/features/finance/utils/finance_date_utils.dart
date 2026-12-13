@@ -12,6 +12,10 @@ abstract final class FinanceDateUtils {
 
   static DateTime localDate(DateTime instant) => dateOnly(instant.toLocal());
 
+  // Month identifiers retain calendar fields, independently of the device zone.
+  static DateTime monthStart(DateTime date) =>
+      dateOnly(DateTime.utc(date.year, date.month));
+
   static bool isAfterLocalToday(DateTime date, DateTime now) =>
       dateOnly(date).isAfter(localDate(now));
 

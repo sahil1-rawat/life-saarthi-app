@@ -8,12 +8,75 @@ abstract final class FinanceSchema {
   static const String categoriesTable = 'finance_categories';
 
   static const String transactionsTable = 'finance_transactions';
+  static const String budgetsTable = 'finance_budgets';
   static const String liveTransactions = 'deleted_at_ms IS NULL';
   static const _trashColumn =
       "deleted_at_ms INTEGER CHECK (deleted_at_ms IS NULL OR typeof(deleted_at_ms) = 'integer')";
   static const _trashIndex =
       'CREATE INDEX idx_finance_tx_trash ON $transactionsTable '
       '(deleted_at_ms DESC, id DESC) WHERE deleted_at_ms IS NOT NULL';
+  static const _budgetSchema = {
+    budgetsTable:
+        '''
+      CREATE TABLE $budgetsTable (
+        id TEXT NOT NULL PRIMARY KEY CHECK (length(trim(id)) > 0),
+        month_start TEXT NOT NULL
+          CHECK (month_start GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-01'
+            AND substr(month_start, 1, 4) != '0000'
+            AND substr(month_start, 6, 2) BETWEEN '01' AND '12'),
+        category_id TEXT REFERENCES $categoriesTable(id) ON DELETE RESTRICT,
+        limit_paise INTEGER NOT NULL CHECK (typeof(limit_paise) = 'integer'
+          AND limit_paise BETWEEN 1 AND ${MoneyUtils.maxAbsPaise}),
+        is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+        created_at_ms INTEGER NOT NULL CHECK (typeof(created_at_ms) = 'integer'),
+        updated_at_ms INTEGER NOT NULL CHECK (typeof(updated_at_ms) = 'integer')
+      )
+    ''',
+    'idx_finance_budget_overall':
+        '''
+      CREATE UNIQUE INDEX idx_finance_budget_overall ON $budgetsTable (month_start)
+      WHERE category_id IS NULL
+    ''',
+    'idx_finance_budget_category':
+        '''
+      CREATE UNIQUE INDEX idx_finance_budget_category ON $budgetsTable (month_start, category_id)
+      WHERE category_id IS NOT NULL
+    ''',
+    'idx_finance_budget_month':
+        '''
+      CREATE INDEX idx_finance_budget_month ON $budgetsTable (month_start, id)
+    ''',
+  };
+
+  static Future<void> addBudgets(
+    DatabaseExecutor db, {
+    bool upgrading = false,
+  }) async {
+    if (upgrading) {
+      final existing = await db.rawQuery(
+        'SELECT name, sql FROM sqlite_master '
+        'WHERE name IN (${List.filled(_budgetSchema.length, '?').join(', ')})',
+        _budgetSchema.keys.toList(),
+      );
+      if (existing.isNotEmpty) {
+        if (existing.length != _budgetSchema.length ||
+            existing.any(
+              (row) =>
+                  _normalizedSql(row['sql'] as String?) !=
+                  _normalizedSql(_budgetSchema[row['name']]),
+            )) {
+          throw StateError('The Finance budget schema is incomplete.');
+        }
+        return;
+      }
+    }
+    for (final definition in _budgetSchema.values) {
+      await db.execute(definition);
+    }
+  }
+
+  static String? _normalizedSql(String? sql) =>
+      sql?.replaceAll(RegExp(r'\s+'), ' ').trim();
 
   static Future<void> addTransactionTrash(
     DatabaseExecutor db, {
@@ -32,9 +95,7 @@ abstract final class FinanceSchema {
         );
         final definitions = {
           for (final row in catalog)
-            row['name']: (row['sql'] as String?)
-                ?.replaceAll(RegExp(r'\s+'), ' ')
-                .trim(),
+            row['name']: _normalizedSql(row['sql'] as String?),
         };
         if (!(definitions[transactionsTable]?.contains(_trashColumn) ??
                 false) ||

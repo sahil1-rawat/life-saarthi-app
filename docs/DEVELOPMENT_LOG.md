@@ -808,6 +808,12 @@ SQLite widget integration confirms recovery persists across reopening, remains i
 
 Host verification passed 43 focused and 683 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.20.01 — Budget periods and SQLite v8
+
+SQLite v8 adds budget limits without rewriting Tasks, outbox rows, Finance references or transaction tombstones. Partial unique indexes reserve one overall slot and one slot per expense category for each local calendar month, including archived budgets. Writes are version-checked, current-month only and idempotent for unchanged commands. Restore validates the original expense category in the same SQLite transaction. Existing schema-version assertions move to v8 while retaining their lifecycle and data assertions. The host fixture passed v7 migration, collision rollback and retry, retained data, and forward reopen. The Android v8 fixture remains due at 9.20.04.
+
+Host verification passed 116 focused and 688 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

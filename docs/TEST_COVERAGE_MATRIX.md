@@ -45,6 +45,8 @@ Step 9.19.04 adds real SQLite widget integration for deleting a transfer, reopen
 
 The Android SDK 36 emulator ran an isolated v7 fixture for fresh creation, rollback, retry, Task and outbox preservation, foreign-key integrity, the legacy SQLite open contract, and forward reopen with both tombstones intact. Actual screenshots capture the migration result, Recently Deleted, the restore result, and restored history. The older APK audit and consolidated physical Android verification remain pending.
 
+Step 9.20.01 covers SQLite v8 migration and budget storage on disposable host fixtures. Coverage includes v7 upgrade, rejected schema collisions and retry, forward reopen after an older version marker, tombstone and Tasks/outbox preservation, unique month and scope slots, archive and restore eligibility, local-month boundaries, exact amount limits, stale writes, no-op updates, session closure, and separate user databases. Budget spending, screens, and the v8 Android emulator check remain pending.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

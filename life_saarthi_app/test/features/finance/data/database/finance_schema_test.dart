@@ -170,7 +170,7 @@ void main() {
   test('fresh database contains task and finance tables', () async {
     final db = await openUser('finance-a').database;
 
-    expect(await db.getVersion(), 7);
+    expect(await db.getVersion(), 8);
 
     expect(
       await tableNames(db),
@@ -580,7 +580,7 @@ void main() {
     // Opening the same user's database triggers migration.
     final migrated = await openUser('migration-user').database;
 
-    expect(await migrated.getVersion(), 7);
+    expect(await migrated.getVersion(), 8);
 
     for (final table in existingTables) {
       expect(
@@ -666,7 +666,7 @@ void main() {
     }
 
     final retried = await failedService.database;
-    expect(await retried.getVersion(), 7);
+    expect(await retried.getVersion(), 8);
     expect(await retried.query('tasks'), taskRows);
     expect(await retried.query('task_sync_outbox'), queuedRows);
     expect(await retried.query(_categories), isEmpty);
@@ -735,7 +735,7 @@ void main() {
       await inspection.close();
 
       final migrated = await upgrade.database;
-      expect(await migrated.getVersion(), 7);
+      expect(await migrated.getVersion(), 8);
       expect(await migrated.query(_transactions, orderBy: 'id'), [
         for (final row in oldRows) {...row, 'deleted_at_ms': null},
       ]);
@@ -780,9 +780,83 @@ void main() {
       await legacy.close();
 
       final reopened = await openUser('older-version-recovery').database;
-      expect(await reopened.getVersion(), 7);
+      expect(await reopened.getVersion(), 8);
       expect(await reopened.query(_transactions), original);
       expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    },
+  );
+
+  test(
+    'v8 upgrades v7 with tombstones and resumes after a failed upgrade',
+    () async {
+      final initial = openUser('budget-upgrade');
+      await TaskRepository(databaseService: initial).insertTask(
+        Task(
+          id: 'budget-task',
+          title: 'Keep this task',
+          priority: TaskPriority.high,
+          status: TaskStatus.pending,
+          createdAt: _date,
+        ),
+      );
+      final db = await initial.database;
+      await seedAccountsAndCategories(db);
+      await db.insert(_transactions, {
+        ...createTransaction('old-tombstone'),
+        'deleted_at_ms': _date.millisecondsSinceEpoch,
+      });
+      final expectedRows = await db.query(_transactions);
+      final expectedCategories = await db.query(_categories);
+      final expectedAccounts = await db.query(_accounts);
+      final expectedTasks = await db.query('tasks');
+      final expectedOutbox = await db.query('task_sync_outbox');
+      final path = db.path;
+      await db.execute('DROP TABLE ${FinanceSchema.budgetsTable}');
+      await db.setVersion(7);
+      await db.execute('CREATE INDEX idx_finance_budget_month ON tasks (id)');
+      await initial.close();
+
+      final migration = openUser('budget-upgrade');
+      await expectLater(migration.database, throwsStateError);
+      final rollback = await databaseFactoryFfi.openDatabase(path);
+      expect(await rollback.getVersion(), 7);
+      expect(await rollback.query(_transactions), expectedRows);
+      expect(await rollback.query('task_sync_outbox'), expectedOutbox);
+      await rollback.execute('DROP INDEX idx_finance_budget_month');
+      await rollback.close();
+
+      final migrated = await migration.database;
+      expect(await migrated.getVersion(), 8);
+      expect(await migrated.query(FinanceSchema.budgetsTable), isEmpty);
+      expect(await migrated.query(_transactions), expectedRows);
+      expect(await migrated.query(_accounts), expectedAccounts);
+      expect(await migrated.query(_categories), expectedCategories);
+      expect(await migrated.query('tasks'), expectedTasks);
+      expect(await migrated.query('task_sync_outbox'), expectedOutbox);
+      expect(await migrated.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      await migrated.insert(FinanceSchema.budgetsTable, {
+        'id': 'dec-budget',
+        'month_start': '2026-12-01',
+        'limit_paise': 800,
+        'created_at_ms': 1,
+        'updated_at_ms': 1,
+      });
+      await migration.close();
+
+      // Repeat an upgrade after an older app lowered the marker but left schema intact.
+      final older = await databaseFactoryFfi.openDatabase(
+        path,
+        options: sqflite.OpenDatabaseOptions(version: 7),
+      );
+      expect(await older.getVersion(), 7);
+      await older.close();
+      final reopened = await openUser('budget-upgrade').database;
+      expect(await reopened.getVersion(), 8);
+      expect(
+        (await reopened.query(FinanceSchema.budgetsTable)).single['id'],
+        'dec-budget',
+      );
+      expect(await reopened.query(_transactions), expectedRows);
     },
   );
 
