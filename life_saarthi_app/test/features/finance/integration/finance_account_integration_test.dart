@@ -279,7 +279,7 @@ void main() {
       await _tap(tester, find.text('QA Wallet').last);
       await _enter(tester, 'Amount (₹)', '1.29');
       await _enter(tester, 'Note (optional)', 'Reserve % allocation');
-      await _tap(tester, find.text('Save transfer'));
+      await _tap(tester, find.text('Save Transfer'));
       expect(find.text('Sent · ₹1.29'), findsOneWidget);
       expect(find.text('₹8.71'), findsOneWidget);
       final original = (await harness.rows(
@@ -297,7 +297,7 @@ void main() {
       await _tap(tester, find.byType(DropdownButtonFormField<String>).last);
       await _tap(tester, find.text('QA Cash').last);
       await _enter(tester, 'Amount (₹)', '2.39');
-      await _tap(tester, find.text('Save transfer'));
+      await _tap(tester, find.text('Save Transfer'));
       expect(find.text('Transfer updated.'), findsOneWidget);
       expect(find.text('₹10.00'), findsOneWidget);
       final edited = (await harness.rows(

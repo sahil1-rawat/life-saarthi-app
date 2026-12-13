@@ -11,6 +11,9 @@ import '../providers/finance_account_notifier.dart';
 import '../providers/finance_transaction_repository_provider.dart';
 import '../providers/finance_transaction_history_provider.dart';
 import '../widgets/finance_dashboard_colors.dart';
+import '../widgets/finance_account_type_tile.dart';
+import '../widgets/finance_transfer_balances.dart';
+import '../widgets/finance_ui.dart';
 
 class FinanceTransferFormScreen extends ConsumerStatefulWidget {
   const FinanceTransferFormScreen({super.key, this.sourceId, this.original});
@@ -291,12 +294,18 @@ class _FinanceTransferFormScreenState
     final eligible = accounts
         .where((account) => account.id != exclude)
         .toList();
-    final selected = eligible.any((account) => account.id == id) ? id : null;
+    final account = eligible.where((account) => account.id == id).firstOrNull;
+    final selected = account?.id;
     return DropdownButtonFormField<String>(
       key: ValueKey((label, selected)),
       initialValue: selected,
       isExpanded: true,
-      decoration: InputDecoration(labelText: label),
+      decoration: financeFieldDecoration(
+        context,
+        label,
+        account?.type.presentation.$2 ??
+            (label == 'From' ? Icons.north_east : Icons.south_west),
+      ),
       items: [
         for (final account in eligible)
           DropdownMenuItem(
@@ -313,6 +322,8 @@ class _FinanceTransferFormScreenState
   Widget build(BuildContext context) {
     final state = ref.watch(financeAccountNotifierProvider);
     final accounts = state.activeAccounts;
+    final from = accounts.where((account) => account.id == _from).firstOrNull;
+    final to = accounts.where((account) => account.id == _to).firstOrNull;
     final original = _original;
     final originalFrom = state.accounts
         .where((account) => account.id == original?.accountId)
@@ -357,6 +368,35 @@ class _FinanceTransferFormScreenState
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 12,
                     children: [
+                      FinanceSurface(
+                        emphasized: true,
+                        child: TextFormField(
+                          controller: _amount,
+                          enabled: !locked,
+                          onChanged: _onTextChanged,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                          decoration: financeFieldDecoration(
+                            context,
+                            'Amount (₹)',
+                            Icons.currency_rupee,
+                          ),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          validator: (value) {
+                            if (noteOnly) return null;
+                            try {
+                              MoneyUtils.parseRupees(
+                                value ?? '',
+                                allowZero: false,
+                              );
+                              return null;
+                            } on FormatException catch (error) {
+                              return error.message;
+                            }
+                          },
+                        ),
+                      ),
                       if (state.isInitialLoading)
                         const LinearProgressIndicator(
                           semanticsLabel: 'Loading accounts',
@@ -392,7 +432,7 @@ class _FinanceTransferFormScreenState
                           locked: locked,
                           select: (id) => setState(() => _to = id),
                         ),
-                        if (original != null && _from != null && _to != null)
+                        if (from != null && to != null)
                           TextButton.icon(
                             onPressed: locked
                                 ? null
@@ -404,30 +444,17 @@ class _FinanceTransferFormScreenState
                             icon: const Icon(Icons.swap_horiz),
                             label: const Text('Swap accounts'),
                           ),
+                        if (!checking &&
+                            !readFailed &&
+                            from != null &&
+                            to != null)
+                          FinanceTransferBalances(
+                            fromId: from.id,
+                            toId: to.id,
+                            amount: _amount,
+                            original: original,
+                          ),
                       ],
-                      TextFormField(
-                        controller: _amount,
-                        enabled: !locked,
-                        onChanged: _onTextChanged,
-                        decoration: const InputDecoration(
-                          labelText: 'Amount (₹)',
-                        ),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        validator: (value) {
-                          if (noteOnly) return null;
-                          try {
-                            MoneyUtils.parseRupees(
-                              value ?? '',
-                              allowZero: false,
-                            );
-                            return null;
-                          } on FormatException catch (error) {
-                            return error.message;
-                          }
-                        },
-                      ),
                       OutlinedButton.icon(
                         onPressed: locked ? null : _pickDate,
                         icon: const Icon(Icons.calendar_today_outlined),
@@ -441,8 +468,10 @@ class _FinanceTransferFormScreenState
                         onChanged: _onTextChanged,
                         minLines: 1,
                         maxLines: 4,
-                        decoration: const InputDecoration(
-                          labelText: 'Note (optional)',
+                        decoration: financeFieldDecoration(
+                          context,
+                          'Note (optional)',
+                          Icons.notes_outlined,
                         ),
                       ),
                       if (checking)
@@ -480,7 +509,7 @@ class _FinanceTransferFormScreenState
                               ? 'Saving…'
                               : noteOnly
                               ? 'Save note only'
-                              : 'Save transfer',
+                              : 'Save Transfer',
                         ),
                       ),
                     ],

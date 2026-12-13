@@ -361,7 +361,7 @@ void main() {
         tester.view.viewInsets = const FakeViewPadding(bottom: 115);
         addTearDown(tester.view.resetViewInsets);
         await tester.pumpAndSettle();
-        final save = find.text('Save transfer');
+        final save = find.text('Save Transfer');
         await tester.ensureVisible(save);
         await tester.pumpAndSettle();
         expect(tester.getBottomRight(save).dy, lessThan(size.height - 115));
@@ -395,7 +395,11 @@ void main() {
       await tester.pumpAndSettle();
       final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
       await tester.enterText(amount, '4.25');
-      final save = find.text('Save transfer');
+      await tester.pumpAndSettle();
+      expect(find.text('From · -₹10.18'), findsOneWidget);
+      expect(find.text('To · -₹4.26'), findsOneWidget);
+      expect(repo.balanceReads, unorderedEquals(['cash', 'reserve']));
+      final save = find.text('Save Transfer');
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
@@ -411,6 +415,9 @@ void main() {
       await tester.ensureVisible(swap);
       await tester.tap(swap);
       await tester.pumpAndSettle();
+      expect(find.text('From · -₹9.80'), findsOneWidget);
+      expect(find.text('To · -₹4.64'), findsOneWidget);
+      expect(repo.balanceReads, unorderedEquals(['cash', 'reserve']));
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
@@ -486,13 +493,16 @@ void main() {
     await tester.tap(find.text('Reserve').last);
     await tester.pumpAndSettle();
     final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
-    final save = find.text('Save transfer');
+    final save = find.text('Save Transfer');
     await tester.enterText(amount, '1.291');
     await tester.ensureVisible(save);
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(repo.saves, isEmpty);
     await tester.enterText(amount, '1.29');
+    await tester.pumpAndSettle();
+    expect(find.text('From · -₹8.51'), findsOneWidget);
+    expect(find.text('To · -₹5.93'), findsOneWidget);
     await tester.ensureVisible(save);
     await tester.tap(save);
     await tester.pumpAndSettle();
@@ -534,7 +544,7 @@ void main() {
         find.text('Two active accounts are required to transfer money.'),
         findsOneWidget,
       );
-      final button = find.widgetWithText(FilledButton, 'Save transfer');
+      final button = find.widgetWithText(FilledButton, 'Save Transfer');
       expect(tester.widget<FilledButton>(button).onPressed, isNull);
     },
   );

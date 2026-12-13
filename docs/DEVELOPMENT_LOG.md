@@ -746,6 +746,10 @@ History groups each bounded page by its local calendar date and preserves litera
 
 The shared amount-first ordinary form uses a prominent exact amount field, compact account and category selection controls, and type-specific save labels. Add and Edit continue to use the same guarded save and draft lifecycle. The responsive tests assert amount order alongside keyboard reachability and invalid-category feedback. Host verification passed 52 focused and all 666 Flutter tests, analysis, Dart formatting and Git whitespace checks.
 
+## 9.18.06 — Transfer Money form
+
+Transfers share the amount-first control and use account type icons for eligible From and To selections. Swap is available when both endpoints are active. Exact balance estimates use session-scoped balance providers and reverse the saved contribution before applying a financial edit. Fixtures assert the before-and-after math for creation and swapping, no reads on typing, and unchanged note-only lifecycle. Host verification passed 54 focused tests and all 666 Flutter tests, analysis, Dart formatting and Git whitespace checks.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
