@@ -6,6 +6,11 @@ abstract final class FinanceSpacing {
   static const large = 16.0;
 }
 
+ButtonStyle financeOutlineStyle(BuildContext context) =>
+    OutlinedButton.styleFrom(
+      foregroundColor: Theme.of(context).colorScheme.onSurface,
+    );
+
 InputDecoration financeFieldDecoration(
   BuildContext context,
   String label,
@@ -120,7 +125,13 @@ class FinanceFeedback extends StatelessWidget {
     children: [
       Semantics(liveRegion: true, child: Text(message)),
       if (actionLabel case final label?)
-        TextButton(onPressed: onAction, child: Text(label)),
+        TextButton(
+          onPressed: onAction,
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.onSurface,
+          ),
+          child: Text(label),
+        ),
     ],
   );
 }

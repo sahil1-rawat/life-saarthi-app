@@ -130,6 +130,7 @@ class _FinanceTransactionsScreenState
                       onChanged: (id) => update(() => category = id),
                     ),
                   OutlinedButton.icon(
+                    style: financeOutlineStyle(sheetContext),
                     onPressed: () async {
                       if (selectingDates || lifecycle.isClosing) return;
                       selectingDates = true;
@@ -255,6 +256,7 @@ class _FinanceTransactionsScreenState
               },
             ),
           OutlinedButton.icon(
+            style: financeOutlineStyle(context),
             onPressed: () => _openFilters(accounts, categories),
             icon: const Icon(Icons.tune, size: 18),
             label: const Text('Filters'),

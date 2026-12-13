@@ -1,6 +1,6 @@
 # Life Saarthi test coverage matrix
 
-Inventory of implemented modules through the Step 9.18 host gate. See the [9.17 verification](DEVELOPMENT_LOG.md#91706--integration-and-parent-qa), [9.18 verification](DEVELOPMENT_LOG.md#91805--integration-and-parent-qa), and [pending consolidated Android checklist](QA_ANDROID_9_18.md). The earlier [9.16 smoke report](QA_ANDROID_9_16.md) and [9.15 Android history](QA_ANDROID_9_15.md#reported-android-results) retain their reported outcomes.
+Inventory of implemented modules through the Step 9.18.06 refinement. See the [9.17 verification](DEVELOPMENT_LOG.md#91706--integration-and-parent-qa), [9.18 host history](DEVELOPMENT_LOG.md#91805--integration-and-parent-qa), [refined release verification](DEVELOPMENT_LOG.md#91806--final-host-and-android-release), and [pending consolidated Android checklist](QA_ANDROID_9_18.md). The earlier [9.16 smoke report](QA_ANDROID_9_16.md) and [9.15 Android history](QA_ANDROID_9_15.md#reported-android-results) retain their reported outcomes.
 
 | Module | Existing host coverage and checkpoint additions | Open host coverage | Physical or external verification |
 |---|---|---|---|
@@ -30,6 +30,8 @@ Prioritize authentication/session transitions, SQLite upgrades, offline/reconnec
 9.18.04 transfer coverage. Version-checked edits preserve identity, creation time and the exact timestamp for an unchanged day. Reassigned endpoints are validated together in SQLite. Archived or referenced history permits note-only changes, and unchanged edits write nothing. The form preserves stale drafts until an explicit reload. History refresh after note edits leaves balances alone. The balance fixture verifies exact conservation after a swap and third-account reassignment.
 
 9.18.05 transfer coverage. The real SQLite UI test creates a transfer, searches for a literal note, swaps and reassigns endpoints, verifies exact balance conservation and zero ordinary totals, then reopens storage and verifies user isolation. Additional fixtures cover accepted writes draining during session shutdown, typed overflow and rollback, responsive light and dark layouts with 2× text and keyboard insets, and a committed transfer acknowledged despite a history read failure.
+
+Step 9.18.06 adds quick-action navigation and exact current versus opening balance coverage, staged advanced filters and responsive filter reachability, and exact transfer estimates that reverse an existing contribution before applying the draft. SQLite and widget coverage verify completed-date rules at local midnight, legacy note-only preservation, typed future-date rejection and unchanged history filters. Emulator screenshots use isolated SQLite fixtures. Device TalkBack, in-place upgrade, and actual physical keyboard and navigation behavior remain on the combined checklist.
 
 ### Additional host scenarios to prioritize
 

@@ -762,6 +762,16 @@ The responsive filter suite sends real taps at 360, 390, 430 and 900 logical pix
 
 The first emulator review found that the entry forms centered their content vertically on tall displays. Both forms now align to the top while retaining scrolling for short and keyboard-constrained views. Host verification after the change passed 35 focused tests, all 674 Flutter tests, analysis, formatting and Git whitespace checks.
 
+## 9.18.06 — Final host and Android release
+
+Final host verification passed all 674 Flutter tests, 10 Finance SQLite integration cases, 1 AuthGate integration case, 28 isolated Firestore rules cases and 2 Python backend cases. The Flutter total includes both integration suites. The final presentation change passed 58 focused tests, zero analyzer issues, Dart formatting for all 17 changed files and Git whitespace checks. The broader responsive run passed 227 focused tests.
+
+The emulator review used isolated SQLite fixtures and captured 13 actual Flutter PNGs on the Pixel 8 API 36 emulator, including the wrapped future-date error above the keyboard and narrow dark mode with the Android font scale set to 2.0 and three-button navigation. Outlined actions now use the surface text color in both themes. The emulator's original APK and display settings were restored and verified. The screenshot archive is `life_saarthi_app/build/qa-91806/finance-emulator-screenshots.zip`.
+
+The release candidate is `life_saarthi_app/build/qa-91806/app-release.apk`, 60,450,613 bytes. SHA-256 `889c39bf64ba03f9297dc47d0d44cbd48e9686cc1ad1fb7fa6ab86e963832a74`. APK Signature Scheme v2 verified with the existing Android Debug QA certificate, SHA-256 `8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a`. Package `com.lifesaarthi.app`, version `1.0.0` (code `1`), minimum API 24, target API 36, and ABIs `arm64-v8a`, `armeabi-v7a`, and `x86_64`. Material icon tree shaking reduced the font from 1,645,184 to 17,340 bytes. The existing Gradle 8.14.0 and Android Gradle Plugin 8.11.1 support warnings remain.
+
+The change adds no API requests, Firestore operations, SQLite schema changes, dependencies or Firebase rules changes. Current balances use the existing scoped reads, and transfer typing and filter-sheet drafts require no extra balance or history reads. Larger-ledger performance and previously deferred quantitative measurements remain open. All original 9.17 physical cases and the [combined Android run](QA_ANDROID_9_18.md) remain pending.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

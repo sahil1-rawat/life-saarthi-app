@@ -565,6 +565,7 @@ class _FinanceTransactionFormScreenState
                       ),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
+                        style: financeOutlineStyle(context),
                         onPressed: fieldsLocked ? null : _pickDate,
                         icon: const Icon(Icons.calendar_today_outlined),
                         label: Text(

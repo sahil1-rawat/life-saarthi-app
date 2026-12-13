@@ -505,6 +505,7 @@ class _FinanceTransferFormScreenState
                           ),
                       ],
                       OutlinedButton.icon(
+                        style: financeOutlineStyle(context),
                         onPressed: locked ? null : _pickDate,
                         icon: const Icon(Icons.calendar_today_outlined),
                         label: Text(

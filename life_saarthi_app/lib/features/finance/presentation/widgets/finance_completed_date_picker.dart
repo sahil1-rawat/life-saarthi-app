@@ -30,5 +30,21 @@ Future<DateTime?> showFinanceCompletedDatePicker({
     currentDate: today,
     cancelText: 'Cancel',
     errorInvalidText: 'Choose a day between the opening date and today.',
+    builder: (context, child) {
+      final theme = Theme.of(context);
+      return Theme(
+        data: theme.copyWith(
+          inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+            errorMaxLines: 3,
+          ),
+          textButtonTheme: TextButtonThemeData(
+            style: TextButton.styleFrom(
+              foregroundColor: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+        child: child!,
+      );
+    },
   );
 }

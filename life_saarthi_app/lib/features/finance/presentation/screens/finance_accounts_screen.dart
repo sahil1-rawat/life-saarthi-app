@@ -14,6 +14,7 @@ import '../widgets/finance_account_archive_dialog.dart';
 import '../widgets/finance_account_card.dart';
 import '../widgets/finance_dashboard_colors.dart';
 import '../widgets/finance_opening_balance_summary.dart';
+import '../widgets/finance_ui.dart';
 import 'finance_transactions_screen.dart';
 import 'finance_transaction_form_screen.dart';
 import 'finance_transfer_form_screen.dart';
@@ -491,6 +492,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
               (FinanceTransactionType.transfer, 'Transfer', Icons.swap_horiz),
             ])
               OutlinedButton.icon(
+                style: financeOutlineStyle(context),
                 onPressed: _openingTransactions ? null : () => _openEntry(type),
                 icon: Icon(icon, size: 18),
                 label: Text(label),
@@ -498,6 +500,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
             Tooltip(
               message: 'Transactions',
               child: OutlinedButton.icon(
+                style: financeOutlineStyle(context),
                 onPressed: _openingTransactions ? null : _openTransactions,
                 icon: const Icon(Icons.receipt_long_outlined, size: 18),
                 label: const Text('History'),
