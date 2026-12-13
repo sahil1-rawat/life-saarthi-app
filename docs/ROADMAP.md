@@ -10,7 +10,7 @@ Each approved sub-step closes with host verification and a local implementation 
 
 - [x] 9.18.01 — Atomic transfer creation.
 - [x] 9.18.02 — Balances, history and summaries.
-- [ ] 9.18.03 — Transfer entry and navigation.
+- [x] 9.18.03 — Transfer entry and navigation.
 - [ ] 9.18.04 — Safe transfer editing.
 - [ ] 9.18.05 — Integration and parent QA.
 

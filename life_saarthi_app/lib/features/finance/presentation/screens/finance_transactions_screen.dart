@@ -15,6 +15,9 @@ import '../providers/finance_transaction_history_provider.dart';
 import '../widgets/finance_dashboard_colors.dart';
 import '../widgets/finance_transaction_figures.dart';
 import 'finance_transaction_form_screen.dart';
+import 'finance_transfer_form_screen.dart';
+
+enum _AddTransactionAction { ordinary, transfer }
 
 class FinanceTransactionsScreen extends ConsumerStatefulWidget {
   const FinanceTransactionsScreen({super.key, this.accountId});
@@ -218,37 +221,58 @@ class _FinanceTransactionsScreenState
     );
   }
 
-  Future<void> _openForm({FinanceTransaction? original}) async {
+  Future<void> _openForm({
+    FinanceTransaction? original,
+    bool isTransfer = false,
+  }) async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
     if (_formOpen || _rangeOpen || lifecycle.isClosing) return;
     _formOpen = true;
     FocusScope.of(context).unfocus();
     try {
+      final accountId = _filters.accountId;
+      final source =
+          isTransfer &&
+              ref
+                  .read(financeAccountNotifierProvider)
+                  .activeAccounts
+                  .any((account) => account.id == accountId)
+          ? accountId
+          : null;
       final saved = await Navigator.of(context).push<FinanceTransaction>(
         MaterialPageRoute(
-          builder: (_) => FinanceTransactionFormScreen(
-            accountId: _filters.accountId,
-            original: original,
-          ),
+          builder: (_) => isTransfer
+              ? FinanceTransferFormScreen(sourceId: source)
+              : FinanceTransactionFormScreen(
+                  accountId: accountId,
+                  original: original,
+                ),
         ),
       );
       if (!mounted || lifecycle.isClosing || saved == null) return;
       setState(() {
         _cursor = null;
-        _saveMessage = original == null
+        _saveMessage = saved.isTransfer
+            ? 'Transfer saved.'
+            : original == null
             ? 'Transaction saved.'
             : 'Transaction updated.';
       });
       ref.invalidate(
         financeTransactionHistoryProvider((filters: _filters, cursor: null)),
       );
-      ref.invalidate(financeTransactionSummaryProvider(_filters));
+      if (!saved.isTransfer) {
+        ref.invalidate(financeTransactionSummaryProvider(_filters));
+      }
       if (original == null ||
           original.accountId != saved.accountId ||
+          original.destinationAccountId != saved.destinationAccountId ||
           original.amountPaise != saved.amountPaise) {
         final affected = {
           saved.accountId,
           if (original != null) original.accountId,
+          ?saved.destinationAccountId,
+          ?original?.destinationAccountId,
         };
         for (final accountId in affected) {
           ref.invalidate(financeCurrentBalanceProvider(accountId));
@@ -288,10 +312,21 @@ class _FinanceTransactionsScreenState
       appBar: AppBar(
         title: const Text('Transactions'),
         actions: [
-          IconButton(
+          PopupMenuButton<_AddTransactionAction>(
             tooltip: 'Add transaction',
-            onPressed: _openForm,
             icon: const Icon(Icons.add),
+            onSelected: (action) =>
+                _openForm(isTransfer: action == _AddTransactionAction.transfer),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: _AddTransactionAction.ordinary,
+                child: Text('Add income or expense'),
+              ),
+              PopupMenuItem(
+                value: _AddTransactionAction.transfer,
+                child: Text('Transfer money'),
+              ),
+            ],
           ),
         ],
       ),

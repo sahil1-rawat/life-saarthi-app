@@ -25,6 +25,8 @@ Prioritize authentication/session transitions, SQLite upgrades, offline/reconnec
 
 9.18.02 transfer coverage. Transfers affect both balances with exact signed paise and remain outside ordinary Income and Expense figures. Opt-in transfer history matches either endpoint and both account names. History preserves literal search and bounded keyset pagination. Transfer-only views omit ordinary totals. A populated SQLite fixture verifies both endpoint balance indexes and indexed history.
 
+9.18.03 transfer coverage. Transactions now opens one add menu for ordinary entries and Transfer Money. The transfer form prefills an eligible scoped source, excludes the opposite endpoint, and preserves the draft through a failed save. Route-owned controls validate exact paise and keep success independent from history and balance reads. Widget tests cover invalid precision, stable ID retry, scoped history and too few eligible accounts.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

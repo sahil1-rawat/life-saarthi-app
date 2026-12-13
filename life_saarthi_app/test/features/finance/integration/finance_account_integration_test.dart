@@ -284,6 +284,7 @@ void main() {
       expect(find.text('₹10.00'), findsOneWidget);
 
       await _tap(tester, find.byTooltip('Add transaction'));
+      await _tap(tester, find.text('Add income or expense'));
       final category = find.byType(DropdownButtonFormField<String>).at(1);
       await _tap(tester, category);
       await _tap(tester, find.text('QA Mobility').last);

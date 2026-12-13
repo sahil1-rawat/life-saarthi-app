@@ -704,6 +704,12 @@ Transfers affect both balances with exact signed paise and remain outside ordina
 
 Host verification passed 34 focused and 653 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
 
+## 9.18.03 — Transfer entry and navigation
+
+Transactions now opens one add menu for ordinary entries and Transfer Money. The transfer form prefills an eligible scoped source, excludes the opposite endpoint, and preserves the draft through a failed save. Route-owned controls validate exact paise and keep success independent from history and balance reads. Widget tests cover invalid precision, stable ID retry, scoped history and too few eligible accounts.
+
+Host verification passed 23 focused and 655 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

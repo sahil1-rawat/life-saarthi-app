@@ -49,9 +49,10 @@ FinanceCategory _category(
 );
 
 class _Accounts extends Fake implements FinanceAccountRepository {
-  _Accounts({required this.longLabels});
+  _Accounts({required this.longLabels, required this.transferReady});
 
   final bool longLabels;
+  final bool transferReady;
 
   @override
   bool get isSessionClosing => false;
@@ -61,6 +62,7 @@ class _Accounts extends Fake implements FinanceAccountRepository {
     FinanceAccountFilter filter = FinanceAccountFilter.active,
   }) async => [
     _account('cash', name: longLabels ? _longAccount : null),
+    if (transferReady) _account('reserve', name: 'Reserve'),
     _account('old', archived: true),
   ];
 }
@@ -99,6 +101,31 @@ class _Page extends Fake implements FinanceTransactionPage {
 }
 
 class _Transactions extends Fake implements FinanceTransactionRepository {
+  bool transferReady = false;
+
+  @override
+  FinanceTransaction newTransferDraft({
+    required String fromAccountId,
+    required String toAccountId,
+    required int amountPaise,
+    required DateTime transactionDate,
+    String? note,
+  }) => FinanceTransaction(
+    id: 'stable-transfer',
+    accountId: fromAccountId,
+    destinationAccountId: toAccountId,
+    type: FinanceTransactionType.transfer,
+    amountPaise: amountPaise,
+    transactionDate: transactionDate,
+    note: note,
+    createdAt: _date,
+    updatedAt: _date,
+  );
+
+  @override
+  Future<FinanceTransaction> createTransfer(FinanceTransaction draft) =>
+      createTransaction(draft);
+
   final requestedAccountIds = <String?>[];
   List<FinanceTransaction> entries = [];
   bool failHistory = false;
@@ -209,10 +236,24 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
     if (failHistory) throw StateError('fixture unavailable');
     return _Page(
       entries
-          .where((row) => accountId == null || row.accountId == accountId)
+          .where(
+            (row) =>
+                (type == null || row.type == type) &&
+                (accountId == null ||
+                    row.accountId == accountId ||
+                    (includeTransfers &&
+                        row.destinationAccountId == accountId)),
+          )
           .toList(),
     );
   }
+}
+
+Future<void> _openOrdinary(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Add transaction'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Add income or expense'));
+  await tester.pumpAndSettle();
 }
 
 Future<void> _mount(
@@ -227,7 +268,7 @@ Future<void> _mount(
     key: ValueKey(fixture),
     overrides: [
       financeAccountRepositoryProvider.overrideWithValue(
-        _Accounts(longLabels: longLabels),
+        _Accounts(longLabels: longLabels, transferReady: fixture.transferReady),
       ),
       financeCategoryRepositoryProvider.overrideWithValue(
         _Categories(longLabels: longLabels),
@@ -249,6 +290,75 @@ Future<void> _mount(
 );
 
 void main() {
+  testWidgets('transfer form prefills source and retries one stable draft', (
+    tester,
+  ) async {
+    final repo = _Transactions()
+      ..transferReady = true
+      ..failSave = true;
+    await _mount(
+      tester,
+      repo,
+      const FinanceTransactionsScreen(accountId: 'cash'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add transaction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transfer money'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wallet'), findsOneWidget);
+    final picker = find.byType(DropdownButtonFormField<String>).last;
+    await tester.ensureVisible(picker);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reserve').last);
+    await tester.pumpAndSettle();
+    final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
+    final save = find.text('Save transfer');
+    await tester.enterText(amount, '1.291');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(repo.saves, isEmpty);
+    await tester.enterText(amount, '1.29');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('1.29'), findsOneWidget);
+    expect(
+      find.text('Unable to save the transfer. Try again.'),
+      findsOneWidget,
+    );
+    repo.failSave = false;
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(repo.saves.map((row) => row.id), [
+      'stable-transfer',
+      'stable-transfer',
+    ]);
+    expect(repo.entries.single.amountPaise, 129);
+    expect(find.text('Transfer saved.'), findsOneWidget);
+    expect(find.text('Sent · ₹1.29'), findsOneWidget);
+  });
+
+  testWidgets(
+    'transfer form explains when a second active account is unavailable',
+    (tester) async {
+      await _mount(tester, _Transactions(), const FinanceTransactionsScreen());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Add transaction'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Transfer money'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Two active accounts are required to transfer money.'),
+        findsOneWidget,
+      );
+      final button = find.widgetWithText(FilledButton, 'Save transfer');
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    },
+  );
+
   testWidgets(
     'session replacement cancels queued search and discards late history',
     (tester) async {
@@ -312,8 +422,7 @@ void main() {
           longLabels: true,
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Add transaction'));
-        await tester.pumpAndSettle();
+        await _openOrdinary(tester);
         expect(find.text(_longAccount), findsOneWidget);
         final category = find.byType(DropdownButtonFormField<String>).at(1);
         await tester.ensureVisible(category);
@@ -571,8 +680,7 @@ void main() {
         const FinanceTransactionsScreen(accountId: 'cash'),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Add transaction'));
-      await tester.pumpAndSettle();
+      await _openOrdinary(tester);
       await tester.tap(find.widgetWithText(ChoiceChip, 'Income'));
       await tester.pumpAndSettle();
       final category = find.byType(DropdownButtonFormField<String>).at(1);
@@ -637,8 +745,7 @@ void main() {
       final repo = _Transactions();
       await _mount(tester, repo, const FinanceTransactionsScreen());
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Add transaction'));
-      await tester.pumpAndSettle();
+      await _openOrdinary(tester);
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Amount (₹)'),
         '12.50',
