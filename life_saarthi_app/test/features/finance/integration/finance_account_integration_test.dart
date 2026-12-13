@@ -32,6 +32,7 @@ import 'package:life_saarthi_app/features/finance/presentation/screens/finance_b
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_transactions_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_account_type_tile.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_opening_balance_summary.dart';
+import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_ui.dart';
 import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repository_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -348,6 +349,107 @@ void main() {
       await _tap(tester, find.byTooltip('Transactions'));
       expect(find.text('Reserve % allocation'), findsNothing);
       expect(find.text('No transactions found'), findsOneWidget);
+    },
+  );
+
+  financeTest(
+    'report history and budgets reconcile after an expense edit, deletion and restoration',
+    (tester) async {
+      await harness.mount(tester);
+      await harness.repository.createAccount(
+        makeAccount('bank', name: 'QA Bank', balance: 10000),
+      );
+      await harness.repository.createAccount(
+        makeAccount('wallet', name: 'QA Wallet', balance: 2000),
+      );
+      await harness.container
+          .read(financeCategoryInitializationProvider.notifier)
+          .retry();
+      await harness.container
+          .read(financeCategoryNotifierProvider.notifier)
+          .createCategory(
+            FinanceCategory(
+              id: 'report-food',
+              name: 'QA Food',
+              type: FinanceCategoryType.expense,
+              createdAt: _today,
+              updatedAt: _today,
+            ),
+          );
+      final ledger = harness.container.read(
+        financeTransactionRepositoryProvider,
+      );
+      await ledger.createTransaction(
+        ledger.newTransactionDraft(
+          accountId: 'bank',
+          categoryId: 'report-food',
+          type: FinanceTransactionType.expense,
+          amountPaise: 250,
+          transactionDate: _today,
+          note: 'Report fixture expense',
+        ),
+      );
+      await ledger.createTransfer(
+        ledger.newTransferDraft(
+          fromAccountId: 'bank',
+          toAccountId: 'wallet',
+          amountPaise: 150,
+          transactionDate: _today,
+          note: 'Internal transfer fixture',
+        ),
+      );
+      await harness.repository.archiveAccount('wallet');
+      final budgets = harness.container.read(financeBudgetRepositoryProvider);
+      await budgets.createBudget(
+        id: 'monthly',
+        month: _today,
+        limitPaise: 1000,
+      );
+      await harness.container
+          .read(financeAccountNotifierProvider.notifier)
+          .refresh();
+      await _settle(tester);
+
+      await _tap(tester, find.byTooltip('Finance tools'));
+      await _tap(tester, find.text('Reports'));
+      expect(find.text('₹117.50'), findsOneWidget);
+      expect(find.text('Includes archived accounts'), findsOneWidget);
+      expect(
+        (await budgets.getProgress(_today)).single.spentPaise,
+        BigInt.from(250),
+      );
+      await _tap(tester, find.text('View transactions'));
+      expect(find.text('Report fixture expense'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Edit transaction'));
+      await _enter(tester, 'Amount (₹)', '3.25');
+      await _tap(tester, find.text('Save Expense'));
+      await _tap(tester, find.byTooltip('Delete transaction'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pageBack();
+      await _settle(tester);
+      expect(find.widgetWithText(FinanceAmount, '₹120.00'), findsOneWidget);
+      expect(
+        (await budgets.getProgress(_today)).single.spentPaise,
+        BigInt.zero,
+      );
+
+      await _tap(tester, find.text('View transactions'));
+      await _tap(tester, find.byTooltip('Recently Deleted'));
+      await _tap(tester, find.text('Restore'));
+      await tester.pageBack();
+      await _settle(tester);
+      expect(find.text('Report fixture expense'), findsOneWidget);
+      await tester.pageBack();
+      await _settle(tester);
+      expect(find.text('₹116.75'), findsOneWidget);
+      expect(
+        (await budgets.getProgress(_today)).single.spentPaise,
+        BigInt.from(325),
+      );
+      expect(
+        (await harness.rows(FinanceSchema.transactionsTable)),
+        hasLength(2),
+      );
     },
   );
 

@@ -61,6 +61,8 @@ Step 9.21.02 adds SQLite report coverage for exact opening and closing balances,
 
 Step 9.21.03 widget coverage verifies the default archived-inclusive scope, account selection, week and custom period controls, previous-period figures, future-entry labels, and matching history dates. A narrow dark 2× case exercises the unavailable balance message and scrolling. Emulator review and the linked SQLite reconciliation workflow follow in 9.21.04.
 
+Step 9.21.04 links reports, dated history, and budgets in a real SQLite widget fixture. An amended expense changes the report and budget once, deletion removes its effect, and restoration brings it back while the transfer stays intact. The report also remains operable after the dark 2× viewport switches to short landscape. SDK 36 emulator captures show reconciliation, archived scope, previous-period figures, future-entry disclosure, and the matching history. Physical cases remain pending at the combined gate.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

@@ -850,6 +850,12 @@ The authenticated Finance tools menu now opens Financial reports with period con
 
 Host verification passed 21 focused and 706 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.21.04 — Report reconciliation
+
+A real SQLite workflow verified that reports, budgets and linked history agree after expense editing, deletion and restoration. It retained the original transfer and archived account history. Narrow dark and short landscape controls passed at 2× text. Six actual SDK 36 emulator captures show current and previous statements, archived account scope, future-entry disclosure and matching history. The screenshots are in life_saarthi_app/build/qa-finance-roadmap/9.21-emulator-screenshots.zip. The disposable fixture was removed and the original APK and settings matched. Physical testing remains pending at the combined gate.
+
+Host verification passed 20 focused and 707 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

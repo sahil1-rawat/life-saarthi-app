@@ -247,6 +247,17 @@ void main() {
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
+      tester.view.physicalSize = const Size(640, 340);
+      await tester.pumpAndSettle();
+      final next = find.byTooltip('Next period');
+      await tester.dragUntilVisible(
+        next.hitTestable(),
+        find.byType(ListView),
+        const Offset(0, 180),
+      );
+      await _tap(tester, next);
+      expect(repo.requests.last.periods.last.firstDate, DateTime.utc(2026, 12));
+      expect(tester.takeException(), isNull);
     },
   );
 }
