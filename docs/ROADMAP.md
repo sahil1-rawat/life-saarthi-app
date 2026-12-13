@@ -38,7 +38,7 @@ Physical Android verification for 9.17–9.24 is pending at the combined 9.24 ga
 ### 9.23 — Financial Goals and Savings
 
 - [x] 9.23.01 — Virtual allocations and SQLite v9.
-- [ ] 9.23.02 — Goal and contribution lifecycle.
+- [x] 9.23.02 — Goal and contribution lifecycle.
 - [ ] 9.23.03 — Goals UI and ledger integrity.
 
 ### 9.24 — Finance Integration and Performance Audit

@@ -880,6 +880,12 @@ SQLite v9 adds goal and immutable contribution event tables, a history index, an
 
 Host verification passed 130 focused and 711 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.23.02 — Goal and contribution lifecycle
+
+Goal metadata changes, archival, and allocation events use the authenticated DatabaseService and transactionally advance the goal version. Duplicate event IDs acknowledge the same payload without a second write. Concurrent changes and conflicting replays are rejected. Immutable history survives archive and reopen, progress is exact even beyond SQLite's integer aggregate range, and remaining is zero above target. The same SQLite fixtures confirmed budgets, ordinary reports, ledger rows and balances were unchanged. The analyzer was rerun after correcting three block-style findings.
+
+Host verification passed 41 focused and 717 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

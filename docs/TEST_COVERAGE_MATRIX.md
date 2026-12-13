@@ -71,6 +71,8 @@ Step 9.22.03 verifies a single report batch and monthly budget-limit read withou
 
 Step 9.23.01 adds SQLite v9 goal and immutable event storage. Host fixtures cover a fresh database and direct upgrades from supported older versions, including the earliest Tasks schema, interruption and retry from v8, preservation of budget and tombstone data, reference integrity, stable event IDs, rejection of update, delete and replace operations, invalid event types and amounts, and forward reopen after an older SQLite open only reset the schema marker. The Android v9 migration check remains due before 9.24.
 
+Step 9.23.02 verifies exact virtual allocations, release and correction amounts, zero remaining above target, and an aggregate larger than SQLite's integer range. SQLite tests cover stable IDs, conflicting replay, stale concurrent events, rollback after event insertion, unchanged edits, target dates, archived history with cursor pagination, session closure, and isolated persistence. Seeded ledger, budget, and report values are unchanged after goal operations. The UI workflow and native v9 check follow in 9.23.03.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |
