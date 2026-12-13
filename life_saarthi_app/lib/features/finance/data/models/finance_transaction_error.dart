@@ -10,6 +10,7 @@ enum FinanceTransactionIssue {
   categoryArchived,
   categoryTypeMismatch,
   beforeOpeningDate,
+  futureDate,
   referenced,
   balanceUnavailable,
   balanceOutOfRange,

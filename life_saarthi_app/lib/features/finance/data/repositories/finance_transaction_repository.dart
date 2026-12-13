@@ -114,7 +114,7 @@ class FinanceTransactionRepository {
           );
         }
         await _requireTransferAccounts(txn, draft, checkOpeningDate: true);
-        final now = FinanceDateUtils.encodeTimestamp(_clock());
+        final now = _writeTimestamp(draft, validateCompletedDate: true);
         final values = draft.toMap()
           ..['created_at_ms'] = now
           ..['updated_at_ms'] = now;
@@ -186,7 +186,7 @@ class FinanceTransactionRepository {
             checkOpeningDate: moved || redated,
           );
         }
-        final now = FinanceDateUtils.encodeTimestamp(_clock());
+        final now = _writeTimestamp(draft, validateCompletedDate: financial);
         final changes = <String, Object?>{
           if (financial) ...{
             'account_id': draft.accountId,
@@ -210,6 +210,21 @@ class FinanceTransactionRepository {
         return saved;
       }),
     );
+  }
+
+  int _writeTimestamp(
+    FinanceTransaction draft, {
+    required bool validateCompletedDate,
+  }) {
+    final now = _clock();
+    if (validateCompletedDate &&
+        FinanceDateUtils.isAfterLocalToday(
+          draft.transactionDate.toLocal(),
+          now,
+        )) {
+      throw const FinanceTransactionError(FinanceTransactionIssue.futureDate);
+    }
+    return FinanceDateUtils.encodeTimestamp(now);
   }
 
   static Future<void> _requireTransferAccounts(
@@ -246,7 +261,7 @@ class FinanceTransactionRepository {
         }
         final account = await _requireEligibleReferences(txn, draft);
         _requireOpeningDate(draft, account);
-        final now = FinanceDateUtils.encodeTimestamp(_clock());
+        final now = _writeTimestamp(draft, validateCompletedDate: true);
         final values = draft.toMap()
           ..['created_at_ms'] = now
           ..['updated_at_ms'] = now;
@@ -309,7 +324,10 @@ class FinanceTransactionRepository {
           if (reassigned || redated) _requireOpeningDate(draft, target);
         }
 
-        final now = FinanceDateUtils.encodeTimestamp(_clock());
+        final now = _writeTimestamp(
+          draft,
+          validateCompletedDate: financialChange,
+        );
         final changes = <String, Object?>{
           if (financialChange) ...{
             'account_id': draft.accountId,

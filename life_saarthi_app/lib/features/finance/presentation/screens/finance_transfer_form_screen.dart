@@ -6,6 +6,7 @@ import '../../../../core/widgets/layout/responsive_alert_dialog.dart';
 import '../../data/models/finance_account.dart';
 import '../../data/models/finance_transaction.dart';
 import '../../data/models/finance_transaction_error.dart';
+import '../../utils/finance_date_utils.dart';
 import '../../utils/money_utils.dart';
 import '../providers/finance_account_notifier.dart';
 import '../providers/finance_transaction_repository_provider.dart';
@@ -13,6 +14,7 @@ import '../providers/finance_transaction_history_provider.dart';
 import '../widgets/finance_dashboard_colors.dart';
 import '../widgets/finance_account_type_tile.dart';
 import '../widgets/finance_transfer_balances.dart';
+import '../widgets/finance_completed_date_picker.dart';
 import '../widgets/finance_ui.dart';
 
 class FinanceTransferFormScreen extends ConsumerStatefulWidget {
@@ -171,15 +173,23 @@ class _FinanceTransferFormScreenState
   Future<void> _pickDate() async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
     if (_modal || _saving || lifecycle.isClosing) return;
+    final today = DateUtils.dateOnly(
+      ref.read(financeTransactionClockProvider)().toLocal(),
+    );
+    final first = _earliestTransferDate();
+    if (today.isBefore(first)) {
+      setState(
+        () => _notice = 'No eligible date exists for these accounts yet.',
+      );
+      return;
+    }
     _modal = true;
     try {
-      final selected = await showDatePicker(
+      final selected = await showFinanceCompletedDatePicker(
         context: context,
-        useRootNavigator: false,
-        initialDate: _date,
-        currentDate: _today,
-        firstDate: DateTime(1),
-        lastDate: DateTime(9999, 12, 31),
+        selected: _date,
+        today: today,
+        first: first,
       );
       if (mounted && !lifecycle.isClosing && selected != null) {
         setState(
@@ -192,6 +202,14 @@ class _FinanceTransferFormScreenState
       _modal = false;
     }
   }
+
+  DateTime _earliestTransferDate() => earliestCompletedDate(
+    ref
+        .read(financeAccountNotifierProvider)
+        .activeAccounts
+        .where((account) => account.id == _from || account.id == _to)
+        .map((account) => account.openingBalanceDate),
+  );
 
   Future<void> _save({required bool noteOnly}) async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
@@ -230,6 +248,34 @@ class _FinanceTransferFormScreenState
               (noteOnly || DateUtils.isSameDay(_date, _initialDate))
           ? original.transactionDate
           : _date;
+      final moved =
+          !noteOnly &&
+          (original == null ||
+              original.accountId != _from ||
+              original.destinationAccountId != _to);
+      final redated =
+          original == null ||
+          original.transactionDate.millisecondsSinceEpoch !=
+              instant.millisecondsSinceEpoch;
+      final financialChange =
+          moved || redated || amount != original.amountPaise;
+      final now = ref.read(financeTransactionClockProvider)();
+      if (financialChange &&
+          FinanceDateUtils.isAfterLocalToday(instant.toLocal(), now)) {
+        setState(() => _notice = 'Choose a transfer date on or before today.');
+        return;
+      }
+      if (moved || redated) {
+        final first = _earliestTransferDate();
+        if (DateUtils.dateOnly(instant.toLocal()).isBefore(first)) {
+          setState(
+            () => _notice = DateUtils.dateOnly(now.toLocal()).isBefore(first)
+                ? 'No eligible date exists for these accounts yet.'
+                : 'Choose a date on or after both opening dates.',
+          );
+          return;
+        }
+      }
       final proposed = FinanceTransaction.fromMap({
         ...draft.toMap(),
         'account_id': noteOnly ? original!.accountId : _from,
@@ -266,6 +312,8 @@ class _FinanceTransferFormScreenState
             FinanceTransactionIssue.accountMissing ||
             FinanceTransactionIssue.accountArchived =>
               'Choose two accounts that are still active.',
+            FinanceTransactionIssue.futureDate =>
+              'Choose a transfer date on or before today.',
             FinanceTransactionIssue.beforeOpeningDate =>
               'Choose a date on or after both opening dates.',
             FinanceTransactionIssue.duplicate =>

@@ -14,6 +14,7 @@ import '../providers/finance_account_notifier.dart';
 import '../providers/finance_category_notifier.dart';
 import '../providers/finance_transaction_repository_provider.dart';
 import '../providers/finance_transaction_history_provider.dart';
+import '../widgets/finance_completed_date_picker.dart';
 import '../widgets/finance_ui.dart';
 
 class FinanceTransactionFormScreen extends ConsumerStatefulWidget {
@@ -152,16 +153,28 @@ class _FinanceTransactionFormScreenState
     if (_saving || _pickingDate || _confirmingDiscard) return;
     final lifecycle = ref.read(userSessionLifecycleProvider);
     if (lifecycle.isClosing) return;
+    final today = DateUtils.dateOnly(
+      ref.read(financeTransactionClockProvider)().toLocal(),
+    );
+    final first = earliestCompletedDate(
+      ref
+          .read(financeAccountNotifierProvider)
+          .activeAccounts
+          .where((account) => account.id == _accountId)
+          .map((account) => account.openingBalanceDate),
+    );
+    if (today.isBefore(first)) {
+      setState(() => _error = 'No eligible date exists for this account yet.');
+      return;
+    }
     _pickingDate = true;
     FocusScope.of(context).unfocus();
     try {
-      final picked = await showDatePicker(
+      final picked = await showFinanceCompletedDatePicker(
         context: context,
-        useRootNavigator: false,
-        initialDate: _date,
-        currentDate: _today,
-        firstDate: DateTime(1),
-        lastDate: DateTime(9999, 12, 31),
+        selected: _date,
+        today: today,
+        first: first,
       );
       if (!mounted ||
           lifecycle.isClosing ||
@@ -247,6 +260,18 @@ class _FinanceTransactionFormScreenState
       if ((original == null ||
               account.id != original.accountId ||
               !DateUtils.isSameDay(_date, _initialDate)) &&
+          FinanceDateUtils.isAfterLocalToday(
+            account.openingBalanceDate,
+            ref.read(financeTransactionClockProvider)(),
+          )) {
+        setState(
+          () => _error = 'No eligible date exists for this account yet.',
+        );
+        return;
+      }
+      if ((original == null ||
+              account.id != original.accountId ||
+              !DateUtils.isSameDay(_date, _initialDate)) &&
           FinanceDateUtils.dateOnly(
             _date,
           ).isBefore(account.openingBalanceDate)) {
@@ -274,6 +299,23 @@ class _FinanceTransactionFormScreenState
           : _date;
       final accountId = noteOnly ? original!.accountId : _accountId!;
       final categoryId = noteOnly ? original!.categoryId! : _categoryId!;
+      final financialChange =
+          original == null ||
+          amount != original.amountPaise ||
+          accountId != original.accountId ||
+          categoryId != original.categoryId ||
+          date.millisecondsSinceEpoch !=
+              original.transactionDate.millisecondsSinceEpoch;
+      if (financialChange &&
+          FinanceDateUtils.isAfterLocalToday(
+            date.toLocal(),
+            ref.read(financeTransactionClockProvider)(),
+          )) {
+        setState(
+          () => _error = 'Choose a transaction date on or before today.',
+        );
+        return;
+      }
       final draft =
           original ??
           (_initialDraft ??= repository.newTransactionDraft(
@@ -333,6 +375,8 @@ class _FinanceTransactionFormScreenState
             FinanceTransactionIssue.categoryArchived ||
             FinanceTransactionIssue.categoryTypeMismatch =>
               'This category is no longer eligible.',
+            FinanceTransactionIssue.futureDate =>
+              'Choose a transaction date on or before today.',
             FinanceTransactionIssue.beforeOpeningDate =>
               'Choose a date on or after the account opening date.',
             FinanceTransactionIssue.duplicate =>

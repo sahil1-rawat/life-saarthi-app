@@ -112,6 +112,119 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  group('completed transaction dates', () {
+    test(
+      'local midnight applies to Income, Expense and Transfer creation',
+      () async {
+        final midnight = DateTime(2026, 4, 14);
+        final todayLater = DateTime(2026, 4, 14, 23, 59).toUtc();
+        now = midnight.subtract(const Duration(milliseconds: 1)).toUtc();
+        final income = _draft(
+          'income-date',
+          type: FinanceTransactionType.income,
+          date: todayLater,
+        );
+        final expense = _draft('expense-date', date: todayLater);
+        final transfer = repository.newTransferDraft(
+          fromAccountId: 'cash',
+          toAccountId: 'bank',
+          amountPaise: 1,
+          transactionDate: todayLater,
+        );
+        for (final row in [income, expense]) {
+          await expectLater(
+            repository.createTransaction(row),
+            _issue(FinanceTransactionIssue.futureDate),
+          );
+        }
+        await expectLater(
+          repository.createTransfer(transfer),
+          _issue(FinanceTransactionIssue.futureDate),
+        );
+        expect(await rows(), isEmpty);
+        now = midnight.toUtc();
+        expect(
+          (await repository.createTransaction(income)).transactionDate,
+          todayLater,
+        );
+        expect(
+          (await repository.createTransaction(expense)).transactionDate,
+          todayLater,
+        );
+        expect(
+          (await repository.createTransfer(transfer)).transactionDate,
+          todayLater,
+        );
+        expect(await rows(), hasLength(3));
+      },
+    );
+
+    test(
+      'legacy dates remain visible and note edits preserve exact instants',
+      () async {
+        final legacy = DateTime(2026, 4, 15, 16, 10).toUtc();
+        final income = _draft(
+          'legacy-income',
+          type: FinanceTransactionType.income,
+          date: legacy,
+        );
+        final expense = _draft('legacy-expense', date: legacy);
+        final transfer = repository.newTransferDraft(
+          fromAccountId: 'cash',
+          toAccountId: 'bank',
+          amountPaise: 1,
+          transactionDate: legacy,
+        );
+        await service.runOperation(
+          (db) => db.transaction((txn) async {
+            for (final row in [income, expense, transfer]) {
+              await txn.insert(FinanceSchema.transactionsTable, row.toMap());
+            }
+          }),
+        );
+        expect(
+          (await repository.getHistory(
+            includeTransfers: true,
+            fromInclusive: legacy,
+          )).entries,
+          hasLength(3),
+        );
+        for (final row in [income, expense, transfer]) {
+          final update = row.isTransfer
+              ? repository.updateTransfer
+              : repository.updateTransaction;
+          final noteOnly = await update(
+            FinanceTransaction.fromMap({
+              ...row.toMap(),
+              'note': 'Historical memo',
+            }),
+          );
+          expect(noteOnly.transactionDate, legacy);
+          await expectLater(
+            update(
+              FinanceTransaction.fromMap({
+                ...noteOnly.toMap(),
+                'amount_paise': 9,
+              }),
+            ),
+            _issue(FinanceTransactionIssue.futureDate),
+          );
+          final corrected = await update(
+            FinanceTransaction.fromMap({
+              ...noteOnly.toMap(),
+              'amount_paise': 9,
+              'transaction_date_ms': _date.millisecondsSinceEpoch,
+            }),
+          );
+          expect(corrected.id, row.id);
+          expect(corrected.createdAt, row.createdAt);
+          expect(corrected.amountPaise, 9);
+        }
+        expect(await rows(), hasLength(3));
+      },
+    );
+  });
+
   group('derived balances', () {
     test(
       'transfer overflow stays typed and failed update preserves both endpoints',
@@ -178,6 +291,7 @@ void main() {
     test(
       'transfer edit swaps and reassigns endpoints with exact conservation and a stale guard',
       () async {
+        now = DateTime(2026, 4, 15);
         final draft = repository.newTransferDraft(
           fromAccountId: 'cash',
           toAccountId: 'bank',
@@ -234,6 +348,7 @@ void main() {
     );
 
     test('archived or referenced transfers allow only note changes', () async {
+      now = DateTime(2026, 4, 15);
       final archived = await repository.createTransfer(
         repository.newTransferDraft(
           fromAccountId: 'cash',
@@ -734,6 +849,7 @@ void main() {
       () async {
         const id = "expense' OR 1=1 --";
         final date = DateTime(2026, 4, 16, 10);
+        now = DateTime(2026, 4, 17);
         final saved = await repository.createTransaction(
           _draft(id, date: date),
         );
@@ -811,6 +927,7 @@ void main() {
     );
 
     test('UTC bounds retain spring and fall local-day boundaries', () async {
+      now = DateTime(2027, 4, 1);
       // New York's November clock repeats 01:30, which produces two distinct rows.
       final springStart = DateTime.parse('2027-03-14T00:00:00-05:00');
       final springEnd = DateTime.parse('2027-03-15T00:00:00-04:00');

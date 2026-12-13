@@ -298,6 +298,73 @@ Future<void> _mount(
 );
 
 void main() {
+  testWidgets('legacy future entry permits notes and clamps date correction', (
+    tester,
+  ) async {
+    final future = _date.add(const Duration(days: 2, hours: 12));
+    final repo = _Transactions()
+      ..entries = [
+        FinanceTransaction(
+          id: 'legacy-date',
+          accountId: 'cash',
+          categoryId: 'Groceries',
+          type: FinanceTransactionType.expense,
+          amountPaise: 129,
+          transactionDate: future,
+          createdAt: _date,
+          updatedAt: _date,
+        ),
+      ];
+    await _mount(tester, repo, const FinanceTransactionsScreen());
+    await tester.pumpAndSettle();
+    final edit = find.byTooltip('Edit transaction');
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    final date = find.textContaining('Transaction date');
+    await tester.ensureVisible(date);
+    await tester.tap(date);
+    await tester.pumpAndSettle();
+    final picker = find.byType(DatePickerDialog);
+    final dialog = tester.widget<DatePickerDialog>(picker);
+    expect(dialog.firstDate, _date);
+    expect(dialog.lastDate, _date);
+    expect(dialog.initialDate, _date);
+    await tester.tap(find.byTooltip('Switch to input'));
+    await tester.pumpAndSettle();
+    final typed = find.descendant(of: picker, matching: find.byType(TextField));
+    await tester.enterText(typed, '12/14/2026');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Choose a day between the opening date and today.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
+    final note = find.widgetWithText(TextFormField, 'Note (optional)');
+    final save = find.text('Save Expense');
+    await tester.enterText(amount, '2.29');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Choose a transaction date on or before today.'),
+      findsOneWidget,
+    );
+    expect(repo.edits, isEmpty);
+    await tester.ensureVisible(amount);
+    await tester.enterText(amount, '1.29');
+    await tester.ensureVisible(note);
+    await tester.enterText(note, 'Keep the original instant');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(repo.edits.single.note, 'Keep the original instant');
+    expect(repo.edits.single.transactionDate, future.toUtc());
+  });
+
   testWidgets('advanced filters stage changes and apply or clear them once', (
     tester,
   ) async {

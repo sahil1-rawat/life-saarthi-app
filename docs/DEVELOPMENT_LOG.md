@@ -750,6 +750,10 @@ The shared amount-first ordinary form uses a prominent exact amount field, compa
 
 Transfers share the amount-first control and use account type icons for eligible From and To selections. Swap is available when both endpoints are active. Exact balance estimates use session-scoped balance providers and reverse the saved contribution before applying a financial edit. Fixtures assert the before-and-after math for creation and swapping, no reads on typing, and unchanged note-only lifecycle. Host verification passed 54 focused tests and all 666 Flutter tests, analysis, Dart formatting and Git whitespace checks.
 
+## 9.18.06 — Completed financial dates
+
+Income, Expense and Transfer validate local completed dates in forms and SQLite write transactions using the injected clock. Entry pickers and typed input use the applicable opening dates and today's date. Financial changes require correction of future-dated legacy history, while reads and eligible note-only edits preserve the exact timestamp. Test fixture clocks were moved to keep existing history scenarios valid under the newly approved rule. Host verification passed 74 focused tests and all 669 Flutter tests, analysis, Dart formatting and Git whitespace checks.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
