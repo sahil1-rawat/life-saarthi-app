@@ -59,6 +59,8 @@ Step 9.21.01 adds host coverage for daily, Monday-start weekly, monthly, yearly,
 
 Step 9.21.02 adds SQLite report coverage for exact opening and closing balances, capital introduced within the period, archived accounts, both transfer directions, tombstones, legacy future dates, unsupported legacy balance movements, comparison periods with gaps, aggregate overflow, and separate user databases. Tests reconcile ordinary totals against bounded transaction history. Report presentation and Android checks remain pending.
 
+Step 9.21.03 widget coverage verifies the default archived-inclusive scope, account selection, week and custom period controls, previous-period figures, future-entry labels, and matching history dates. A narrow dark 2× case exercises the unavailable balance message and scrolling. Emulator review and the linked SQLite reconciliation workflow follow in 9.21.04.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

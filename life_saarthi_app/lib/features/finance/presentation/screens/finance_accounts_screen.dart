@@ -23,8 +23,9 @@ import 'add_finance_account_screen.dart';
 import 'edit_finance_account_screen.dart';
 import 'finance_categories_screen.dart';
 import 'finance_budgets_screen.dart';
+import 'finance_reports_screen.dart';
 
-enum _FinanceTool { budgets }
+enum _FinanceTool { budgets, reports }
 
 class FinanceAccountsScreen extends ConsumerStatefulWidget {
   const FinanceAccountsScreen({super.key});
@@ -38,7 +39,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
   bool _showArchived = false;
   bool _openingForm = false;
   bool _openingCategories = false;
-  bool _openingBudgets = false;
+  bool _openingTool = false;
   bool _openingTransactions = false;
   bool _changingArchiveStatus = false;
   String? _accountActionError;
@@ -76,17 +77,22 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
     }
   }
 
-  Future<void> _openBudgets() async {
+  Future<void> _openFinanceTool(_FinanceTool tool) async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
-    if (_openingBudgets || lifecycle.isClosing) return;
-    setState(() => _openingBudgets = true);
+    if (_openingTool || lifecycle.isClosing) return;
+    setState(() => _openingTool = true);
     try {
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => const FinanceBudgetsScreen()),
+        MaterialPageRoute(
+          builder: (_) => switch (tool) {
+            _FinanceTool.budgets => const FinanceBudgetsScreen(),
+            _FinanceTool.reports => const FinanceReportsScreen(),
+          },
+        ),
       );
     } finally {
       if (mounted && !lifecycle.isClosing) {
-        setState(() => _openingBudgets = false);
+        setState(() => _openingTool = false);
       }
     }
   }
@@ -454,10 +460,11 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
       children: [
         PopupMenuButton<_FinanceTool>(
           tooltip: 'Finance tools',
-          enabled: !_openingBudgets,
-          onSelected: (_) => _openBudgets(),
+          enabled: !_openingTool,
+          onSelected: _openFinanceTool,
           itemBuilder: (_) => const [
             PopupMenuItem(value: _FinanceTool.budgets, child: Text('Budgets')),
+            PopupMenuItem(value: _FinanceTool.reports, child: Text('Reports')),
           ],
         ),
         IconButton.filled(

@@ -71,6 +71,19 @@ class FinanceReportPeriod {
         : FinanceReportPeriod.containing(kind, dayBefore);
   }
 
+  FinanceReportPeriod? get next {
+    if (_afterLastDate.year > 9999) return null;
+    if (kind == FinancePeriodKind.custom) {
+      final length = _afterLastDate.difference(firstDate);
+      final nextEnd = _afterLastDate.add(length);
+      if (nextEnd.subtract(const Duration(days: 1)).year > 9999) {
+        return null;
+      }
+      return FinanceReportPeriod._(kind, _afterLastDate, nextEnd);
+    }
+    return FinanceReportPeriod.containing(kind, _afterLastDate);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is FinanceReportPeriod &&

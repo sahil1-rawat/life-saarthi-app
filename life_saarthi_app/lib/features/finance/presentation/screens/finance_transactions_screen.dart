@@ -28,9 +28,14 @@ import 'finance_trashed_transactions_screen.dart';
 enum _AddTransactionAction { ordinary, transfer }
 
 class FinanceTransactionsScreen extends ConsumerStatefulWidget {
-  const FinanceTransactionsScreen({super.key, this.accountId});
+  const FinanceTransactionsScreen({
+    super.key,
+    this.accountId,
+    this.initialDateRange,
+  });
 
   final String? accountId;
+  final DateTimeRange? initialDateRange;
 
   @override
   ConsumerState<FinanceTransactionsScreen> createState() =>
@@ -67,6 +72,12 @@ class _FinanceTransactionsScreenState
           : DateTime(end.year, end.month, end.day + 1),
       search: _term,
     );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _range = widget.initialDateRange;
   }
 
   @override

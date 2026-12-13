@@ -844,6 +844,12 @@ Financial reports stream one chronological SQLite snapshot across disjoint calen
 
 Host verification passed 36 focused and 703 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.21.03 — Reports and comparisons
+
+The authenticated Finance tools menu now opens Financial reports with period controls, all-account and account-specific statements, exact closing and component figures, previous-period comparisons, and visible future-entry and unavailable balance states. The history link carries the selected account and matching date range. Widget coverage verifies custom dates and narrow dark presentation. The linked SQLite workflow and emulator captures continue in 9.21.04.
+
+Host verification passed 21 focused and 706 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
