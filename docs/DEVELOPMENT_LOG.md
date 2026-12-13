@@ -886,6 +886,12 @@ Goal metadata changes, archival, and allocation events use the authenticated Dat
 
 Host verification passed 41 focused and 717 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.23.03 — Goals UI and ledger integrity
+
+Savings Goals is available in Finance tools. The authenticated routes support an optional target date, contributions, releases, corrections, exact progress, and read-only archived history. Widget checks caught and verified corrections for tap feedback and the Add goal action in short landscape at 2× text. SQLite integration reconciles all goal activity with unchanged ledger revisions and balances. The isolated SDK 36 emulator verified v8-to-v9 rollback, retry, Tasks/outbox and Finance preservation, foreign keys, and forward reopening. Seven distinct screenshots show the migration, goal list, progress and history, event and goal forms, read-only archive, and the dark overview. The original emulator APK and settings matched after fixture removal. Physical QA remains pending at 9.24.
+
+Host verification passed 39 focused and 720 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

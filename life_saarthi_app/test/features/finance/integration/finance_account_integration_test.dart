@@ -17,6 +17,7 @@ import 'package:life_saarthi_app/features/finance/data/models/finance_budget.dar
 import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_account_validation_error.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_savings_goal.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_notifier.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_repository_provider.dart';
@@ -29,6 +30,7 @@ import 'package:life_saarthi_app/features/finance/presentation/screens/add_finan
 import 'package:life_saarthi_app/features/finance/presentation/screens/edit_finance_account_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_budgets_screen.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/finance_savings_goals_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_transactions_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_account_type_tile.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_opening_balance_summary.dart';
@@ -464,6 +466,87 @@ void main() {
       );
       expect(history.initialType, FinanceTransactionType.expense);
       expect(history.initialCategoryId, 'report-food');
+    },
+  );
+
+  financeTest(
+    'virtual savings preserve the SQLite ledger and keep archived event history readable',
+    (tester) async {
+      await harness.mount(tester);
+      await harness.repository.createAccount(
+        makeAccount('bank', name: 'QA Bank', balance: 10000),
+      );
+      final ledger = harness.container.read(
+        financeTransactionRepositoryProvider,
+      );
+      final baseline = harness.container.read(financeLedgerRevisionProvider);
+      await _tap(tester, find.byTooltip('Finance tools'));
+      await _tap(tester, find.text('Savings goals'));
+      final screen = tester.element(find.byType(FinanceSavingsGoalsScreen));
+      expect(Navigator.of(screen), same(harness.navigator.currentState));
+      await _tap(tester, find.text('Add goal'));
+      await _enter(tester, 'Goal name', 'QA rainy day');
+      await _enter(tester, 'Target (₹)', '5.00');
+      await _tap(tester, find.text('Save goal'));
+      await _tap(tester, find.text('QA rainy day'));
+      await _tap(tester, find.text('Record event'));
+      await _enter(tester, 'Amount (₹)', '6.25');
+      await _tap(tester, find.text('Save event'));
+      expect(find.text('Remaining ₹0.00'), findsOneWidget);
+      expect(find.text('Contribution  +₹6.25'), findsOneWidget);
+
+      Future<void> selectEvent(String name) async {
+        await _tap(tester, find.text('Record event'));
+        await _tap(
+          tester,
+          find.byType(DropdownButtonFormField<FinanceSavingsEventType>),
+        );
+        await _tap(tester, find.text(name).last);
+      }
+
+      await selectEvent('Release');
+      await _enter(tester, 'Amount (₹)', '2.00');
+      await _tap(tester, find.text('Save event'));
+      expect(find.text('Remaining ₹0.75'), findsOneWidget);
+      await selectEvent('Correction');
+      await _tap(tester, find.text('Reduce allocation'));
+      await _enter(tester, 'Amount (₹)', '9.00');
+      await _tap(tester, find.text('Save event'));
+      expect(
+        find.text('This amount would reduce the allocation below zero.'),
+        findsOneWidget,
+      );
+      await _enter(tester, 'Amount (₹)', '0.05');
+      await _tap(tester, find.text('Save event'));
+      expect(find.text('Remaining ₹0.80'), findsOneWidget);
+      await _tap(tester, find.text('Edit goal'));
+      await _enter(tester, 'Goal name', 'Rainy day fund');
+      await _tap(tester, find.text('Save goal'));
+      expect(find.text('Rainy day fund'), findsOneWidget);
+      await _tap(tester, find.text('Archive goal'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Archive'));
+      expect(find.text('Archived · Read-only'), findsOneWidget);
+      expect(find.text('Record event'), findsNothing);
+      expect(find.text('Release  -₹2.00'), findsOneWidget);
+      expect(await ledger.getAccountBalancePaise('bank'), 10000);
+      expect(await harness.rows(FinanceSchema.transactionsTable), isEmpty);
+      expect(harness.container.read(financeLedgerRevisionProvider), baseline);
+
+      await harness.unmount(tester);
+      harness = _FinanceHarness(DatabaseService.forUser('finance-test'));
+      await tester.runAsync(() async {
+        await harness.database.database;
+      });
+      await harness.mount(tester);
+      await _tap(tester, find.byTooltip('Finance tools'));
+      await _tap(tester, find.text('Savings goals'));
+      expect(find.text('Archived goals'), findsOneWidget);
+      await _tap(tester, find.text('Rainy day fund'));
+      expect(find.text('Correction  -₹0.05'), findsOneWidget);
+      expect(
+        await harness.rows(FinanceSchema.savingsEventsTable),
+        hasLength(3),
+      );
     },
   );
 

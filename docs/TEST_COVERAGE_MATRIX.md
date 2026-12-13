@@ -73,6 +73,8 @@ Step 9.23.01 adds SQLite v9 goal and immutable event storage. Host fixtures cove
 
 Step 9.23.02 verifies exact virtual allocations, release and correction amounts, zero remaining above target, and an aggregate larger than SQLite's integer range. SQLite tests cover stable IDs, conflicting replay, stale concurrent events, rollback after event insertion, unchanged edits, target dates, archived history with cursor pagination, session closure, and isolated persistence. Seeded ledger, budget, and report values are unchanged after goal operations. The UI workflow and native v9 check follow in 9.23.03.
 
+Step 9.23.03 verifies Savings Goals navigation, exact over-target progress, editable goal details, release and correction inputs, rejection of an allocation below zero, archival, and read-only history after reopening. Real SQLite and widget fixtures cover ledger isolation, repeated taps, preserved drafts and stable IDs, a committed save followed by read-only recovery, a replacement session during an accepted save, and a short dark 2× keyboard layout. The SDK 36 emulator verified SQLite v9 fresh creation, rollback, upgrade retry, preservation of v8 budgets, v7 tombstones and Tasks/outbox, foreign keys, and forward reopen after an older version marker. Seven distinct captures record migration, Goal list, progress and history, edit forms, archived state and the dark overview. Physical QA remains pending at the combined gate.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |
