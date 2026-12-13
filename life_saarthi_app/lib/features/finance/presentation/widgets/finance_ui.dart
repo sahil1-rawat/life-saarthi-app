@@ -7,6 +7,23 @@ abstract final class FinanceSpacing {
   static const section = 24.0;
 }
 
+InputDecoration financeFieldDecoration(
+  BuildContext context,
+  String label,
+  IconData icon,
+) {
+  final colors = Theme.of(context).colorScheme;
+  return InputDecoration(
+    labelText: label,
+    prefixIcon: Icon(icon, size: 20),
+    filled: true,
+    fillColor: colors.surfaceContainerLow,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(FinanceSpacing.medium),
+    ),
+  );
+}
+
 class FinanceSurface extends StatelessWidget {
   const FinanceSurface({
     super.key,

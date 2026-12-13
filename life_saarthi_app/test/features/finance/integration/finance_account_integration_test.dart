@@ -382,7 +382,7 @@ void main() {
       await _tap(tester, find.text('QA Mobility').last);
       await _enter(tester, 'Amount (₹)', '1.29');
       await _enter(tester, 'Note (optional)', 'Train % pass');
-      await _tap(tester, find.text('Save transaction'));
+      await _tap(tester, find.text('Save Expense'));
       final added = (await harness.rows(
         FinanceSchema.transactionsTable,
       )).single;
@@ -395,7 +395,7 @@ void main() {
       await _tap(tester, find.byType(DropdownButtonFormField<String>).first);
       await _tap(tester, find.text('Reserve wallet').last);
       await _enter(tester, 'Amount (₹)', '2.39');
-      await _tap(tester, find.text('Save transaction'));
+      await _tap(tester, find.text('Save Expense'));
       final edited = (await harness.rows(
         FinanceSchema.transactionsTable,
       )).single;

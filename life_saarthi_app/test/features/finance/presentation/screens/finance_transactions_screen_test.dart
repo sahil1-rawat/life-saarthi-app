@@ -605,6 +605,11 @@ void main() {
         await _openOrdinary(tester);
         expect(find.text(_longAccount), findsOneWidget);
         final category = find.byType(DropdownButtonFormField<String>).at(1);
+        final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
+        expect(
+          tester.getTopLeft(amount).dy,
+          lessThan(tester.getTopLeft(category).dy),
+        );
         await tester.ensureVisible(category);
         await tester.tap(category);
         await tester.pumpAndSettle();
@@ -612,13 +617,12 @@ void main() {
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.text(_longCategory), findsNothing);
-        final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
         await tester.ensureVisible(amount);
         await tester.enterText(amount, '12.34');
         tester.view.viewInsets = const FakeViewPadding(bottom: 120);
         addTearDown(tester.view.resetViewInsets);
         await tester.pumpAndSettle();
-        final save = find.text('Save transaction');
+        final save = find.text('Save Expense');
         await tester.ensureVisible(save);
         await tester.pumpAndSettle();
         expect(tester.getBottomRight(save).dy, lessThan(height - 120));
@@ -731,7 +735,7 @@ void main() {
       await tester.tap(find.byTooltip('Edit transaction'));
       await tester.pumpAndSettle();
       final field = find.widgetWithText(TextFormField, 'Amount (₹)');
-      final save = find.text('Save transaction');
+      final save = find.text('Save Expense');
       await tester.enterText(field, '7.50');
       await tester.enterText(field, '1.25');
       await tester.ensureVisible(save);
@@ -784,7 +788,7 @@ void main() {
     repo.entries = [latest];
     final field = find.widgetWithText(TextFormField, 'Amount (₹)');
     await tester.enterText(field, '5.25');
-    final save = find.text('Save transaction');
+    final save = find.text('Save Expense');
     await tester.ensureVisible(save);
     await tester.tap(save);
     await tester.pumpAndSettle();
@@ -792,7 +796,7 @@ void main() {
     expect(
       tester
           .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Save transaction'),
+            find.widgetWithText(FilledButton, 'Save Expense'),
           )
           .onPressed,
       isNull,
@@ -872,7 +876,7 @@ void main() {
       await tester.pumpAndSettle();
       final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
       final note = find.widgetWithText(TextFormField, 'Note (optional)');
-      final save = find.text('Save transaction');
+      final save = find.text('Save Income');
       await tester.enterText(amount, '1.234');
       await tester.ensureVisible(save);
       await tester.tap(save);

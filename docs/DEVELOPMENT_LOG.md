@@ -742,6 +742,10 @@ The dashboard gives Income, Expense, Transfer and History their own quick action
 
 History groups each bounded page by its local calendar date and preserves literal search, type filters, cursor resets and stale-result protection. The advanced sheet stages account, category and date changes until Apply. Applied chips support individual clearing, and totals show their scope. Host verification passed 29 focused tests and all 666 Flutter tests, plus analysis, Dart formatting and Git whitespace checks.
 
+## 9.18.06 — Income and Expense forms
+
+The shared amount-first ordinary form uses a prominent exact amount field, compact account and category selection controls, and type-specific save labels. Add and Edit continue to use the same guarded save and draft lifecycle. The responsive tests assert amount order alongside keyboard reachability and invalid-category feedback. Host verification passed 52 focused and all 666 Flutter tests, analysis, Dart formatting and Git whitespace checks.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

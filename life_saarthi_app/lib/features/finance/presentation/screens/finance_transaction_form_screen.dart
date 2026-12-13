@@ -14,6 +14,7 @@ import '../providers/finance_account_notifier.dart';
 import '../providers/finance_category_notifier.dart';
 import '../providers/finance_transaction_repository_provider.dart';
 import '../providers/finance_transaction_history_provider.dart';
+import '../widgets/finance_ui.dart';
 
 class FinanceTransactionFormScreen extends ConsumerStatefulWidget {
   const FinanceTransactionFormScreen({
@@ -418,6 +419,36 @@ class _FinanceTransactionFormScreenState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      FinanceSurface(
+                        emphasized: true,
+                        child: TextFormField(
+                          controller: _amount,
+                          enabled: !fieldsLocked,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          style: Theme.of(context).textTheme.headlineSmall,
+                          decoration: financeFieldDecoration(
+                            context,
+                            'Amount (₹)',
+                            Icons.currency_rupee,
+                          ),
+                          onChanged: _textChanged,
+                          validator: (value) {
+                            if (noteOnly) return null;
+                            try {
+                              MoneyUtils.parseRupees(
+                                value ?? '',
+                                allowZero: false,
+                              );
+                              return null;
+                            } on FormatException catch (error) {
+                              return error.message;
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       Wrap(
                         spacing: 8,
                         children: [
@@ -446,7 +477,11 @@ class _FinanceTransactionFormScreenState
                         key: ValueKey(('account', selectedAccount?.id)),
                         initialValue: selectedAccount?.id,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Account'),
+                        decoration: financeFieldDecoration(
+                          context,
+                          'Account',
+                          Icons.account_balance_wallet_outlined,
+                        ),
                         items: activeAccounts.map(_accountOption).toList(),
                         onChanged: fieldsLocked
                             ? null
@@ -467,8 +502,10 @@ class _FinanceTransactionFormScreenState
                         )),
                         initialValue: selectedCategory?.id,
                         isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Category',
+                        decoration: financeFieldDecoration(
+                          context,
+                          'Category',
+                          Icons.category_outlined,
                         ),
                         items: eligible.map(_categoryOption).toList(),
                         onChanged: fieldsLocked
@@ -480,30 +517,6 @@ class _FinanceTransactionFormScreenState
                         validator: (id) => !noteOnly && id == null
                             ? 'Choose an eligible category.'
                             : null,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _amount,
-                        enabled: !fieldsLocked,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Amount (₹)',
-                        ),
-                        onChanged: _textChanged,
-                        validator: (value) {
-                          if (noteOnly) return null;
-                          try {
-                            MoneyUtils.parseRupees(
-                              value ?? '',
-                              allowZero: false,
-                            );
-                            return null;
-                          } on FormatException catch (error) {
-                            return error.message;
-                          }
-                        },
                       ),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
@@ -524,8 +537,10 @@ class _FinanceTransactionFormScreenState
                         enabled: !_saving,
                         minLines: 1,
                         maxLines: 4,
-                        decoration: const InputDecoration(
-                          labelText: 'Note (optional)',
+                        decoration: financeFieldDecoration(
+                          context,
+                          'Note (optional)',
+                          Icons.notes_outlined,
                         ),
                         onChanged: _textChanged,
                       ),
@@ -592,7 +607,9 @@ class _FinanceTransactionFormScreenState
                               ? 'Saving…'
                               : noteOnly
                               ? 'Save note only'
-                              : 'Save transaction',
+                              : _type == FinanceTransactionType.income
+                              ? 'Save Income'
+                              : 'Save Expense',
                         ),
                       ),
                     ],
