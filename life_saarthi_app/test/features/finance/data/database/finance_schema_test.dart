@@ -110,6 +110,9 @@ Future<String> createV5Fixture(DatabaseService service) async {
   );
 
   try {
+    await fixture.execute('DROP TABLE ${FinanceSchema.savingsEventsTable}');
+    await fixture.execute('DROP TABLE ${FinanceSchema.savingsGoalsTable}');
+    await fixture.execute('DROP TABLE ${FinanceSchema.budgetsTable}');
     await fixture.execute('DROP TABLE $_transactions');
     await fixture.execute('DROP TABLE $_categories');
     await fixture.execute('DROP TABLE $_accounts');
@@ -170,7 +173,7 @@ void main() {
   test('fresh database contains task and finance tables', () async {
     final db = await openUser('finance-a').database;
 
-    expect(await db.getVersion(), 8);
+    expect(await db.getVersion(), 9);
 
     expect(
       await tableNames(db),
@@ -183,6 +186,9 @@ void main() {
         _accounts,
         _categories,
         _transactions,
+        FinanceSchema.budgetsTable,
+        FinanceSchema.savingsGoalsTable,
+        FinanceSchema.savingsEventsTable,
       ]),
     );
 
@@ -580,7 +586,7 @@ void main() {
     // Opening the same user's database triggers migration.
     final migrated = await openUser('migration-user').database;
 
-    expect(await migrated.getVersion(), 8);
+    expect(await migrated.getVersion(), 9);
 
     for (final table in existingTables) {
       expect(
@@ -666,7 +672,7 @@ void main() {
     }
 
     final retried = await failedService.database;
-    expect(await retried.getVersion(), 8);
+    expect(await retried.getVersion(), 9);
     expect(await retried.query('tasks'), taskRows);
     expect(await retried.query('task_sync_outbox'), queuedRows);
     expect(await retried.query(_categories), isEmpty);
@@ -735,7 +741,7 @@ void main() {
       await inspection.close();
 
       final migrated = await upgrade.database;
-      expect(await migrated.getVersion(), 8);
+      expect(await migrated.getVersion(), 9);
       expect(await migrated.query(_transactions, orderBy: 'id'), [
         for (final row in oldRows) {...row, 'deleted_at_ms': null},
       ]);
@@ -780,7 +786,7 @@ void main() {
       await legacy.close();
 
       final reopened = await openUser('older-version-recovery').database;
-      expect(await reopened.getVersion(), 8);
+      expect(await reopened.getVersion(), 9);
       expect(await reopened.query(_transactions), original);
       expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
     },
@@ -811,6 +817,8 @@ void main() {
       final expectedTasks = await db.query('tasks');
       final expectedOutbox = await db.query('task_sync_outbox');
       final path = db.path;
+      await db.execute('DROP TABLE ${FinanceSchema.savingsEventsTable}');
+      await db.execute('DROP TABLE ${FinanceSchema.savingsGoalsTable}');
       await db.execute('DROP TABLE ${FinanceSchema.budgetsTable}');
       await db.setVersion(7);
       await db.execute('CREATE INDEX idx_finance_budget_month ON tasks (id)');
@@ -826,7 +834,7 @@ void main() {
       await rollback.close();
 
       final migrated = await migration.database;
-      expect(await migrated.getVersion(), 8);
+      expect(await migrated.getVersion(), 9);
       expect(await migrated.query(FinanceSchema.budgetsTable), isEmpty);
       expect(await migrated.query(_transactions), expectedRows);
       expect(await migrated.query(_accounts), expectedAccounts);
@@ -851,12 +859,211 @@ void main() {
       expect(await older.getVersion(), 7);
       await older.close();
       final reopened = await openUser('budget-upgrade').database;
-      expect(await reopened.getVersion(), 8);
+      expect(await reopened.getVersion(), 9);
       expect(
         (await reopened.query(FinanceSchema.budgetsTable)).single['id'],
         'dec-budget',
       );
       expect(await reopened.query(_transactions), expectedRows);
+    },
+  );
+
+  test(
+    'v9 upgrades v8 after an interrupted schema write without changing earlier data',
+    () async {
+      final initial = openUser('goals-upgrade');
+      await TaskRepository(databaseService: initial).insertTask(
+        Task(
+          id: 'goal-task',
+          title: 'Preserve the Task and outbox',
+          priority: TaskPriority.high,
+          status: TaskStatus.pending,
+          createdAt: _date,
+        ),
+      );
+      final db = await initial.database;
+      await seedAccountsAndCategories(db);
+      await db.insert(_transactions, {
+        ...createTransaction('deleted-before-v9'),
+        'deleted_at_ms': _date.millisecondsSinceEpoch,
+      });
+      await db.insert(FinanceSchema.budgetsTable, {
+        'id': 'preserved-budget',
+        'month_start': '2026-12-01',
+        'limit_paise': 4500,
+        'created_at_ms': 1,
+        'updated_at_ms': 1,
+      });
+      final tracked = <String, List<Map<String, Object?>>>{
+        for (final table in [
+          'tasks',
+          'task_sync_outbox',
+          _transactions,
+          _accounts,
+          _categories,
+          FinanceSchema.budgetsTable,
+        ])
+          table: await db.query(table),
+      };
+      final path = db.path;
+      await db.execute('DROP TABLE ${FinanceSchema.savingsEventsTable}');
+      await db.execute('DROP TABLE ${FinanceSchema.savingsGoalsTable}');
+      await db.setVersion(8);
+      await expectLater(
+        db.transaction((txn) async {
+          await FinanceSchema.addSavingsGoals(txn, upgrading: true);
+          throw StateError('Interrupted fixture upgrade');
+        }),
+        throwsStateError,
+      );
+      expect(
+        await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE name LIKE 'finance_savings_%'",
+        ),
+        isEmpty,
+      );
+      await db.execute(
+        'CREATE INDEX idx_finance_savings_event_history ON tasks (id)',
+      );
+      await initial.close();
+
+      final upgrade = openUser('goals-upgrade');
+      await expectLater(upgrade.database, throwsStateError);
+      final stillOld = await databaseFactoryFfi.openDatabase(path);
+      expect(await stillOld.getVersion(), 8);
+      for (final entry in tracked.entries) {
+        expect(await stillOld.query(entry.key), entry.value);
+      }
+      await stillOld.execute('DROP INDEX idx_finance_savings_event_history');
+      await stillOld.close();
+
+      final migrated = await upgrade.database;
+      expect(await migrated.getVersion(), 9);
+      expect(await migrated.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      for (final entry in tracked.entries) {
+        expect(await migrated.query(entry.key), entry.value);
+      }
+      await migrated.insert(FinanceSchema.savingsGoalsTable, {
+        'id': 'travel',
+        'name': 'Travel',
+        'target_paise': 80000,
+        'target_date': '2028-02-29',
+        'created_at_ms': 1,
+        'updated_at_ms': 1,
+      });
+      final event = {
+        'id': 'first-event',
+        'goal_id': 'travel',
+        'event_type': 'contribution',
+        'delta_paise': 500,
+        'recorded_at_ms': 2,
+      };
+      await migrated.insert(FinanceSchema.savingsEventsTable, event);
+      await expectDatabaseRejection(
+        migrated.update(FinanceSchema.savingsEventsTable, {'delta_paise': 40}),
+      );
+      await expectDatabaseRejection(
+        migrated.delete(FinanceSchema.savingsEventsTable),
+      );
+      await expectDatabaseRejection(
+        migrated.insert(FinanceSchema.savingsEventsTable, {
+          ...event,
+          'delta_paise': 40,
+        }, conflictAlgorithm: sqflite.ConflictAlgorithm.replace),
+      );
+      await expectDatabaseRejection(
+        migrated.update(FinanceSchema.savingsGoalsTable, {
+          'target_date': '2028-02-30',
+        }),
+      );
+      for (final invalid in <Map<String, Object?>>[
+        {'event_type': 'release'},
+        {'event_type': 'correction', 'delta_paise': 0},
+        {'goal_id': 'missing'},
+        {'event_type': 'unknown'},
+      ]) {
+        await expectDatabaseRejection(
+          migrated.insert(FinanceSchema.savingsEventsTable, {
+            ...event,
+            'id': 'invalid-event',
+            ...invalid,
+          }),
+        );
+      }
+      await upgrade.close();
+
+      final older = await databaseFactoryFfi.openDatabase(
+        path,
+        options: sqflite.OpenDatabaseOptions(version: 8),
+      );
+      expect(await older.getVersion(), 8);
+      await older.close();
+      final reopened = await openUser('goals-upgrade').database;
+      expect(await reopened.getVersion(), 9);
+      expect(await reopened.query(FinanceSchema.savingsEventsTable), [event]);
+      expect(await reopened.query(_transactions), tracked[_transactions]);
+      expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    },
+  );
+
+  test(
+    'the earliest supported Tasks database upgrades directly to v9',
+    () async {
+      final legacy = await databaseFactoryFfi.openDatabase(
+        '${directory.path}/life_saarthi_direct-v1.db',
+        options: sqflite.OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, _) => db.execute('''
+          CREATE TABLE tasks (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            description TEXT,
+            priority TEXT NOT NULL,
+            status TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            due_date TEXT
+          )
+        '''),
+        ),
+      );
+      final createdAt = _date.toIso8601String();
+      await legacy.insert('tasks', {
+        'id': 'legacy-task',
+        'title': 'Keep the original task',
+        'priority': 'high',
+        'status': 'pending',
+        'created_at': createdAt,
+        'due_date': createdAt,
+      });
+      await legacy.close();
+
+      final service = openUser('direct-v1');
+      final upgraded = await service.database;
+      expect(await upgraded.getVersion(), 9);
+      expect(
+        (await upgraded.query('tasks')).single,
+        containsPair('created_at', createdAt),
+      );
+      expect(
+        (await upgraded.query('tasks')).single,
+        containsPair('due_date', createdAt),
+      );
+      expect(
+        (await upgraded.query('tasks')).single,
+        containsPair('completed_at', null),
+      );
+      final outbox = (await upgraded.query('task_sync_outbox')).single;
+      expect(outbox['task_id'], 'legacy-task');
+      expect(outbox['status'], 'pending');
+      expect(outbox['payload'], contains('Keep the original task'));
+      expect(await upgraded.query(_transactions), isEmpty);
+      expect(await upgraded.query(FinanceSchema.budgetsTable), isEmpty);
+      expect(await upgraded.query(FinanceSchema.savingsGoalsTable), isEmpty);
+      expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      await service.close();
+      final reopened = await openUser('direct-v1').database;
+      expect(await reopened.getVersion(), 9);
+      expect(await reopened.query('task_sync_outbox'), [outbox]);
     },
   );
 

@@ -874,6 +874,12 @@ A real SQLite widget workflow opens Analytics after reconciling an expense and d
 
 Host verification passed 22 focused and 709 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.23.01 — Virtual allocations and SQLite v9
+
+SQLite v9 adds goal and immutable contribution event tables, a history index, and database guards for invalid event kinds, signs, references, and attempted history replacement. Existing Tasks, outbox, Finance references, budget values, and deletion timestamps survived interruption, retry, repeat open and direct host upgrades through v9. Historical-shaped fixtures now remove Finance tables unavailable at their declared versions. Version-only expectations were advanced from v8 to v9 while preserving the existing data assertions. Native v9 verification is due before 9.24.
+
+Host verification passed 130 focused and 711 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

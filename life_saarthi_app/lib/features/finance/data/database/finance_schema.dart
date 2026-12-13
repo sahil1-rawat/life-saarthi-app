@@ -9,6 +9,8 @@ abstract final class FinanceSchema {
 
   static const String transactionsTable = 'finance_transactions';
   static const String budgetsTable = 'finance_budgets';
+  static const String savingsGoalsTable = 'finance_savings_goals';
+  static const String savingsEventsTable = 'finance_savings_events';
   static const String liveTransactions = 'deleted_at_ms IS NULL';
 
   static ({List<String> conditions, List<int> arguments})
@@ -68,26 +70,93 @@ abstract final class FinanceSchema {
   static Future<void> addBudgets(
     DatabaseExecutor db, {
     bool upgrading = false,
+  }) => _addObjects(db, _budgetSchema, upgrading: upgrading, subject: 'budget');
+
+  static const _savingsSchema = {
+    savingsGoalsTable:
+        '''
+      CREATE TABLE $savingsGoalsTable (
+        id TEXT NOT NULL PRIMARY KEY CHECK (length(trim(id)) > 0),
+        name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+        target_paise INTEGER NOT NULL CHECK (typeof(target_paise) = 'integer'
+          AND target_paise BETWEEN 1 AND ${MoneyUtils.maxAbsPaise}),
+        target_date TEXT CHECK (target_date IS NULL OR (
+          target_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+          AND substr(target_date, 1, 4) != '0000'
+          AND date(target_date, '+0 days') IS target_date)),
+        is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+        created_at_ms INTEGER NOT NULL CHECK (typeof(created_at_ms) = 'integer'),
+        updated_at_ms INTEGER NOT NULL CHECK (typeof(updated_at_ms) = 'integer')
+      )
+    ''',
+    savingsEventsTable:
+        '''
+      CREATE TABLE $savingsEventsTable (
+        id TEXT NOT NULL PRIMARY KEY CHECK (length(trim(id)) > 0),
+        goal_id TEXT NOT NULL REFERENCES $savingsGoalsTable(id) ON DELETE RESTRICT,
+        event_type TEXT NOT NULL,
+        delta_paise INTEGER NOT NULL CHECK (typeof(delta_paise) = 'integer'
+          AND delta_paise BETWEEN -${MoneyUtils.maxAbsPaise} AND ${MoneyUtils.maxAbsPaise}),
+        recorded_at_ms INTEGER NOT NULL CHECK (typeof(recorded_at_ms) = 'integer'),
+        CHECK ((event_type = 'contribution' AND delta_paise > 0)
+          OR (event_type = 'release' AND delta_paise < 0)
+          OR (event_type = 'correction' AND delta_paise != 0))
+      )
+    ''',
+    'idx_finance_savings_event_history':
+        '''
+      CREATE INDEX idx_finance_savings_event_history
+      ON $savingsEventsTable (goal_id, recorded_at_ms DESC, id DESC)
+    ''',
+    'finance_savings_events_no_replace':
+        '''
+      CREATE TRIGGER finance_savings_events_no_replace BEFORE INSERT ON $savingsEventsTable
+      WHEN EXISTS (SELECT 1 FROM $savingsEventsTable WHERE id = NEW.id)
+      BEGIN SELECT RAISE(ABORT, 'Savings history is immutable'); END
+    ''',
+    'finance_savings_events_no_update':
+        '''
+      CREATE TRIGGER finance_savings_events_no_update BEFORE UPDATE ON $savingsEventsTable
+      BEGIN SELECT RAISE(ABORT, 'Savings history is immutable'); END
+    ''',
+    'finance_savings_events_no_delete':
+        '''
+      CREATE TRIGGER finance_savings_events_no_delete BEFORE DELETE ON $savingsEventsTable
+      BEGIN SELECT RAISE(ABORT, 'Savings history is immutable'); END
+    ''',
+  };
+
+  static Future<void> addSavingsGoals(
+    DatabaseExecutor db, {
+    bool upgrading = false,
+  }) =>
+      _addObjects(db, _savingsSchema, upgrading: upgrading, subject: 'savings');
+
+  static Future<void> _addObjects(
+    DatabaseExecutor db,
+    Map<String, String> definitions, {
+    required bool upgrading,
+    required String subject,
   }) async {
     if (upgrading) {
       final existing = await db.rawQuery(
         'SELECT name, sql FROM sqlite_master '
-        'WHERE name IN (${List.filled(_budgetSchema.length, '?').join(', ')})',
-        _budgetSchema.keys.toList(),
+        'WHERE name IN (${List.filled(definitions.length, '?').join(', ')})',
+        definitions.keys.toList(),
       );
       if (existing.isNotEmpty) {
-        if (existing.length != _budgetSchema.length ||
+        if (existing.length != definitions.length ||
             existing.any(
               (row) =>
                   _normalizedSql(row['sql'] as String?) !=
-                  _normalizedSql(_budgetSchema[row['name']]),
+                  _normalizedSql(definitions[row['name']]),
             )) {
-          throw StateError('The Finance budget schema is incomplete.');
+          throw StateError('The Finance $subject schema is incomplete.');
         }
         return;
       }
     }
-    for (final definition in _budgetSchema.values) {
+    for (final definition in definitions.values) {
       await db.execute(definition);
     }
   }

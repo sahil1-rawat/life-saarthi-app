@@ -311,6 +311,9 @@ void main() {
         await fixture.execute('DROP TABLE task_sync_metadata');
         await fixture.execute('DROP TABLE task_sync_pull_state');
         await fixture.execute('DROP TABLE task_sync_deferred');
+        await fixture.execute('DROP TABLE finance_savings_events');
+        await fixture.execute('DROP TABLE finance_savings_goals');
+        await fixture.execute('DROP TABLE finance_budgets');
         await fixture.execute('DROP TABLE finance_transactions');
         await fixture.execute('DROP TABLE finance_categories');
         await fixture.execute('DROP TABLE finance_accounts');
@@ -319,7 +322,7 @@ void main() {
         await fixture.close();
       }
       final migrated = openService('reliability_a');
-      expect(await (await migrated.database).getVersion(), 8);
+      expect(await (await migrated.database).getVersion(), 9);
       expect(
         (await TaskRepository(
           databaseService: migrated,
@@ -349,7 +352,10 @@ void main() {
         await fixture.execute('DROP TABLE task_sync_pull_state');
         await fixture.execute('DROP TABLE task_sync_deferred');
 
-        // Remove v6 tables to simulate a genuine v3 schema.
+        // Remove Finance tables to simulate a genuine v3 schema.
+        await fixture.execute('DROP TABLE finance_savings_events');
+        await fixture.execute('DROP TABLE finance_savings_goals');
+        await fixture.execute('DROP TABLE finance_budgets');
         await fixture.execute('DROP TABLE finance_transactions');
         await fixture.execute('DROP TABLE finance_categories');
         await fixture.execute('DROP TABLE finance_accounts');
@@ -359,7 +365,7 @@ void main() {
         await fixture.close();
       }
       final migrated = openService('reliability_a');
-      expect(await (await migrated.database).getVersion(), 8);
+      expect(await (await migrated.database).getVersion(), 9);
       expect(
         (await TaskRepository(
           databaseService: migrated,

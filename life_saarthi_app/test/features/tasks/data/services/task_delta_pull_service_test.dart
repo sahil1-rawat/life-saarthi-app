@@ -392,6 +392,9 @@ void main() {
         await fixture.execute('DROP TABLE task_sync_pull_state');
         await fixture.execute('DROP TABLE task_sync_deferred');
 
+        await fixture.execute('DROP TABLE finance_savings_events');
+        await fixture.execute('DROP TABLE finance_savings_goals');
+        await fixture.execute('DROP TABLE finance_budgets');
         await fixture.execute('DROP TABLE finance_transactions');
         await fixture.execute('DROP TABLE finance_categories');
         await fixture.execute('DROP TABLE finance_accounts');
@@ -402,7 +405,7 @@ void main() {
       }
       database = open('delta-a');
       final migrated = await database.database;
-      expect(await migrated.getVersion(), 8);
+      expect(await migrated.getVersion(), 9);
       expect(await migrated.query('tasks'), oldTasks);
       expect(await migrated.query('task_sync_metadata'), oldMetadata);
       expect(await migrated.query('task_sync_outbox'), oldQueue);

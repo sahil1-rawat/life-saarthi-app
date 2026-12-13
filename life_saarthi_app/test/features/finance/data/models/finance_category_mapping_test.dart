@@ -262,7 +262,7 @@ void main() {
       await factory.setDatabasesPath(directory.path);
 
       await database.runOperation((db) async {
-        expect(await db.getVersion(), 8);
+        expect(await db.getVersion(), 9);
         final system = _category(
           id: 'custom-icon',
           type: FinanceCategoryType.income,

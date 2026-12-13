@@ -69,6 +69,8 @@ Step 9.22.02 widget coverage exercises readable category bars, spending and savi
 
 Step 9.22.03 verifies a single report batch and monthly budget-limit read without a second spending query. Real SQLite widget coverage follows an expense chart into the matching category and period in History and verifies that transfers are excluded. The chart uses a neutral unfilled track and presents exact amounts as readable text. Six SDK 36 emulator screenshots cover the fixture reconciliation, category distribution, a History drill-down, the savings trend, budget comparison, and dark mode. The isolated fixture was removed and the original APK and settings matched their pre-run records. Physical QA and quantitative profiling remain pending at the combined gate.
 
+Step 9.23.01 adds SQLite v9 goal and immutable event storage. Host fixtures cover a fresh database and direct upgrades from supported older versions, including the earliest Tasks schema, interruption and retry from v8, preservation of budget and tombstone data, reference integrity, stable event IDs, rejection of update, delete and replace operations, invalid event types and amounts, and forward reopen after an older SQLite open only reset the schema marker. The Android v9 migration check remains due before 9.24.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |
