@@ -692,6 +692,12 @@ The parent gate passed 650 full Flutter tests, including 62 focused widget, SQLi
 
 The verified host release is `life_saarthi_app/build/qa-917/app-release.apk`, 60,253,705 bytes, SHA-256 `29c1898aeb4edd91ed9665fec12fdb243cebe1b26404a0eb8fe3af5208470c74`. The APK uses the existing Android Debug QA certificate and verified v2 signature. Package `com.lifesaarthi.app`, version `1.0.0` (code `1`), minimum API 24 and target API 36. It contains `arm64-v8a`, `armeabi-v7a` and `x86_64`. Material icon tree shaking reduced the font from 1,645,184 to 16,840 bytes. The existing upcoming-support warnings for Gradle 8.14.0 and Android Gradle Plugin 8.11.1 remain. Device verification is pending for all ten checklist cases.
 
+## 9.18.01 — Atomic transfer creation
+
+The user deferred all ten pending 9.17 Android cases to the combined 9.17–9.18 gate. Step 9.17 remains host-verified at its original implementation checkpoint. Transfer creation now validates both active endpoints and opening dates in the SQLite write transaction. A stable draft ID recovers an identical committed payload and rejects a conflicting one. SQLite tests cover concurrent retries, invalid endpoints and rollback.
+
+Host verification passed 33 focused and 652 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

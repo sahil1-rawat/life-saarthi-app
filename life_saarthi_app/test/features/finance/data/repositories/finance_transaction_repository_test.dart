@@ -114,6 +114,70 @@ void main() {
 
   group('derived balances', () {
     test(
+      'transfer creation commits one exact row and resolves identical retries',
+      () async {
+        final draft = repository.newTransferDraft(
+          fromAccountId: 'cash',
+          toAccountId: 'bank',
+          amountPaise: 129,
+          transactionDate: _date,
+          note: 'cash funding',
+        );
+        final results = await Future.wait([
+          repository.createTransfer(draft),
+          repository.createTransfer(draft),
+        ]);
+        expect(results.last.toMap(), results.first.toMap());
+        expect(results.first.updatedAt, now);
+        expect(await rows(), [results.first.toMap()]);
+        final conflicting = FinanceTransaction.fromMap({
+          ...draft.toMap(),
+          'amount_paise': 130,
+        });
+        await expectLater(
+          repository.createTransfer(conflicting),
+          _issue(FinanceTransactionIssue.duplicate),
+        );
+        expect(await rows(), [results.first.toMap()]);
+      },
+    );
+
+    test(
+      'transfer creation rejects invalid endpoints and rolls back a rejected insert',
+      () async {
+        FinanceTransaction draft(String destination) =>
+            repository.newTransferDraft(
+              fromAccountId: 'cash',
+              toAccountId: destination,
+              amountPaise: 1,
+              transactionDate: _date,
+            );
+        expect(() => draft('cash'), throwsArgumentError);
+        for (final (account, issue) in [
+          ('missing', FinanceTransactionIssue.accountMissing),
+          ('archived', FinanceTransactionIssue.accountArchived),
+          ('later', FinanceTransactionIssue.beforeOpeningDate),
+        ]) {
+          await expectLater(
+            repository.createTransfer(draft(account)),
+            _issue(issue),
+          );
+        }
+        await service.runOperation(
+          (db) => db.execute(
+            "CREATE TEMP TRIGGER fail_transfer BEFORE INSERT ON "
+            "${FinanceSchema.transactionsTable} BEGIN SELECT RAISE(ABORT, 'test rejection'); END",
+          ),
+        );
+        await expectLater(
+          repository.createTransfer(draft('bank')),
+          throwsA(isA<sqflite.DatabaseException>()),
+        );
+        expect(await rows(), isEmpty);
+      },
+    );
+
+    test(
       'filtered totals consume every matching row and report overflow independently',
       () async {
         final inside = _date.add(const Duration(hours: 1));

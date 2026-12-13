@@ -21,6 +21,8 @@ Inventory of implemented modules through the Step 9.17 host gate. See the [9.17 
 
 Prioritize authentication/session transitions, SQLite upgrades, offline/reconnect behavior, and transaction or outbox integrity before broader UI combinations. Use targeted widget semantics, query counts, and disposal tests for regressions. Keep device-only regression checks in the applicable parent QA checklist. The [future performance audit](ROADMAP.md#future-application-performance-audit) tracks the three deferred quantitative 9.15 measurements.
 
+9.18.01 transfer coverage. The user deferred all ten pending 9.17 Android cases to the combined 9.17–9.18 gate. Step 9.17 remains host-verified at its original implementation checkpoint. Transfer creation now validates both active endpoints and opening dates in the SQLite write transaction. A stable draft ID recovers an identical committed payload and rejects a conflicting one. SQLite tests cover concurrent retries, invalid endpoints and rollback.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

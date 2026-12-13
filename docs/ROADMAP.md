@@ -6,6 +6,14 @@ Each approved sub-step closes with host verification and a local implementation 
 
 ## Active development milestone
 
+### 9.18 — Finance Account Transfers
+
+- [x] 9.18.01 — Atomic transfer creation.
+- [ ] 9.18.02 — Balances, history and summaries.
+- [ ] 9.18.03 — Transfer entry and navigation.
+- [ ] 9.18.04 — Safe transfer editing.
+- [ ] 9.18.05 — Integration and parent QA.
+
 ### 9.17 — Finance Transaction Management UI
 
 - [x] 9.17.01 — History and Navigation.
@@ -13,7 +21,7 @@ Each approved sub-step closes with host verification and a local implementation 
 - [x] 9.17.03 — Edit Transaction.
 - [x] 9.17.04 — Search, Filtering and Pagination.
 - [x] 9.17.05 — Live Balances and Summary.
-- [x] 9.17.06 — Integration and Parent QA. The implementation, host verification and release APK checks passed. [Consolidated Android QA](QA_ANDROID_9_17.md) is pending before parent milestone closure.
+- [x] 9.17.06 — Integration and Parent QA. The implementation, host verification and release APK checks passed. All ten [Android cases](QA_ANDROID_9_17.md) remain pending and are deferred by explicit authorization to the combined 9.17–9.18 parent gate. Implementation checkpoint `570007a2a272a641c3671e644472001c6073bff4` is preserved.
 
 ## Completed development milestones
 

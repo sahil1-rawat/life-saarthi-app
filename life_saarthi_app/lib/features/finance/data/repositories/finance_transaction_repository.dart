@@ -68,6 +68,84 @@ class FinanceTransactionRepository {
     );
   }
 
+  FinanceTransaction newTransferDraft({
+    required String fromAccountId,
+    required String toAccountId,
+    required int amountPaise,
+    required DateTime transactionDate,
+    String? note,
+  }) {
+    final now = _clock();
+    return FinanceTransaction(
+      id: const Uuid().v4(),
+      accountId: fromAccountId,
+      destinationAccountId: toAccountId,
+      type: FinanceTransactionType.transfer,
+      amountPaise: amountPaise,
+      transactionDate: transactionDate,
+      createdAt: now,
+      updatedAt: now,
+      note: note,
+    );
+  }
+
+  /// A repeated command with the same stored payload returns the committed row.
+  /// The UUID belongs to the draft and is retained across uncertain retries.
+  Future<FinanceTransaction> createTransfer(FinanceTransaction draft) async {
+    _requireTransfer(draft);
+    return _runOperation(
+      (db) => db.transaction((txn) async {
+        final existing = await _findRow(txn, _table, draft.id);
+        if (existing != null) {
+          final saved = FinanceTransaction.fromMap(existing);
+          if (saved.isTransfer &&
+              saved.accountId == draft.accountId &&
+              saved.destinationAccountId == draft.destinationAccountId &&
+              saved.amountPaise == draft.amountPaise &&
+              saved.transactionDate.millisecondsSinceEpoch ==
+                  draft.transactionDate.millisecondsSinceEpoch &&
+              saved.note == draft.note) {
+            return saved;
+          }
+          throw const FinanceTransactionError(
+            FinanceTransactionIssue.duplicate,
+          );
+        }
+        await _requireTransferAccounts(txn, draft, checkOpeningDate: true);
+        final now = FinanceDateUtils.encodeTimestamp(_clock());
+        final values = draft.toMap()
+          ..['created_at_ms'] = now
+          ..['updated_at_ms'] = now;
+        final saved = FinanceTransaction.fromMap(values);
+        await txn.insert(
+          _table,
+          values,
+          conflictAlgorithm: ConflictAlgorithm.abort,
+        );
+        return saved;
+      }),
+    );
+  }
+
+  static void _requireTransfer(FinanceTransaction draft) {
+    if (!draft.isTransfer) {
+      throw const FinanceTransactionError(
+        FinanceTransactionIssue.unsupportedType,
+      );
+    }
+  }
+
+  static Future<void> _requireTransferAccounts(
+    Transaction txn,
+    FinanceTransaction draft, {
+    required bool checkOpeningDate,
+  }) async {
+    for (final id in [draft.accountId, draft.destinationAccountId!]) {
+      final account = await _requireActiveAccount(txn, id);
+      if (checkOpeningDate) _requireOpeningDate(draft, account);
+    }
+  }
+
   /// Reuse the supplied ID when retrying the same create command.
   Future<FinanceTransaction> createTransaction(FinanceTransaction draft) async {
     _requireOrdinary(draft.type);
@@ -444,15 +522,11 @@ class FinanceTransactionRepository {
     }
   }
 
-  static Future<FinanceAccount> _requireEligibleReferences(
+  static Future<FinanceAccount> _requireActiveAccount(
     Transaction txn,
-    FinanceTransaction draft,
+    String id,
   ) async {
-    final accountRow = await _findRow(
-      txn,
-      FinanceSchema.accountsTable,
-      draft.accountId,
-    );
+    final accountRow = await _findRow(txn, FinanceSchema.accountsTable, id);
     if (accountRow == null) {
       throw const FinanceTransactionError(
         FinanceTransactionIssue.accountMissing,
@@ -464,6 +538,14 @@ class FinanceTransactionRepository {
         FinanceTransactionIssue.accountArchived,
       );
     }
+    return account;
+  }
+
+  static Future<FinanceAccount> _requireEligibleReferences(
+    Transaction txn,
+    FinanceTransaction draft,
+  ) async {
+    final account = await _requireActiveAccount(txn, draft.accountId);
     final categoryRow = await _findRow(
       txn,
       FinanceSchema.categoriesTable,
