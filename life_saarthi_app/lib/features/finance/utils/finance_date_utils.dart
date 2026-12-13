@@ -16,11 +16,14 @@ abstract final class FinanceDateUtils {
   static DateTime monthStart(DateTime date) =>
       dateOnly(DateTime.utc(date.year, date.month));
 
+  static DateTime localMidnight(DateTime calendarDate) =>
+      DateTime(calendarDate.year, calendarDate.month, calendarDate.day);
+
   static ({DateTime fromInclusive, DateTime beforeExclusive}) localMonthBounds(
     DateTime month,
   ) => (
-    fromInclusive: DateTime(month.year, month.month),
-    beforeExclusive: DateTime(month.year, month.month + 1),
+    fromInclusive: localMidnight(monthStart(month)),
+    beforeExclusive: localMidnight(DateTime.utc(month.year, month.month + 1)),
   );
 
   static bool isAfterLocalToday(DateTime date, DateTime now) =>

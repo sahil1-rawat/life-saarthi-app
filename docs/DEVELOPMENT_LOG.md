@@ -832,6 +832,12 @@ The real SQLite widget workflow reconciled expense creation, note and amount edi
 
 Host verification passed 5 focused and 696 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.21.01 — Calendar periods and report scope
+
+Financial reports now use canonical civil-date periods for daily, Monday-start weekly, monthly, yearly, and custom ranges. Both query bounds use their own local midnight and the end is exclusive. Prior-period comparison preserves the calendar period or the number of custom days. A null account scope represents every recorded account, including archived history. Leap-month, cross-year, and date boundary tests passed. No schema or network changes were made.
+
+Host verification passed 38 focused and 699 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

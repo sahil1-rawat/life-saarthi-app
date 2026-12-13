@@ -55,6 +55,8 @@ Step 9.20.04 covers real SQLite reconciliation across budget creation and expens
 
 The SDK 36 Android emulator verified v8 fresh creation, the v7 upgrade and retry on a disposable schema collision, Tasks and outbox preservation, intact tombstones and foreign keys, and forward reopening. Six actual captures show the migration evidence, current and past months, the budget form, the corrected dark-theme screen, and Finance navigation. The disposable package was removed and the original APK and settings matched their pre-run records. Physical cases remain pending at the combined gate.
 
+Step 9.21.01 adds host coverage for daily, Monday-start weekly, monthly, yearly, and inclusive custom date ranges. Tests exercise December-to-January and leap-month boundaries, independent local midnight conversion, previous-period comparisons, and matching budget and transaction-history bounds. Report queries, presentation, and emulator evidence follow in 9.21.02–9.21.04.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |
