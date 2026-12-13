@@ -114,6 +114,136 @@ void main() {
 
   group('derived balances', () {
     test(
+      'transfer edit swaps and reassigns endpoints with exact conservation and a stale guard',
+      () async {
+        final draft = repository.newTransferDraft(
+          fromAccountId: 'cash',
+          toAccountId: 'bank',
+          amountPaise: 129,
+          transactionDate: _date.add(const Duration(days: 2)),
+        );
+        final saved = await repository.createTransfer(draft);
+        await service.runOperation(
+          (db) => db.execute(
+            "CREATE TEMP TRIGGER forbid_noop_transfer BEFORE UPDATE ON "
+            "${FinanceSchema.transactionsTable} BEGIN SELECT RAISE(ABORT, 'unexpected write'); END",
+          ),
+        );
+        expect((await repository.updateTransfer(saved)).toMap(), saved.toMap());
+        await service.runOperation(
+          (db) => db.execute('DROP TRIGGER forbid_noop_transfer'),
+        );
+        final swapped = await repository.updateTransfer(
+          FinanceTransaction.fromMap({
+            ...saved.toMap(),
+            'account_id': 'bank',
+            'destination_account_id': 'cash',
+          }),
+        );
+        expect(swapped.createdAt, saved.createdAt);
+        expect(swapped.transactionDate, saved.transactionDate);
+        expect(
+          swapped.updatedAt.millisecondsSinceEpoch,
+          saved.updatedAt.millisecondsSinceEpoch + 1,
+        );
+        await expectLater(
+          repository.updateTransfer(saved),
+          _issue(FinanceTransactionIssue.stale),
+        );
+        expect(await repository.getAccountBalancePaise('cash'), 129);
+        expect(await repository.getAccountBalancePaise('bank'), -129);
+        final moved = await repository.updateTransfer(
+          FinanceTransaction.fromMap({
+            ...swapped.toMap(),
+            'destination_account_id': 'later',
+            'amount_paise': 233,
+          }),
+        );
+        expect(moved.id, saved.id);
+        expect(await repository.getAccountBalancePaise('cash'), 0);
+        expect(await repository.getAccountBalancePaise('bank'), -233);
+        expect(await repository.getAccountBalancePaise('later'), 233);
+        expect(await rows(), [moved.toMap()]);
+        expect(await repository.getSummary(), (
+          incomePaise: 0,
+          expensePaise: 0,
+        ));
+      },
+    );
+
+    test('archived or referenced transfers allow only note changes', () async {
+      final archived = await repository.createTransfer(
+        repository.newTransferDraft(
+          fromAccountId: 'cash',
+          toAccountId: 'bank',
+          amountPaise: 125,
+          transactionDate: _date,
+        ),
+      );
+      await service.runOperation(
+        (db) => db.update(
+          FinanceSchema.accountsTable,
+          {'is_archived': 1},
+          where: 'id = ?',
+          whereArgs: ['bank'],
+        ),
+      );
+      await expectLater(
+        repository.updateTransfer(
+          FinanceTransaction.fromMap({...archived.toMap(), 'amount_paise': 1}),
+        ),
+        _issue(FinanceTransactionIssue.accountArchived),
+      );
+      final note = await repository.updateTransfer(
+        FinanceTransaction.fromMap({...archived.toMap(), 'note': 'kept'}),
+      );
+      expect(note.destinationAccountId, 'bank');
+      expect(await repository.getAccountBalancePaise('bank'), 125);
+
+      final referenced = await repository.createTransfer(
+        repository.newTransferDraft(
+          fromAccountId: 'cash',
+          toAccountId: 'later',
+          amountPaise: 10,
+          transactionDate: _date.add(const Duration(days: 2)),
+        ),
+      );
+      final fixture = FinanceTransaction(
+        id: 'legacy-reference',
+        accountId: 'cash',
+        categoryId: 'expense',
+        referenceTransactionId: referenced.id,
+        type: FinanceTransactionType.expenseRefund,
+        amountPaise: 1,
+        transactionDate: _date,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await service.runOperation(
+        (db) => db.insert(FinanceSchema.transactionsTable, fixture.toMap()),
+      );
+      await expectLater(
+        repository.updateTransfer(
+          FinanceTransaction.fromMap({
+            ...referenced.toMap(),
+            'amount_paise': 9,
+          }),
+        ),
+        _issue(FinanceTransactionIssue.referenced),
+      );
+      final updated = await repository.updateTransfer(
+        FinanceTransaction.fromMap({...referenced.toMap(), 'note': 'legacy'}),
+      );
+      expect(
+        (await repository.getTransferById(referenced.id))?.toMap(),
+        updated.toMap(),
+      );
+      expect(updated.amountPaise, 10);
+      expect(await repository.getAccountBalancePaise('later'), 10);
+      expect((await rows()).any((row) => row['id'] == fixture.id), isTrue);
+    });
+
+    test(
       'transfer creation commits one exact row and resolves identical retries',
       () async {
         final draft = repository.newTransferDraft(

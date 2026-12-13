@@ -137,14 +137,100 @@ class FinanceTransactionRepository {
     }
   }
 
+  Future<FinanceTransaction?> getTransferById(String id) async {
+    _requireNonblankId(id, 'id');
+    return _runOperation((db) async {
+      final row = await _findRow(db, _table, id);
+      if (row == null || row['transaction_type'] != 'transfer') return null;
+      return FinanceTransaction.fromMap(row);
+    });
+  }
+
+  Future<FinanceTransaction> updateTransfer(FinanceTransaction draft) async {
+    _requireTransfer(draft);
+    return _runOperation(
+      (db) => db.transaction((txn) async {
+        final row = await _findRow(txn, _table, draft.id);
+        if (row == null) {
+          throw const FinanceTransactionError(FinanceTransactionIssue.missing);
+        }
+        final original = FinanceTransaction.fromMap(row);
+        if (!original.isTransfer) {
+          throw const FinanceTransactionError(
+            FinanceTransactionIssue.immutableType,
+          );
+        }
+        final version = original.updatedAt.millisecondsSinceEpoch;
+        if (draft.updatedAt.millisecondsSinceEpoch != version) {
+          throw const FinanceTransactionError(FinanceTransactionIssue.stale);
+        }
+        final moved =
+            draft.accountId != original.accountId ||
+            draft.destinationAccountId != original.destinationAccountId;
+        final dateMs = draft.transactionDate.millisecondsSinceEpoch;
+        final redated =
+            dateMs != original.transactionDate.millisecondsSinceEpoch;
+        final financial =
+            moved || redated || draft.amountPaise != original.amountPaise;
+        if (!financial && draft.note == original.note) return original;
+        if (financial) {
+          if (await _hasHistoricalDependents(txn, draft.id)) {
+            throw const FinanceTransactionError(
+              FinanceTransactionIssue.referenced,
+            );
+          }
+          await _requireTransferAccounts(
+            txn,
+            draft,
+            original: original,
+            checkOpeningDate: moved || redated,
+          );
+        }
+        final now = FinanceDateUtils.encodeTimestamp(_clock());
+        final changes = <String, Object?>{
+          if (financial) ...{
+            'account_id': draft.accountId,
+            'destination_account_id': draft.destinationAccountId,
+            'amount_paise': draft.amountPaise,
+            'transaction_date_ms': dateMs,
+          },
+          'note': draft.note,
+          'updated_at_ms': now > version ? now : version + 1,
+        };
+        final saved = FinanceTransaction.fromMap({...row, ...changes});
+        final count = await txn.update(
+          _table,
+          changes,
+          where: 'id = ? AND updated_at_ms = ?',
+          whereArgs: [draft.id, version],
+        );
+        if (count != 1) {
+          throw const FinanceTransactionError(FinanceTransactionIssue.stale);
+        }
+        return saved;
+      }),
+    );
+  }
+
   static Future<void> _requireTransferAccounts(
     Transaction txn,
     FinanceTransaction draft, {
     required bool checkOpeningDate,
+    FinanceTransaction? original,
   }) async {
-    for (final id in [draft.accountId, draft.destinationAccountId!]) {
+    final proposed = {draft.accountId, draft.destinationAccountId!};
+    final ids = {
+      if (original != null) ...[
+        original.accountId,
+        original.destinationAccountId!,
+      ],
+      ...proposed,
+    };
+    for (final id in ids) {
       final account = await _requireActiveAccount(txn, id);
-      if (checkOpeningDate) _requireOpeningDate(draft, account);
+      if (checkOpeningDate && proposed.contains(id)) {
+        _requireOpeningDate(draft, account);
+      }
     }
   }
 
@@ -212,14 +298,7 @@ class FinanceTransactionRepository {
             txn,
             original,
           );
-          final dependent = await txn.query(
-            _table,
-            columns: ['id'],
-            where: 'reference_transaction_id = ?',
-            whereArgs: [original.id],
-            limit: 1,
-          );
-          if (dependent.isNotEmpty) {
+          if (await _hasHistoricalDependents(txn, original.id)) {
             throw const FinanceTransactionError(
               FinanceTransactionIssue.referenced,
             );
@@ -274,16 +353,21 @@ class FinanceTransactionRepository {
   /// Checks whether existing rows restrict the transaction to note edits.
   Future<bool> hasHistoricalDependents(String id) async {
     _requireNonblankId(id, 'id');
-    return _runOperation((db) async {
-      final rows = await db.query(
-        _table,
-        columns: ['id'],
-        where: 'reference_transaction_id = ?',
-        whereArgs: [id],
-        limit: 1,
-      );
-      return rows.isNotEmpty;
-    });
+    return _runOperation((db) => _hasHistoricalDependents(db, id));
+  }
+
+  static Future<bool> _hasHistoricalDependents(
+    DatabaseExecutor db,
+    String id,
+  ) async {
+    final rows = await db.query(
+      _table,
+      columns: ['id'],
+      where: 'reference_transaction_id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
   }
 
   /// Reads the next page using the same filters and an optional prior cursor.

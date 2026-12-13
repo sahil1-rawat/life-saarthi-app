@@ -27,6 +27,8 @@ Prioritize authentication/session transitions, SQLite upgrades, offline/reconnec
 
 9.18.03 transfer coverage. Transactions now opens one add menu for ordinary entries and Transfer Money. The transfer form prefills an eligible scoped source, excludes the opposite endpoint, and preserves the draft through a failed save. Route-owned controls validate exact paise and keep success independent from history and balance reads. Widget tests cover invalid precision, stable ID retry, scoped history and too few eligible accounts.
 
+9.18.04 transfer coverage. Version-checked edits preserve identity, creation time and the exact timestamp for an unchanged day. Reassigned endpoints are validated together in SQLite. Archived or referenced history permits note-only changes, and unchanged edits write nothing. The form preserves stale drafts until an explicit reload. History refresh after note edits leaves balances alone. The balance fixture verifies exact conservation after a swap and third-account reassignment.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

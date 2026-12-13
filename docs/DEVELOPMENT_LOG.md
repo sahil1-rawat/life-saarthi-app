@@ -710,6 +710,12 @@ Transactions now opens one add menu for ordinary entries and Transfer Money. The
 
 Host verification passed 23 focused and 655 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
 
+## 9.18.04 — Safe transfer editing
+
+Version-checked edits preserve identity, creation time and the exact timestamp for an unchanged day. Reassigned endpoints are validated together in SQLite. Archived or referenced history permits note-only changes, and unchanged edits write nothing. The form preserves stale drafts until an explicit reload. History refresh after note edits leaves balances alone. The balance fixture verifies exact conservation after a swap and third-account reassignment.
+
+Host verification passed 40 focused and 659 full Flutter tests. Analysis, Dart formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

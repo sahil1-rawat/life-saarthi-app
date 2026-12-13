@@ -126,6 +126,14 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
   Future<FinanceTransaction> createTransfer(FinanceTransaction draft) =>
       createTransaction(draft);
 
+  @override
+  Future<FinanceTransaction> updateTransfer(FinanceTransaction draft) =>
+      updateTransaction(draft);
+
+  @override
+  Future<FinanceTransaction?> getTransferById(String id) =>
+      getTransactionById(id);
+
   final requestedAccountIds = <String?>[];
   List<FinanceTransaction> entries = [];
   bool failHistory = false;
@@ -290,6 +298,94 @@ Future<void> _mount(
 );
 
 void main() {
+  testWidgets(
+    'stale transfer edit needs reload and swap preserves the recorded instant',
+    (tester) async {
+      final repo = _Transactions()
+        ..transferReady = true
+        ..staleEdit = true;
+      final original = repo.newTransferDraft(
+        fromAccountId: 'cash',
+        toAccountId: 'reserve',
+        amountPaise: 129,
+        transactionDate: DateTime(2026, 12, 12, 13, 45, 8, 325),
+      );
+      repo.entries = [original];
+      await _mount(tester, repo, const FinanceTransactionsScreen());
+      await tester.pumpAndSettle();
+      final edit = find.byTooltip('Edit transfer');
+      await tester.ensureVisible(edit);
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
+      await tester.enterText(amount, '4.25');
+      final save = find.text('Save transfer');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('4.25'), findsOneWidget);
+      final reload = find.text('Reload transfer');
+      await tester.ensureVisible(reload);
+      await tester.tap(reload);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard and reload'));
+      await tester.pumpAndSettle();
+      expect(find.text('1.29'), findsOneWidget);
+      final swap = find.text('Swap accounts');
+      await tester.ensureVisible(swap);
+      await tester.tap(swap);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repo.edits.last.accountId, 'reserve');
+      expect(repo.edits.last.destinationAccountId, 'cash');
+      expect(repo.edits.last.transactionDate, original.transactionDate);
+      expect(repo.edits.last.id, original.id);
+    },
+  );
+
+  testWidgets(
+    'archived transfer note edit avoids refreshing the account balance',
+    (tester) async {
+      final repo = _Transactions();
+      final original = repo.newTransferDraft(
+        fromAccountId: 'cash',
+        toAccountId: 'old',
+        amountPaise: 129,
+        transactionDate: _date,
+      );
+      repo.entries = [original];
+      await _mount(
+        tester,
+        repo,
+        const FinanceTransactionsScreen(accountId: 'cash'),
+      );
+      await tester.pumpAndSettle();
+      expect(repo.balanceReads, ['cash']);
+      final edit = find.byTooltip('Edit transfer');
+      await tester.ensureVisible(edit);
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Only the note can be changed for this transfer.'),
+        findsOneWidget,
+      );
+      final note = find.widgetWithText(TextFormField, 'Note (optional)');
+      await tester.enterText(note, 'updated note');
+      await tester.pump();
+      final save = find.text('Save note only');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repo.edits.single.toMap(), {
+        ...original.toMap(),
+        'note': 'updated note',
+      });
+      expect(repo.balanceReads, ['cash']);
+    },
+  );
+
   testWidgets('transfer form prefills source and retries one stable draft', (
     tester,
   ) async {

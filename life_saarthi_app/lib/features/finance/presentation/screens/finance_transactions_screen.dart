@@ -242,7 +242,7 @@ class _FinanceTransactionsScreenState
       final saved = await Navigator.of(context).push<FinanceTransaction>(
         MaterialPageRoute(
           builder: (_) => isTransfer
-              ? FinanceTransferFormScreen(sourceId: source)
+              ? FinanceTransferFormScreen(sourceId: source, original: original)
               : FinanceTransactionFormScreen(
                   accountId: accountId,
                   original: original,
@@ -253,7 +253,7 @@ class _FinanceTransactionsScreenState
       setState(() {
         _cursor = null;
         _saveMessage = saved.isTransfer
-            ? 'Transfer saved.'
+            ? (original == null ? 'Transfer saved.' : 'Transfer updated.')
             : original == null
             ? 'Transaction saved.'
             : 'Transaction updated.';
@@ -267,6 +267,8 @@ class _FinanceTransactionsScreenState
       if (original == null ||
           original.accountId != saved.accountId ||
           original.destinationAccountId != saved.destinationAccountId ||
+          (saved.isTransfer &&
+              original.transactionDate != saved.transactionDate) ||
           original.amountPaise != saved.amountPaise) {
         final affected = {
           saved.accountId,
@@ -379,9 +381,10 @@ class _FinanceTransactionsScreenState
                       _TransactionRow(
                         key: ValueKey(entry.id),
                         transaction: entry,
-                        onEdit: entry.isTransfer
-                            ? null
-                            : () => _openForm(original: entry),
+                        onEdit: () => _openForm(
+                          original: entry,
+                          isTransfer: entry.isTransfer,
+                        ),
                         destination: entry.isTransfer
                             ? accountNames[entry.destinationAccountId] ??
                                   'Account unavailable'
@@ -435,7 +438,7 @@ class _TransactionRow extends StatelessWidget {
   final FinanceTransaction transaction;
   final String account;
   final String category;
-  final VoidCallback? onEdit;
+  final VoidCallback onEdit;
   final String? destination;
   final String? scopedAccountId;
 
@@ -471,12 +474,13 @@ class _TransactionRow extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                if (onEdit != null)
-                  IconButton(
-                    tooltip: 'Edit transaction',
-                    onPressed: onEdit,
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
+                IconButton(
+                  tooltip: transaction.isTransfer
+                      ? 'Edit transfer'
+                      : 'Edit transaction',
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined),
+                ),
               ],
             ),
             if (destination case final to?) ...[
