@@ -868,6 +868,12 @@ Spending analytics is available from Finance tools and reuses the report period 
 
 Host verification passed 46 focused and 709 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.22.03 — Query and refresh verification
+
+A real SQLite widget workflow opens Analytics after reconciling an expense and drills down to the matching category, type, and dates in History. A query spy verifies one report batch and one budget-limit read. Transfers stay outside ordinary totals. The chart now uses a neutral track so zero spending is distinguishable from the filled amount. Six SDK 36 emulator screenshots record the fixture, category distribution, matching History, savings trend, budget comparison, and dark theme. The disposable app was removed and the original emulator APK and settings matched. Physical QA remains pending at 9.24.
+
+Host verification passed 22 focused and 709 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

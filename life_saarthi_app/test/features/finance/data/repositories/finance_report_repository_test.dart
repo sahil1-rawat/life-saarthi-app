@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:life_saarthi_app/core/services/database_service.dart';
 import 'package:life_saarthi_app/features/finance/data/database/finance_schema.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_account.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_budget.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_report.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_report_period.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_transaction.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
@@ -17,6 +19,38 @@ import 'package:life_saarthi_app/features/finance/data/repositories/finance_tran
 import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _CountingReports extends FinanceReportRepository {
+  _CountingReports({required super.databaseService, required super.clock});
+
+  int reads = 0;
+
+  @override
+  Future<List<FinanceReport>> getReports(
+    List<FinanceReportPeriod> periods, {
+    String? accountId,
+  }) {
+    reads++;
+    return super.getReports(periods, accountId: accountId);
+  }
+}
+
+class _CountingBudgetLimits extends FinanceBudgetRepository {
+  _CountingBudgetLimits({required super.databaseService, required super.clock});
+
+  int reads = 0;
+
+  @override
+  Future<List<FinanceBudget>> getBudgets(DateTime month) {
+    reads++;
+    return super.getBudgets(month);
+  }
+
+  @override
+  Future<List<FinanceBudgetProgress>> getProgress(DateTime month) {
+    throw StateError('Analytics must reuse the report expense snapshot.');
+  }
+}
 
 void main() {
   sqfliteFfiInit();
@@ -300,13 +334,23 @@ void main() {
         categoryId: 'food',
         limitPaise: 600,
       );
+      final countedReports = _CountingReports(
+        databaseService: service,
+        clock: () => now,
+      );
+      final countedLimits = _CountingBudgetLimits(
+        databaseService: service,
+        clock: () => now,
+      );
       final repo = FinanceAnalyticsRepository(
-        reports: reports,
-        budgets: budgets,
+        reports: countedReports,
+        budgets: countedLimits,
       );
       final request = (period: december, accountId: null);
       final source = await reports.getReport(request);
       final analytics = await repo.getAnalytics(request);
+      expect(countedReports.reads, 1);
+      expect(countedLimits.reads, 1);
       expect(analytics.incomePaise, source.incomePaise);
       expect(analytics.expensePaise, source.expensePaise);
       expect(analytics.savingsPaise, source.ordinarySurplusPaise);
@@ -341,6 +385,8 @@ void main() {
       expect(annual.trend.last.period.firstDate, december.firstDate);
       expect(annual.expensePaise, BigInt.from(534));
       expect(annual.budgets, isNull);
+      expect(countedReports.reads, 3);
+      expect(countedLimits.reads, 1);
     },
   );
 

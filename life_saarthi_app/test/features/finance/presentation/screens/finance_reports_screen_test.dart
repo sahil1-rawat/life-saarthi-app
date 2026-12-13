@@ -261,6 +261,12 @@ void main() {
       );
       expect(find.text('Spending by category'), findsOneWidget);
       expect(find.text('₹25.00'), findsWidgets);
+      final bar = find.byType(LinearProgressIndicator).first;
+      final barColors = Theme.of(tester.element(bar)).colorScheme;
+      expect(
+        tester.widget<LinearProgressIndicator>(bar).backgroundColor,
+        barColors.surfaceContainerHighest,
+      );
       await _tap(tester, groceries.first);
       expect(ledger.requestedCategory, 'groceries');
       expect(ledger.requestedType, FinanceTransactionType.expense);

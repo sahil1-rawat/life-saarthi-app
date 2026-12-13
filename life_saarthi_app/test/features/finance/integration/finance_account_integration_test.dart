@@ -353,7 +353,7 @@ void main() {
   );
 
   financeTest(
-    'report history and budgets reconcile after an expense edit, deletion and restoration',
+    'reports, analytics and budgets reconcile after an expense edit, deletion and restoration',
     (tester) async {
       await harness.mount(tester);
       await harness.repository.createAccount(
@@ -450,6 +450,20 @@ void main() {
         (await harness.rows(FinanceSchema.transactionsTable)),
         hasLength(2),
       );
+      await tester.pageBack();
+      await _settle(tester);
+      await _tap(tester, find.byTooltip('Finance tools'));
+      await _tap(tester, find.text('Analytics'));
+      expect(find.text('Spending by category'), findsOneWidget);
+      expect(find.text('₹3.25'), findsWidgets);
+      await _tap(tester, find.text('QA Food'));
+      expect(find.text('Report fixture expense'), findsOneWidget);
+      expect(find.text('Internal transfer fixture'), findsNothing);
+      final history = tester.widget<FinanceTransactionsScreen>(
+        find.byType(FinanceTransactionsScreen),
+      );
+      expect(history.initialType, FinanceTransactionType.expense);
+      expect(history.initialCategoryId, 'report-food');
     },
   );
 

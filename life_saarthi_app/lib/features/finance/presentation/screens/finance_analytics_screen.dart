@@ -310,6 +310,7 @@ class _AmountBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final magnitude = value.abs();
     final progress = largest == BigInt.zero
         ? 0.0
@@ -341,9 +342,8 @@ class _AmountBar extends StatelessWidget {
           ExcludeSemantics(
             child: LinearProgressIndicator(
               value: progress,
-              color: value.isNegative
-                  ? Theme.of(context).colorScheme.error
-                  : null,
+              color: value.isNegative ? colors.error : colors.primary,
+              backgroundColor: colors.surfaceContainerHighest,
             ),
           ),
         ],

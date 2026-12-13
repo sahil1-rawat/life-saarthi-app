@@ -67,6 +67,8 @@ Step 9.22.01 exercises analytics projections over the verified SQLite reports. C
 
 Step 9.22.02 widget coverage exercises readable category bars, spending and savings trends, budget limits, the shared period control, and exact category and period filters in the linked history. The narrow dark 2× case also verifies that switching the local trend does not reload financial data.
 
+Step 9.22.03 verifies a single report batch and monthly budget-limit read without a second spending query. Real SQLite widget coverage follows an expense chart into the matching category and period in History and verifies that transfers are excluded. The chart uses a neutral unfilled track and presents exact amounts as readable text. Six SDK 36 emulator screenshots cover the fixture reconciliation, category distribution, a History drill-down, the savings trend, budget comparison, and dark mode. The isolated fixture was removed and the original APK and settings matched their pre-run records. Physical QA and quantitative profiling remain pending at the combined gate.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |
