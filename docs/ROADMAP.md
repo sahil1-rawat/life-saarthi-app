@@ -45,13 +45,14 @@ Physical Android verification for 9.17–9.24 is pending at the combined 9.24 ga
 
 - [x] 9.24.01 — Cross-feature integration and migrations.
 - [x] 9.24.02 — Performance, security and lifecycle audit.
-- [ ] 9.24.03 — Host gate and final QA APK.
+- [x] 9.24.03 — Host gate and final QA APK.
 - [ ] 9.24.04 — Combined physical Android QA and closure.
 
+The implementation checkpoints through 9.24.03 have passed the host gate. The [combined Android checklist](QA_ANDROID_9_24.md) covers 9.17 through 9.24 and maps the earlier pending cases. The final stable milestone checkpoint awaits the physical results.
 
 ### 9.18 — Finance Account Transfers
 
-The [9.17–9.18 Android checklist](QA_ANDROID_9_18.md) remains pending and will be mapped into the final 9.24 device run. The 9.18.07 release and host checksum remain part of the [verification history](DEVELOPMENT_LOG.md#91807--final-finance-visual-polish).
+The [original 9.17–9.18 Android checklist](QA_ANDROID_9_18.md) retains its pending case history. See the [9.24 test mapping](QA_ANDROID_9_24.md#mapping-prior-pending-cases) for the current candidate and the [9.18.07 verification history](DEVELOPMENT_LOG.md#91807--final-finance-visual-polish) for the earlier release and host checksum.
 
 - [x] 9.18.01 — Atomic transfer creation.
 - [x] 9.18.02 — Balances, history and summaries.
@@ -206,6 +207,8 @@ The following measurements were deferred from the [9.15 Android QA run](QA_ANDRO
 - [ ] Measure online cold startup from launch after a force-stop to a usable authenticated workspace.
 - [ ] Measure offline cold startup under the same conditions with local QA data.
 - [ ] Record settled Android process memory before and after repeatedly opening Accounts → Categories → Search → Back. Capture the iteration count, device and build identifiers, and any sustained growth after the final settle period.
+
+The [9.24 emulator audit](FINANCE_PERFORMANCE_9_24.md) records measurements on a disposable emulator. The physical measurements above are still pending in [TC-17 through TC-19](QA_ANDROID_9_24.md).
 
 ## Future payment integration and learning milestones
 

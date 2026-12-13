@@ -904,6 +904,26 @@ The [audit](FINANCE_PERFORMANCE_9_24.md) records the defined thresholds, three S
 
 Host verification passed 65 focused and 721 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.24.03 — Host gate and final QA APK
+
+The focused run included 15 SQLite Finance integrations and one AuthGate integration. The first full attempt stopped on a Dart VM out-of-memory error. After closing the disposable emulator, the full suite passed with serial execution. All 28 Firestore rules cases passed against the isolated demo project on loopback, and both Python backend cases passed. The three explicit SQLite performance cases passed in Step 9.24.02. The completed suites reported zero failures and zero skips. Formatting verified all 52 Dart files changed since the master baseline. The combined review found the approved v7–v9 SQLite migrations and no changes to packages, Firebase rules, Android configuration, backend source, or production network access.
+
+| Release verification | Result |
+| --- | --- |
+| Candidate | `life_saarthi_app/build/qa-finance-roadmap/9.24-release.apk` |
+| SHA-256 | `913611A4243A75C546ECEACC5D791D94B36114543CEC0770C1940EECAA3FB6AC` |
+| Package and version | `com.lifesaarthi.app`, `1.0.0+1` |
+| Android and architectures | Minimum SDK 24, target SDK 36, compile SDK 36. `arm64-v8a`, `armeabi-v7a`, `x86_64`. |
+| Size | 61,450,141 bytes, approximately 58.6 MiB. |
+| Signature | APK Signature Scheme v2 verified. The Android Debug QA signer matches the 9.18.07 release. Certificate SHA-256 `8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a`. |
+| Release checks | The production entry was built in release mode. The APK is non-debuggable. Material icons reduced from 1,645,184 to 17,652 bytes. Existing Gradle 8.14 and Android Gradle Plugin 8.11.1 support warnings were recorded. |
+
+The SDK 36 emulator archive at `life_saarthi_app/build/qa-finance-roadmap/9.24-emulator-screenshots.zip` contains seven actual Finance screens and one actual capture from the signed candidate. The signed production entry opened the sign-in screen with no active default network. Both fixture packages were removed and the disposable emulator's settings matched baseline. The original saved AVD was preserved after its guest became unresponsive.
+
+The [combined Android checklist](QA_ANDROID_9_24.md) has 19 pending cases and maps the original 9.17 and 9.18 cases. The emulator audit and APK host checksum are recorded independently from device evidence. The prior checksum limitations and physical startup and memory deferrals remain recorded. Step 9.24.04 awaits the physical results.
+
+Host verification passed 16 focused and 721 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

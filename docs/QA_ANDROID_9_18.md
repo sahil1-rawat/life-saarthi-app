@@ -1,5 +1,7 @@
 # Consolidated 9.17 and 9.18 Android QA
 
+Use the [current 9.24 physical checklist](QA_ANDROID_9_24.md#mapping-prior-pending-cases) for the latest candidate. The original cases and pending results are recorded below.
+
 All physical cases are pending. Record the device, Android version, navigation mode, APK checksum, individual outcomes, and any blocked or skipped checks. Use the [9.18.07 release artifact](DEVELOPMENT_LOG.md#91807--final-finance-visual-polish) and disposable QA accounts. The [original 9.17 checklist](QA_ANDROID_9_17.md) retains all ten pending outcomes. This checklist includes the Finance redesign, visual polish, and completed-date validation. Emulator screenshots are host evidence.
 
 | Case | 9.17 coverage | Steps | Expected result |
