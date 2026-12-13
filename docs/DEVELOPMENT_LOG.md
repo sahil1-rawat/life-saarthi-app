@@ -758,6 +758,10 @@ Income, Expense and Transfer validate local completed dates in forms and SQLite 
 
 The responsive filter suite sends real taps at 360, 390, 430 and 900 logical pixels and in short landscape, using both themes, 1× and 2× text and simulated system insets. Existing 320-pixel and IME fixtures cover the amount-first forms, long labels and navigation. Theming uses the text role matched to each finance surface. Host verification passed 227 focused tests and all 674 Flutter tests, analysis, formatting and Git whitespace checks.
 
+## 9.18.06 — Emulator layout refinement
+
+The first emulator review found that the entry forms centered their content vertically on tall displays. Both forms now align to the top while retaining scrolling for short and keyboard-constrained views. Host verification after the change passed 35 focused tests, all 674 Flutter tests, analysis, formatting and Git whitespace checks.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
