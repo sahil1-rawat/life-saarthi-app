@@ -77,6 +77,8 @@ Step 9.23.03 verifies Savings Goals navigation, exact over-target progress, edit
 
 Step 9.24.01 adds real SQLite reconciliation for creating, editing, moving, transferring, deleting and restoring transactions across active and archived accounts. The fixture checks exact History, both balances, ordinary totals, Budget, Reports, Analytics and virtual allocations, plus unchanged Tasks outbox data, account isolation and intact references after reopen. Three SDK 36 captures verify a v9 → v6 → v9 sequence using an APK compiled with the older project's storage code and a disposable user file. The v6 open changed the header only. Reinstalling v9 restored the marker and preserved all saved rows. Continued operation with older software after migration remains unsupported.
 
+Step 9.24.02 adds the [performance audit](FINANCE_PERFORMANCE_9_24.md) with exact figures, query plans and read counts for 1,000, 10,000 and 100,000 SQLite rows. A bounded balance cursor batch change brought the 100,000-row worst case under the established limit. The Analytics test measures one screen rebuild and no reload on a local trend change. A fresh SDK 36 QA emulator passed online and offline cold-launch timing, Analytics frame timing, and both 15-cycle PSS checks. Production authenticated startup and physical timing and memory measurements remain pending.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

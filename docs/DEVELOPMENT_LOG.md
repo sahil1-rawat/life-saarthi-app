@@ -898,6 +898,12 @@ The cross-feature SQLite integration reconciles ordinary income, changed expense
 
 Host verification passed 123 focused and 721 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.24.02 — Performance, security and lifecycle audit
+
+The [audit](FINANCE_PERFORMANCE_9_24.md) records the defined thresholds, three SQLite sizes, query plans, exact totals and channel read counts. A bounded cursor batch of 1,024 retains exact balance arithmetic and reduced the 100,000-row worst case from 4,817 ms to 2,722 ms. One rebuild and zero repository reads were measured for the local Analytics trend switch. The fresh disposable Android emulator passed online and offline cold startup, Analytics frame timing, and both settled PSS protocols. The original AVD stopped responding after its pre/post compatibility state matched and could not be reopened while its process held the ports. Its saved image was preserved. Source review and host checks confirmed SQLite session ownership, balanced disposal and no changes to dependencies, signing configuration, production API access or Firebase rules. Physical measurements remain pending.
+
+Host verification passed 65 focused and 721 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

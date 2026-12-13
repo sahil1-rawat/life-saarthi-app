@@ -695,7 +695,8 @@ class FinanceTransactionRepository {
           'SELECT transaction_type, amount_paise, 0 AS incoming FROM $_table '
           'WHERE account_id = ? AND ${FinanceSchema.liveTransactions}',
           [accountId, accountId],
-          bufferSize: 128,
+          // Reduce SQLite channel round trips while keeping each batch bounded.
+          bufferSize: 1024,
         );
         try {
           while (await cursor.moveNext()) {

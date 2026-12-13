@@ -284,7 +284,21 @@ void main() {
         find.byType(ListView),
         const Offset(0, -160),
       );
-      await _tap(tester, savings);
+      var analyticsRebuilds = 0;
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        // Sampling starts after the screen has settled and before the tap.
+        if (element.widget is FinanceAnalyticsScreen) {
+          analyticsRebuilds++;
+        }
+      };
+      try {
+        await _tap(tester, savings);
+      } finally {
+        debugOnRebuildDirtyWidget = previous;
+      }
+      expect(analyticsRebuilds, 1);
       expect(find.text('-₹7.00'), findsOneWidget);
       expect(repo.reads, reads);
       final limit = find.text('Limit ₹30.00').hitTestable();
