@@ -200,6 +200,7 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
     String? search,
     FinanceTransactionCursor? after,
     int limit = 50,
+    bool includeTransfers = false,
   }) async {
     requestedAccountIds.add(accountId);
     searches.add(search ?? '');

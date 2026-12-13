@@ -41,5 +41,6 @@ final financeTransactionHistoryProvider = FutureProvider.autoDispose
             beforeExclusive: request.filters.beforeExclusive,
             search: request.filters.search,
             after: request.cursor,
+            includeTransfers: true,
           );
     }, retry: (_, _) => null);

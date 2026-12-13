@@ -23,6 +23,8 @@ Prioritize authentication/session transitions, SQLite upgrades, offline/reconnec
 
 9.18.01 transfer coverage. The user deferred all ten pending 9.17 Android cases to the combined 9.17–9.18 gate. Step 9.17 remains host-verified at its original implementation checkpoint. Transfer creation now validates both active endpoints and opening dates in the SQLite write transaction. A stable draft ID recovers an identical committed payload and rejects a conflicting one. SQLite tests cover concurrent retries, invalid endpoints and rollback.
 
+9.18.02 transfer coverage. Transfers affect both balances with exact signed paise and remain outside ordinary Income and Expense figures. Opt-in transfer history matches either endpoint and both account names. History preserves literal search and bounded keyset pagination. Transfer-only views omit ordinary totals. A populated SQLite fixture verifies both endpoint balance indexes and indexed history.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

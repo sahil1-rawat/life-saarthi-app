@@ -40,6 +40,8 @@ class FinanceTransactionRepository {
 
   static const _table = FinanceSchema.transactionsTable;
   static const _ordinaryTypes = "transaction_type IN ('income', 'expense')";
+  static const _ledgerTypes =
+      "transaction_type IN ('income', 'expense', 'transfer')";
   final DatabaseService _databaseService;
   final DateTime Function() _clock;
   final bool Function()? _isSessionClosing;
@@ -299,6 +301,7 @@ class FinanceTransactionRepository {
     String? search,
     FinanceTransactionCursor? after,
     int limit = 50,
+    bool includeTransfers = false,
   }) async {
     RangeError.checkValueInInterval(limit, 1, 100, 'limit');
     final predicates = _historyPredicates(
@@ -308,6 +311,7 @@ class FinanceTransactionRepository {
       fromInclusive: fromInclusive,
       beforeExclusive: beforeExclusive,
       search: search,
+      includeTransfers: includeTransfers,
     );
     final conditions = [
       ...predicates.conditions,
@@ -347,19 +351,33 @@ class FinanceTransactionRepository {
     DateTime? fromInclusive,
     DateTime? beforeExclusive,
     String? search,
+    bool includeTransfers = false,
   }) {
     if (accountId != null) _requireNonblankId(accountId, 'accountId');
     if (categoryId != null) _requireNonblankId(categoryId, 'categoryId');
-    if (type != null) _requireOrdinary(type);
+    if (type != null &&
+        !(includeTransfers && type == FinanceTransactionType.transfer)) {
+      _requireOrdinary(type);
+    }
     final from = fromInclusive?.millisecondsSinceEpoch;
     final before = beforeExclusive?.millisecondsSinceEpoch;
     if (from != null && before != null && from >= before) {
       throw ArgumentError('History requires a nonempty date range.');
     }
     final term = search?.trim() ?? '';
+    final destinationSearch = includeTransfers
+        ? 'EXISTS (SELECT 1 FROM ${FinanceSchema.accountsTable} AS destination '
+              'WHERE destination.id = $_table.destination_account_id AND instr(lower(destination.name), lower(?)) > 0) OR '
+        : '';
     final conditions = [
-      if (type == null) _ordinaryTypes else 'transaction_type = ?',
-      if (accountId != null) 'account_id = ?',
+      if (type == null)
+        includeTransfers ? _ledgerTypes : _ordinaryTypes
+      else
+        'transaction_type = ?',
+      if (accountId != null)
+        includeTransfers
+            ? '(account_id = ? OR destination_account_id = ?)'
+            : 'account_id = ?',
       if (categoryId != null) 'category_id = ?',
       if (from != null) 'transaction_date_ms >= ?',
       if (before != null) 'transaction_date_ms < ?',
@@ -367,16 +385,18 @@ class FinanceTransactionRepository {
         '(instr(lower(coalesce(note, \'\')), lower(?)) > 0 OR '
             'EXISTS (SELECT 1 FROM ${FinanceSchema.accountsTable} AS a '
             'WHERE a.id = $_table.account_id AND instr(lower(a.name), lower(?)) > 0) OR '
+            '$destinationSearch'
             'EXISTS (SELECT 1 FROM ${FinanceSchema.categoriesTable} AS c '
             'WHERE c.id = $_table.category_id AND instr(lower(c.name), lower(?)) > 0))',
     ];
     final arguments = <Object>[
       if (type != null) type.name,
       ?accountId,
+      if (includeTransfers) ?accountId,
       ?categoryId,
       ?from,
       ?before,
-      if (term.isNotEmpty) ...[term, term, term],
+      if (term.isNotEmpty) ...[term, term, if (includeTransfers) term, term],
     ];
     return (conditions: conditions, arguments: arguments);
   }
@@ -447,13 +467,12 @@ class FinanceTransactionRepository {
           );
         }
         var total = BigInt.from(account['opening_balance_paise'] as int);
-        // Each branch can use its own v6 index. The destination branch finds
-        // incoming transfers, which also make the account balance unavailable.
+        // Keep direction explicit while each branch uses its endpoint index.
         final cursor = await txn.rawQueryCursor(
-          'SELECT transaction_type, amount_paise FROM $_table '
+          'SELECT transaction_type, amount_paise, 1 AS incoming FROM $_table '
           'WHERE destination_account_id = ? '
           'UNION ALL '
-          'SELECT transaction_type, amount_paise FROM $_table WHERE account_id = ?',
+          'SELECT transaction_type, amount_paise, 0 AS incoming FROM $_table WHERE account_id = ?',
           [accountId, accountId],
           bufferSize: 128,
         );
@@ -466,6 +485,8 @@ class FinanceTransactionRepository {
                 total += amount;
               case 'expense':
                 total -= amount;
+              case 'transfer':
+                total += row['incoming'] == 1 ? amount : -amount;
               default:
                 throw const FinanceTransactionError(
                   FinanceTransactionIssue.balanceUnavailable,

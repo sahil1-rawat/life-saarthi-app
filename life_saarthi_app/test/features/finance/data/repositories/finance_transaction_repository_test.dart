@@ -355,7 +355,7 @@ void main() {
     );
 
     test(
-      'existing special rows make both sides of a transfer and other affected balances unavailable',
+      'existing transfers affect both balances and other special rows stay unavailable',
       () async {
         final original = await repository.createTransaction(_draft('original'));
         for (final type in [
@@ -393,16 +393,14 @@ void main() {
           await service.runOperation(
             (db) => db.insert(FinanceSchema.transactionsTable, row.toMap()),
           );
-          await expectLater(
-            repository.getAccountBalancePaise('cash'),
-            _issue(FinanceTransactionIssue.balanceUnavailable),
-          );
           if (row.isTransfer) {
+            expect(await repository.getAccountBalancePaise('cash'), -128);
+            expect(await repository.getAccountBalancePaise('bank'), 3);
+          } else {
             await expectLater(
-              repository.getAccountBalancePaise('bank'),
+              repository.getAccountBalancePaise('cash'),
               _issue(FinanceTransactionIssue.balanceUnavailable),
             );
-          } else {
             expect(await repository.getAccountBalancePaise('bank'), 0);
           }
           expect(await repository.getTransactionById(row.id), isNull);
@@ -428,6 +426,61 @@ void main() {
   });
 
   group('lookup and history', () {
+    test(
+      'transfer-aware history uses either endpoint without affecting ordinary totals',
+      () async {
+        await repository.createTransaction(_draft('expense'));
+        final transfer = repository.newTransferDraft(
+          fromAccountId: 'cash',
+          toAccountId: 'bank',
+          amountPaise: 217,
+          transactionDate: _date,
+          note: 'reserve %',
+        );
+        await repository.createTransfer(transfer);
+        expect(await repository.getAccountBalancePaise('cash'), -342);
+        expect(await repository.getAccountBalancePaise('bank'), 217);
+        expect((await repository.getHistory()).entries.single.id, 'expense');
+        final global = await repository.getHistory(
+          includeTransfers: true,
+          limit: 1,
+        );
+        final tail = await repository.getHistory(
+          includeTransfers: true,
+          after: global.next,
+          limit: 1,
+        );
+        expect([
+          global.entries.single.id,
+          tail.entries.single.id,
+        ], unorderedEquals(['expense', transfer.id]));
+        for (final account in ['cash', 'bank']) {
+          final result = await repository.getHistory(
+            accountId: account,
+            type: FinanceTransactionType.transfer,
+            includeTransfers: true,
+            search: 'bank',
+          );
+          expect(result.entries.single.id, transfer.id);
+        }
+        expect(
+          (await repository.getHistory(
+            includeTransfers: true,
+            categoryId: 'expense',
+          )).entries.single.id,
+          'expense',
+        );
+        expect(await repository.getSummary(), (
+          incomePaise: 0,
+          expensePaise: 125,
+        ));
+        expect(await repository.getSummary(accountId: 'bank'), (
+          incomePaise: 0,
+          expensePaise: 0,
+        ));
+      },
+    );
+
     test(
       'search spans stored history and treats notes and names as literal text',
       () async {
@@ -622,6 +675,21 @@ void main() {
             );
             batch.insert(FinanceSchema.transactionsTable, draft.toMap());
           }
+          for (var index = 0; index < 400; index++) {
+            final destination = switch (index % 4) {
+              0 => 'cash',
+              1 => 'bank',
+              2 => 'later',
+              _ => 'archived',
+            };
+            final transfer = repository.newTransferDraft(
+              fromAccountId: destination == 'cash' ? 'bank' : 'cash',
+              toAccountId: destination,
+              amountPaise: 7,
+              transactionDate: _date.add(Duration(hours: index)),
+            );
+            batch.insert(FinanceSchema.transactionsTable, transfer.toMap());
+          }
           await batch.commit(noResult: true);
           await db.execute('ANALYZE');
         });
@@ -631,8 +699,9 @@ void main() {
             if (method == 'query' && arguments is Map) {
               final sql = arguments['sql'] as String;
               if (sql.startsWith(
-                'SELECT * FROM ${FinanceSchema.transactionsTable}',
-              )) {
+                    'SELECT * FROM ${FinanceSchema.transactionsTable}',
+                  ) ||
+                  sql.contains('1 AS incoming')) {
                 captured.add((
                   sql: sql,
                   args: List<Object?>.from(arguments['arguments'] as List),
@@ -685,6 +754,36 @@ void main() {
             );
             expect(query.sql, contains('LIMIT 11'));
           }
+          await queryRepo.getHistory(
+            accountId: 'cash',
+            includeTransfers: true,
+            fromInclusive: _date,
+            beforeExclusive: before,
+            limit: 10,
+          );
+          final mixed = captured.last;
+          final mixedPlan = await service.runOperation(
+            (db) => db.rawQuery('EXPLAIN QUERY PLAN ${mixed.sql}', mixed.args),
+          );
+          expect(
+            mixedPlan.map((row) => row['detail']),
+            contains(contains('USING INDEX')),
+          );
+          expect(mixed.sql, contains('LIMIT 11'));
+          await queryRepo.getAccountBalancePaise('cash');
+          final balance = captured.last;
+          final balancePlan = await service.runOperation(
+            (db) =>
+                db.rawQuery('EXPLAIN QUERY PLAN ${balance.sql}', balance.args),
+          );
+          expect(
+            balancePlan.map((row) => row['detail']),
+            contains(contains('idx_finance_tx_destination_date')),
+          );
+          expect(
+            balancePlan.map((row) => row['detail']),
+            contains(contains('idx_finance_tx_account_date')),
+          );
         } finally {
           await inspected.close();
           sqflite.databaseFactory = databaseFactoryFfi;

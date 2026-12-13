@@ -138,12 +138,13 @@ class _FinanceTransactionsScreenState
           options: accounts,
           onChanged: (id) => _changeFilter(() => _filterAccount = id),
         ),
-      _filterSelect(
-        label: 'Filter category',
-        selected: _filterCategory,
-        options: categories,
-        onChanged: (id) => _changeFilter(() => _filterCategory = id),
-      ),
+      if (_filterType != FinanceTransactionType.transfer)
+        _filterSelect(
+          label: 'Filter category',
+          selected: _filterCategory,
+          options: categories,
+          onChanged: (id) => _changeFilter(() => _filterCategory = id),
+        ),
       Wrap(
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -152,13 +153,19 @@ class _FinanceTransactionsScreenState
             (null, 'All types'),
             (FinanceTransactionType.income, 'Income'),
             (FinanceTransactionType.expense, 'Expense'),
+            (FinanceTransactionType.transfer, 'Transfer'),
           ])
             ChoiceChip(
               label: Text(label),
               selected: _filterType == type,
               onSelected: (selected) {
                 if (selected && _filterType != type) {
-                  _changeFilter(() => _filterType = type);
+                  _changeFilter(() {
+                    _filterType = type;
+                    if (type == FinanceTransactionType.transfer) {
+                      _filterCategory = null;
+                    }
+                  });
                 }
               },
             ),
@@ -337,7 +344,14 @@ class _FinanceTransactionsScreenState
                       _TransactionRow(
                         key: ValueKey(entry.id),
                         transaction: entry,
-                        onEdit: () => _openForm(original: entry),
+                        onEdit: entry.isTransfer
+                            ? null
+                            : () => _openForm(original: entry),
+                        destination: entry.isTransfer
+                            ? accountNames[entry.destinationAccountId] ??
+                                  'Account unavailable'
+                            : null,
+                        scopedAccountId: request.filters.accountId,
                         account:
                             accountNames[entry.accountId] ??
                             'Account unavailable',
@@ -379,18 +393,30 @@ class _TransactionRow extends StatelessWidget {
     required this.account,
     required this.category,
     required this.onEdit,
+    this.destination,
+    this.scopedAccountId,
   });
 
   final FinanceTransaction transaction;
   final String account;
   final String category;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
+  final String? destination;
+  final String? scopedAccountId;
 
   @override
   Widget build(BuildContext context) {
-    final type = transaction.type == FinanceTransactionType.income
-        ? 'Income'
-        : 'Expense';
+    final type = switch (transaction.type) {
+      FinanceTransactionType.income => 'Income',
+      FinanceTransactionType.expense => 'Expense',
+      FinanceTransactionType.transfer =>
+        scopedAccountId == null
+            ? 'Transfer'
+            : scopedAccountId == transaction.accountId
+            ? 'Sent'
+            : 'Received',
+      _ => 'Transaction',
+    };
     final date = MaterialLocalizations.of(
       context,
     ).formatShortDate(transaction.transactionDate.toLocal());
@@ -410,15 +436,21 @@ class _TransactionRow extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Edit transaction',
-                  onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined),
-                ),
+                if (onEdit != null)
+                  IconButton(
+                    tooltip: 'Edit transaction',
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
               ],
             ),
-            Text(account),
-            Text(category),
+            if (destination case final to?) ...[
+              Text('From: $account'),
+              Text('To: $to'),
+            ] else ...[
+              Text(account),
+              Text(category),
+            ],
             Text(date),
             if (note != null && note.isNotEmpty) Text(note),
           ],

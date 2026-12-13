@@ -9,7 +9,7 @@ Each approved sub-step closes with host verification and a local implementation 
 ### 9.18 — Finance Account Transfers
 
 - [x] 9.18.01 — Atomic transfer creation.
-- [ ] 9.18.02 — Balances, history and summaries.
+- [x] 9.18.02 — Balances, history and summaries.
 - [ ] 9.18.03 — Transfer entry and navigation.
 - [ ] 9.18.04 — Safe transfer editing.
 - [ ] 9.18.05 — Integration and parent QA.
