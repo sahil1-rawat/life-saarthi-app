@@ -13,6 +13,7 @@ import '../../utils/finance_date_utils.dart';
 import '../../utils/money_utils.dart';
 import '../providers/finance_account_notifier.dart';
 import '../providers/finance_category_notifier.dart';
+import '../providers/finance_ledger_revision_provider.dart';
 import '../providers/finance_transaction_figures_provider.dart';
 import '../providers/finance_transaction_history_provider.dart';
 import '../providers/finance_transaction_repository_provider.dart';
@@ -371,6 +372,16 @@ class _FinanceTransactionsScreenState
       );
       if (!saved.isTransfer) {
         ref.invalidate(financeTransactionSummaryProvider(_filters));
+      }
+      if (original == null ||
+          original.accountId != saved.accountId ||
+          original.destinationAccountId != saved.destinationAccountId ||
+          original.categoryId != saved.categoryId ||
+          original.transactionDate != saved.transactionDate ||
+          original.amountPaise != saved.amountPaise) {
+        ref
+            .read(financeLedgerRevisionProvider.notifier)
+            .recordChange(saved.type);
       }
       if (original == null ||
           original.accountId != saved.accountId ||

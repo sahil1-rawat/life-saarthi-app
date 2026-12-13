@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/finance_transaction.dart';
 import '../../data/repositories/finance_transaction_repository.dart';
+import 'finance_ledger_revision_provider.dart';
 import 'finance_transaction_history_provider.dart';
 import 'finance_transaction_repository_provider.dart';
 
@@ -29,6 +30,7 @@ final financeTransactionSummaryProvider = FutureProvider.autoDispose
     );
 
 void refreshAfterTransactionRecovery(WidgetRef ref, FinanceTransaction entry) {
+  ref.read(financeLedgerRevisionProvider.notifier).recordChange(entry.type);
   ref.invalidate(financeTransactionHistoryProvider);
   ref.invalidate(financeDeletedHistoryProvider);
   if (!entry.isTransfer) ref.invalidate(financeTransactionSummaryProvider);

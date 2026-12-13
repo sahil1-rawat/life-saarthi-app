@@ -49,6 +49,8 @@ Step 9.20.01 covers SQLite v8 migration and budget storage on disposable host fi
 
 Step 9.20.02 compares budget spending with matching live expense history across local month boundaries. SQLite fixtures exercise archived categories and budgets, deleted and restored expenses, excluded income, transfers and legacy refunds, zero budgets, threshold edges, and exact totals beyond SQLite integer range. Budget presentation and emulator verification remain pending.
 
+Step 9.20.03 adds host widget coverage for current and past budget months, archive confirmation and restoration at 2× text, stable draft IDs, duplicate-save protection, stale draft recovery, post-commit read-only retry, and an edit above a short landscape keyboard. A separate widget case verifies that visible budget spending refreshes once on an expense change and does not refresh for income or transfers. End-to-end SQLite and Android emulator checks remain due at the 9.20 parent gate.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

@@ -820,6 +820,12 @@ Budget limits and spending now share a local SQLite snapshot. The calculation st
 
 Host verification passed 248 focused and 690 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.20.03 — Budget dashboard and forms
+
+Finance tools opens Budgets inside the authenticated Navigator. Current-month forms use exact paise and retain the draft and stable ID across errors. Archived budgets keep their original slots, spending and limits. Past-month limits remain read-only. A session-scoped message confirms commits even when the list is scrolled or reconciliation fails. Budget reads refresh for expense changes without rereading on income, transfers or typing. Five targeted budget widgets passed on the final code. The earlier focused navigation and history run passed 46 tests. Host SQLite and Android v8 milestone integration continue in 9.20.04.
+
+Host verification passed 5 focused and 695 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

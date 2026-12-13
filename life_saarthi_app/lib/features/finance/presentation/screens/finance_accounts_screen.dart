@@ -8,6 +8,7 @@ import '../../data/models/finance_account_validation_error.dart';
 import '../../data/models/finance_enums.dart';
 import '../../data/models/finance_transaction.dart';
 import '../providers/finance_account_notifier.dart';
+import '../providers/finance_ledger_revision_provider.dart';
 import '../providers/finance_transaction_figures_provider.dart';
 import '../providers/finance_transaction_history_provider.dart';
 import '../widgets/finance_account_archive_dialog.dart';
@@ -21,6 +22,9 @@ import 'finance_transfer_form_screen.dart';
 import 'add_finance_account_screen.dart';
 import 'edit_finance_account_screen.dart';
 import 'finance_categories_screen.dart';
+import 'finance_budgets_screen.dart';
+
+enum _FinanceTool { budgets }
 
 class FinanceAccountsScreen extends ConsumerStatefulWidget {
   const FinanceAccountsScreen({super.key});
@@ -34,6 +38,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
   bool _showArchived = false;
   bool _openingForm = false;
   bool _openingCategories = false;
+  bool _openingBudgets = false;
   bool _openingTransactions = false;
   bool _changingArchiveStatus = false;
   String? _accountActionError;
@@ -71,6 +76,21 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
     }
   }
 
+  Future<void> _openBudgets() async {
+    final lifecycle = ref.read(userSessionLifecycleProvider);
+    if (_openingBudgets || lifecycle.isClosing) return;
+    setState(() => _openingBudgets = true);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const FinanceBudgetsScreen()),
+      );
+    } finally {
+      if (mounted && !lifecycle.isClosing) {
+        setState(() => _openingBudgets = false);
+      }
+    }
+  }
+
   Future<void> _openEntry(FinanceTransactionType type) async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
     if (_openingTransactions || lifecycle.isClosing) return;
@@ -84,6 +104,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
         ),
       );
       if (!mounted || lifecycle.isClosing || saved == null) return;
+      ref.read(financeLedgerRevisionProvider.notifier).recordChange(saved.type);
       ref.invalidate(financeTransactionHistoryProvider);
       if (!saved.isTransfer) ref.invalidate(financeTransactionSummaryProvider);
       for (final id in {saved.accountId, ?saved.destinationAccountId}) {
@@ -431,6 +452,14 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
       spacing: 8,
       runSpacing: 4,
       children: [
+        PopupMenuButton<_FinanceTool>(
+          tooltip: 'Finance tools',
+          enabled: !_openingBudgets,
+          onSelected: (_) => _openBudgets(),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: _FinanceTool.budgets, child: Text('Budgets')),
+          ],
+        ),
         IconButton.filled(
           tooltip: 'Categories',
           onPressed: _openingCategories ? null : _openCategories,
