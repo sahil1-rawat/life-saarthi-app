@@ -9,6 +9,8 @@ import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart
 import 'package:life_saarthi_app/features/finance/data/models/finance_report_period.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_transaction.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
+import 'package:life_saarthi_app/features/finance/data/repositories/finance_analytics_repository.dart';
+import 'package:life_saarthi_app/features/finance/data/repositories/finance_budget_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_category_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_report_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_transaction_repository.dart';
@@ -252,6 +254,93 @@ void main() {
         reports.getReport((period: december, accountId: 'missing')),
         throwsStateError,
       );
+    },
+  );
+
+  test(
+    'analytics reconciles bounded series, category totals and budget limits',
+    () async {
+      await account('bank', 100000, DateTime(2026, 9));
+      await account('wallet', 25000, DateTime(2026, 9));
+      await record('bank', 30, DateTime(2026, 11, 30, 12));
+      await record('bank', 129, DateTime(2026, 12, 2, 12));
+      await record('wallet', 375, DateTime(2026, 12, 19, 12));
+      await record(
+        'wallet',
+        1250,
+        DateTime(2026, 12, 4, 12),
+        type: FinanceTransactionType.income,
+      );
+      final removed = await record('bank', 290, DateTime(2026, 12, 7, 12));
+      await ledger.deleteTransaction(
+        removed.id,
+        expectedUpdatedAt: removed.updatedAt,
+      );
+      await ledger.createTransfer(
+        ledger.newTransferDraft(
+          fromAccountId: 'bank',
+          toAccountId: 'wallet',
+          amountPaise: 500,
+          transactionDate: DateTime(2026, 12, 5),
+        ),
+      );
+      await accounts.archiveAccount('wallet');
+      final budgets = FinanceBudgetRepository(
+        databaseService: service,
+        clock: () => now,
+      );
+      await budgets.createBudget(
+        id: 'monthly',
+        month: december.firstDate,
+        limitPaise: 1000,
+      );
+      await budgets.createBudget(
+        id: 'food',
+        month: december.firstDate,
+        categoryId: 'food',
+        limitPaise: 600,
+      );
+      final repo = FinanceAnalyticsRepository(
+        reports: reports,
+        budgets: budgets,
+      );
+      final request = (period: december, accountId: null);
+      final source = await reports.getReport(request);
+      final analytics = await repo.getAnalytics(request);
+      expect(analytics.incomePaise, source.incomePaise);
+      expect(analytics.expensePaise, source.expensePaise);
+      expect(analytics.savingsPaise, source.ordinarySurplusPaise);
+      expect(analytics.previous?.expensePaise, BigInt.from(30));
+      expect(analytics.futureDatedEntries, 1);
+      expect(analytics.spendingByCategory, [
+        (categoryId: 'food', amountPaise: BigInt.from(504)),
+      ]);
+      expect(analytics.trend, hasLength(11));
+      expect(analytics.trend.first.period.firstDate, december.firstDate);
+      expect(analytics.trend.last.period.lastDate, december.lastDate);
+      final seriesTotal = analytics.trend.fold(
+        BigInt.zero,
+        (sum, point) => sum + point.expensePaise,
+      );
+      expect(seriesTotal, BigInt.from(504));
+      final actuals = await budgets.getProgress(december.firstDate);
+      expect(
+        analytics.budgets!.map((budget) => budget.spentPaise),
+        actuals.map((budget) => budget.spentPaise),
+      );
+
+      final wallet = await repo.getAnalytics((
+        period: december,
+        accountId: 'wallet',
+      ));
+      expect(wallet.expensePaise, BigInt.from(375));
+      expect(wallet.budgets, isNull);
+      final year = FinanceReportPeriod.containing(FinancePeriodKind.year, now);
+      final annual = await repo.getAnalytics((period: year, accountId: null));
+      expect(annual.trend, hasLength(12));
+      expect(annual.trend.last.period.firstDate, december.firstDate);
+      expect(annual.expensePaise, BigInt.from(534));
+      expect(annual.budgets, isNull);
     },
   );
 

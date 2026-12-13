@@ -63,6 +63,8 @@ Step 9.21.03 widget coverage verifies the default archived-inclusive scope, acco
 
 Step 9.21.04 links reports, dated history, and budgets in a real SQLite widget fixture. An amended expense changes the report and budget once, deletion removes its effect, and restoration brings it back while the transfer stays intact. The report also remains operable after the dark 2× viewport switches to short landscape. SDK 36 emulator captures show reconciliation, archived scope, previous-period figures, future-entry disclosure, and the matching history. Physical cases remain pending at the combined gate.
 
+Step 9.22.01 exercises analytics projections over the verified SQLite reports. Coverage includes contiguous bounded trend buckets, category totals, previous-period figures, archived accounts, future-dated entries, transfer and tombstone exclusions, and monthly budget comparisons derived from the same exact expense snapshot. Chart rendering and history links follow in 9.22.02.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

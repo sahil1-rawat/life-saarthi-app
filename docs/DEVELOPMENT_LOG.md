@@ -856,6 +856,12 @@ A real SQLite workflow verified that reports, budgets and linked history agree a
 
 Host verification passed 20 focused and 707 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.22.01 — Verified series and drill-down filters
+
+Analytics uses one batch of verified reports for prior-period comparison and a bounded series of current-period windows. Category totals and budget comparisons derive from those same expense results. Monthly budgets contribute saved limits without a separate ledger scan. SQLite coverage reconciles the category, trend, scoped account and budget figures with source reports, including archived history, legacy future rows, transfers and tombstones.
+
+Host verification passed 14 focused and 708 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
