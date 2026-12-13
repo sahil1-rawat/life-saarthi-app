@@ -11,7 +11,7 @@ Physical Android verification for 9.17–9.24 is pending at the combined 9.24 ga
 ### 9.19 — Transaction Deletion and Recovery
 
 - [x] 9.19.01 — Trash rules and SQLite v7.
-- [ ] 9.19.02 — Atomic deletion and restoration.
+- [x] 9.19.02 — Atomic deletion and restoration.
 - [ ] 9.19.03 — Recently Deleted and transaction history.
 - [ ] 9.19.04 — Recovery integration and reconciliation.
 

@@ -8,6 +8,7 @@ abstract final class FinanceSchema {
   static const String categoriesTable = 'finance_categories';
 
   static const String transactionsTable = 'finance_transactions';
+  static const String liveTransactions = 'deleted_at_ms IS NULL';
 
   static Future<void> addTransactionTrash(DatabaseExecutor db) async {
     await db.execute('''

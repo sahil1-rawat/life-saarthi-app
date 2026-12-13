@@ -37,6 +37,8 @@ Step 9.18.07 adds a widget check for the active current balance aggregate with d
 
 Step 9.19.01 adds v7 transaction trash storage. SQLite fixtures cover fresh creation, upgrade from v5 and v6, preservation of Tasks/outbox and Finance references, partial-upgrade rollback and retry, deletion-marker validation, and repeat open. The combined physical 9.17–9.24 gate remains pending.
 
+Step 9.19.02 covers deletion and restoration of income, expenses and transfers in real SQLite, including exact balances and totals, chronological trash pagination, historical dependents, archived references, legacy future dates, opening-balance protection, and stale versions. The host fixtures use disposable databases. Android migration and UI verification are still pending.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

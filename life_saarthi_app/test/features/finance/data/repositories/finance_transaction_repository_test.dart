@@ -112,6 +112,170 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  group('transaction trash', () {
+    test(
+      'both transfer effects and ordinary totals are removed and restored once',
+      () async {
+        final income = await repository.createTransaction(
+          _draft('income', type: FinanceTransactionType.income, amount: 400),
+        );
+        final expense = await repository.createTransaction(
+          _draft('expense', amount: 50),
+        );
+        final transfer = await repository.createTransfer(
+          repository.newTransferDraft(
+            fromAccountId: 'cash',
+            toAccountId: 'bank',
+            amountPaise: 125,
+            transactionDate: _date,
+          ),
+        );
+        final deleted = await Future.wait([
+          for (final row in [income, expense, transfer])
+            repository.deleteTransaction(
+              row.id,
+              expectedUpdatedAt: row.updatedAt,
+            ),
+        ]);
+        expect(await repository.getSummary(), (
+          incomePaise: 0,
+          expensePaise: 0,
+        ));
+        expect(await repository.getAccountBalancePaise('bank'), 0);
+        expect(await repository.getAccountBalancePaise('cash'), 0);
+        expect(
+          (await repository.getHistory(includeTransfers: true)).entries,
+          isEmpty,
+        );
+        expect(await repository.getTransactionById(expense.id), isNull);
+        expect(await repository.getTransferById(transfer.id), isNull);
+        expect(
+          await FinanceAccountRepository(
+            databaseService: service,
+          ).hasTransactions('bank'),
+          isTrue,
+        );
+        await expectLater(
+          repository.updateTransaction(expense),
+          _issue(FinanceTransactionIssue.deleted),
+        );
+        await expectLater(
+          repository.createTransfer(transfer),
+          _issue(FinanceTransactionIssue.deleted),
+        );
+        final first = await repository.getDeletedHistory(limit: 2);
+        final last = await repository.getDeletedHistory(
+          after: first.next,
+          limit: 2,
+        );
+        expect(
+          [...first.entries, ...last.entries].map((row) => row.id),
+          unorderedEquals([income.id, expense.id, transfer.id]),
+        );
+        expect(last.next, isNull);
+
+        await FinanceAccountRepository(
+          databaseService: service,
+        ).archiveAccount('bank');
+        await service.runOperation(
+          (db) => db.update(
+            FinanceSchema.categoriesTable,
+            {'is_archived': 1},
+            where: 'id = ?',
+            whereArgs: ['expense'],
+          ),
+        );
+        for (final row in deleted) {
+          final restored = await repository.restoreTransaction(
+            row.id,
+            expectedUpdatedAt: row.updatedAt,
+          );
+          expect(restored.toMap(), {
+            ...row.toMap(),
+            'deleted_at_ms': null,
+            'updated_at_ms': row.updatedAt.millisecondsSinceEpoch + 1,
+          });
+          await expectLater(
+            repository.restoreTransaction(
+              row.id,
+              expectedUpdatedAt: row.updatedAt,
+            ),
+            _issue(FinanceTransactionIssue.stale),
+          );
+        }
+        expect(await repository.getSummary(), (
+          incomePaise: 400,
+          expensePaise: 50,
+        ));
+        expect(await repository.getAccountBalancePaise('bank'), 125);
+        expect(await repository.getAccountBalancePaise('cash'), 225);
+        expect((await repository.getDeletedHistory()).entries, isEmpty);
+        expect(
+          (await FinanceAccountRepository(
+            databaseService: service,
+          ).getAccountById('bank'))?.isArchived,
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'protects referenced history and restores legacy dates only once eligible',
+      () async {
+        final original = await repository.createTransaction(_draft('original'));
+        final legacy = _draft('future', date: DateTime(2026, 4, 16));
+        final refund = FinanceTransaction(
+          id: 'dependent',
+          accountId: original.accountId,
+          categoryId: original.categoryId,
+          referenceTransactionId: original.id,
+          type: FinanceTransactionType.expenseRefund,
+          amountPaise: 5,
+          transactionDate: _date,
+          createdAt: now,
+          updatedAt: now,
+        );
+        await service.runOperation((db) async {
+          await db.insert(FinanceSchema.transactionsTable, legacy.toMap());
+          await db.insert(FinanceSchema.transactionsTable, refund.toMap());
+        });
+        await expectLater(
+          repository.deleteTransaction(
+            original.id,
+            expectedUpdatedAt: original.updatedAt,
+          ),
+          _issue(FinanceTransactionIssue.referenced),
+        );
+        final trashed = await repository.deleteTransaction(
+          legacy.id,
+          expectedUpdatedAt: legacy.updatedAt,
+        );
+        await expectLater(
+          repository.restoreTransaction(
+            legacy.id,
+            expectedUpdatedAt: trashed.updatedAt,
+          ),
+          _issue(FinanceTransactionIssue.futureDate),
+        );
+        expect(
+          (await repository.getDeletedHistory()).entries.single.toMap(),
+          trashed.toMap(),
+        );
+        now = DateTime(2026, 4, 16);
+        final restored = await repository.restoreTransaction(
+          legacy.id,
+          expectedUpdatedAt: trashed.updatedAt,
+        );
+        expect(restored.transactionDate, legacy.transactionDate);
+        expect(restored.createdAt, legacy.createdAt);
+        expect(
+          (await repository.getTransactionById(original.id))?.toMap(),
+          original.toMap(),
+        );
+      },
+    );
+  });
+
   group('completed transaction dates', () {
     test(
       'local midnight applies to Income, Expense and Transfer creation',

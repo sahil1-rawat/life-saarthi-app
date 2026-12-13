@@ -2,6 +2,7 @@ enum FinanceTransactionIssue {
   duplicate,
   missing,
   stale,
+  deleted,
   immutableType,
   unsupportedType,
   accountMissing,

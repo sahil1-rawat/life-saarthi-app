@@ -790,6 +790,12 @@ SQLite v7 adds a nullable deletion timestamp and partial trash index. Fresh and 
 
 Host verification passed 284 focused and 676 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.19.02 — Atomic deletion and restoration
+
+Recoverable deletion uses a single version-checked ledger write. Deleted rows stay available for reference protection and are excluded from live history, totals and both sides of account balance calculations. Restoration validates the original accounts, category and date without reactivating archived records. SQLite tests exercise exact transfer debit and credit, historical dependents, stale versions and legacy future dates. Physical verification remains pending.
+
+Host verification passed 207 focused and 678 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

@@ -15,6 +15,7 @@ enum FinanceCategoryEligibility {
 FinanceCategoryEligibility evaluateOrdinaryTransactionCategory({
   required FinanceTransactionType transactionType,
   required FinanceCategory? category,
+  bool allowArchived = false,
 }) {
   final requiredType = switch (transactionType) {
     FinanceTransactionType.income => FinanceCategoryType.income,
@@ -30,7 +31,7 @@ FinanceCategoryEligibility evaluateOrdinaryTransactionCategory({
   if (category == null) {
     return FinanceCategoryEligibility.missing;
   }
-  if (category.isArchived) {
+  if (category.isArchived && !allowArchived) {
     return FinanceCategoryEligibility.archived;
   }
   return category.type == requiredType

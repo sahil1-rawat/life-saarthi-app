@@ -95,11 +95,13 @@ class FinanceTransactionRepository {
   /// The UUID belongs to the draft and is retained across uncertain retries.
   Future<FinanceTransaction> createTransfer(FinanceTransaction draft) async {
     _requireTransfer(draft);
+    _requireLive(draft);
     return _runOperation(
       (db) => db.transaction((txn) async {
         final existing = await _findRow(txn, _table, draft.id);
         if (existing != null) {
           final saved = FinanceTransaction.fromMap(existing);
+          _requireLive(saved);
           if (saved.isTransfer &&
               saved.accountId == draft.accountId &&
               saved.destinationAccountId == draft.destinationAccountId &&
@@ -141,7 +143,11 @@ class FinanceTransactionRepository {
     _requireNonblankId(id, 'id');
     return _runOperation((db) async {
       final row = await _findRow(db, _table, id);
-      if (row == null || row['transaction_type'] != 'transfer') return null;
+      if (row == null ||
+          row['deleted_at_ms'] != null ||
+          row['transaction_type'] != 'transfer') {
+        return null;
+      }
       return FinanceTransaction.fromMap(row);
     });
   }
@@ -155,6 +161,7 @@ class FinanceTransactionRepository {
           throw const FinanceTransactionError(FinanceTransactionIssue.missing);
         }
         final original = FinanceTransaction.fromMap(row);
+        _requireLive(original);
         if (!original.isTransfer) {
           throw const FinanceTransactionError(
             FinanceTransactionIssue.immutableType,
@@ -231,6 +238,7 @@ class FinanceTransactionRepository {
     Transaction txn,
     FinanceTransaction draft, {
     required bool checkOpeningDate,
+    bool allowArchived = false,
     FinanceTransaction? original,
   }) async {
     final proposed = {draft.accountId, draft.destinationAccountId!};
@@ -242,7 +250,11 @@ class FinanceTransactionRepository {
       ...proposed,
     };
     for (final id in ids) {
-      final account = await _requireActiveAccount(txn, id);
+      final account = await _requireActiveAccount(
+        txn,
+        id,
+        allowArchived: allowArchived,
+      );
       if (checkOpeningDate && proposed.contains(id)) {
         _requireOpeningDate(draft, account);
       }
@@ -252,6 +264,7 @@ class FinanceTransactionRepository {
   /// Reuse the supplied ID when retrying the same create command.
   Future<FinanceTransaction> createTransaction(FinanceTransaction draft) async {
     _requireOrdinary(draft.type);
+    _requireLive(draft);
     return _runOperation(
       (db) => db.transaction((txn) async {
         if (await _findRow(txn, _table, draft.id) != null) {
@@ -286,6 +299,7 @@ class FinanceTransactionRepository {
           throw const FinanceTransactionError(FinanceTransactionIssue.missing);
         }
         final original = FinanceTransaction.fromMap(row);
+        _requireLive(original);
         _requireOrdinary(original.type);
         final version = original.updatedAt.millisecondsSinceEpoch;
         if (draft.updatedAt.millisecondsSinceEpoch != version) {
@@ -359,12 +373,118 @@ class FinanceTransactionRepository {
     return _runOperation((db) async {
       final rows = await db.query(
         _table,
-        where: 'id = ? AND $_ordinaryTypes',
+        where:
+            'id = ? AND $_ordinaryTypes AND ${FinanceSchema.liveTransactions}',
         whereArgs: [id],
         limit: 1,
       );
       final row = rows.singleOrNull;
       return row == null ? null : FinanceTransaction.fromMap(row);
+    });
+  }
+
+  Future<FinanceTransaction> deleteTransaction(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) => _setDeleted(id, expectedUpdatedAt, deleted: true);
+
+  Future<FinanceTransaction> restoreTransaction(
+    String id, {
+    required DateTime expectedUpdatedAt,
+  }) => _setDeleted(id, expectedUpdatedAt, deleted: false);
+
+  Future<FinanceTransaction> _setDeleted(
+    String id,
+    DateTime expectedUpdatedAt, {
+    required bool deleted,
+  }) async {
+    _requireNonblankId(id, 'id');
+    return _runOperation(
+      (db) => db.transaction((txn) async {
+        final row = await _findRow(txn, _table, id);
+        if (row == null) {
+          throw const FinanceTransactionError(FinanceTransactionIssue.missing);
+        }
+        final original = FinanceTransaction.fromMap(row);
+        if (!original.isTransfer) _requireOrdinary(original.type);
+        final version = original.updatedAt.millisecondsSinceEpoch;
+        if (expectedUpdatedAt.millisecondsSinceEpoch != version) {
+          throw const FinanceTransactionError(FinanceTransactionIssue.stale);
+        }
+        if (original.isDeleted == deleted) return original;
+        if (deleted) {
+          if (await _hasHistoricalDependents(txn, id)) {
+            throw const FinanceTransactionError(
+              FinanceTransactionIssue.referenced,
+            );
+          }
+        } else if (original.isTransfer) {
+          await _requireTransferAccounts(
+            txn,
+            original,
+            checkOpeningDate: true,
+            allowArchived: true,
+          );
+        } else {
+          final account = await _requireEligibleReferences(
+            txn,
+            original,
+            allowArchived: true,
+          );
+          _requireOpeningDate(original, account);
+        }
+        final now = _writeTimestamp(original, validateCompletedDate: !deleted);
+        final changes = <String, Object?>{
+          'deleted_at_ms': deleted ? now : null,
+          'updated_at_ms': now > version ? now : version + 1,
+        };
+        final updated = await txn.update(
+          _table,
+          changes,
+          where: 'id = ? AND updated_at_ms = ?',
+          whereArgs: [id, version],
+        );
+        if (updated != 1) {
+          throw const FinanceTransactionError(FinanceTransactionIssue.stale);
+        }
+        return FinanceTransaction.fromMap({...row, ...changes});
+      }),
+    );
+  }
+
+  static void _requireLive(FinanceTransaction transaction) {
+    if (transaction.isDeleted) {
+      throw const FinanceTransactionError(FinanceTransactionIssue.deleted);
+    }
+  }
+
+  Future<FinanceTransactionPage> getDeletedHistory({
+    FinanceTransactionCursor? after,
+    int limit = 50,
+  }) async {
+    RangeError.checkValueInInterval(limit, 1, 100, 'limit');
+    return _runOperation((db) async {
+      final rows = await db.query(
+        _table,
+        where:
+            'deleted_at_ms IS NOT NULL AND $_ledgerTypes'
+            '${after == null ? '' : ' AND deleted_at_ms <= ? AND (deleted_at_ms < ? OR id < ?)'}',
+        whereArgs: after == null
+            ? null
+            : [after._dateMs, after._dateMs, after._id],
+        orderBy: 'deleted_at_ms DESC, id DESC',
+        limit: limit + 1,
+      );
+      final entries = List<FinanceTransaction>.unmodifiable(
+        rows.take(limit).map(FinanceTransaction.fromMap),
+      );
+      final next = rows.length > limit
+          ? FinanceTransactionCursor._(
+              entries.last.deletedAt!.millisecondsSinceEpoch,
+              entries.last.id,
+            )
+          : null;
+      return FinanceTransactionPage._(entries, next);
     });
   }
 
@@ -472,6 +592,7 @@ class FinanceTransactionRepository {
               'WHERE destination.id = $_table.destination_account_id AND instr(lower(destination.name), lower(?)) > 0) OR '
         : '';
     final conditions = [
+      FinanceSchema.liveTransactions,
       if (type == null)
         includeTransfers ? _ledgerTypes : _ordinaryTypes
       else
@@ -572,9 +693,10 @@ class FinanceTransactionRepository {
         // Keep direction explicit while each branch uses its endpoint index.
         final cursor = await txn.rawQueryCursor(
           'SELECT transaction_type, amount_paise, 1 AS incoming FROM $_table '
-          'WHERE destination_account_id = ? '
+          'WHERE destination_account_id = ? AND ${FinanceSchema.liveTransactions} '
           'UNION ALL '
-          'SELECT transaction_type, amount_paise, 0 AS incoming FROM $_table WHERE account_id = ?',
+          'SELECT transaction_type, amount_paise, 0 AS incoming FROM $_table '
+          'WHERE account_id = ? AND ${FinanceSchema.liveTransactions}',
           [accountId, accountId],
           bufferSize: 128,
         );
@@ -647,8 +769,9 @@ class FinanceTransactionRepository {
 
   static Future<FinanceAccount> _requireActiveAccount(
     Transaction txn,
-    String id,
-  ) async {
+    String id, {
+    bool allowArchived = false,
+  }) async {
     final accountRow = await _findRow(txn, FinanceSchema.accountsTable, id);
     if (accountRow == null) {
       throw const FinanceTransactionError(
@@ -656,7 +779,7 @@ class FinanceTransactionRepository {
       );
     }
     final account = FinanceAccount.fromMap(accountRow);
-    if (account.isArchived) {
+    if (account.isArchived && !allowArchived) {
       throw const FinanceTransactionError(
         FinanceTransactionIssue.accountArchived,
       );
@@ -666,9 +789,14 @@ class FinanceTransactionRepository {
 
   static Future<FinanceAccount> _requireEligibleReferences(
     Transaction txn,
-    FinanceTransaction draft,
-  ) async {
-    final account = await _requireActiveAccount(txn, draft.accountId);
+    FinanceTransaction draft, {
+    bool allowArchived = false,
+  }) async {
+    final account = await _requireActiveAccount(
+      txn,
+      draft.accountId,
+      allowArchived: allowArchived,
+    );
     final categoryRow = await _findRow(
       txn,
       FinanceSchema.categoriesTable,
@@ -676,6 +804,7 @@ class FinanceTransactionRepository {
     );
     final status = evaluateOrdinaryTransactionCategory(
       transactionType: draft.type,
+      allowArchived: allowArchived,
       category: categoryRow == null
           ? null
           : FinanceCategory.fromMap(categoryRow),
