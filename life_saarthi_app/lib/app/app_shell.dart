@@ -62,6 +62,10 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   _AppDestination _currentDestination = _AppDestination.home;
+  final _tabScrollControllers = {_AppDestination.home: ScrollController()};
+  late final _dashboard = DashboardScreen(
+    onOpenFinance: () => _selectDestination(_AppDestination.finance),
+  );
   DateTime? _lastBackPressed;
 
   static const Duration _exitInterval = Duration(seconds: 2);
@@ -72,6 +76,7 @@ class _AppShellState extends State<AppShell> {
 
     setState(() {
       _currentDestination = destination;
+      _tabScrollControllers.putIfAbsent(destination, ScrollController.new);
       _lastBackPressed = null;
     });
   }
@@ -138,6 +143,14 @@ class _AppShellState extends State<AppShell> {
   }
 
   @override
+  void dispose() {
+    for (final controller in _tabScrollControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return PopScope<Object?>(
       canPop: false,
@@ -150,15 +163,32 @@ class _AppShellState extends State<AppShell> {
         behavior: HitTestBehavior.translucent,
 
         child: Scaffold(
-          body: switch (_currentDestination) {
-            _AppDestination.home => DashboardScreen(
-              onOpenFinance: () => _selectDestination(_AppDestination.finance),
-            ),
-            _AppDestination.tasks => const TaskScreen(),
-            _AppDestination.finance => const FinanceAccountsScreen(),
-            _AppDestination.insights => const InsightsScreen(),
-            _AppDestination.more => _buildMoreScreen(),
-          },
+          body: IndexedStack(
+            index: _currentDestination.index,
+            children: [
+              for (final destination in _AppDestination.values)
+                if (_tabScrollControllers[destination] case final controller?)
+                  TickerMode(
+                    enabled: destination == _currentDestination,
+                    child: ExcludeFocus(
+                      excluding: destination != _currentDestination,
+                      child: PrimaryScrollController(
+                        controller: controller,
+                        child: switch (destination) {
+                          _AppDestination.home => _dashboard,
+                          _AppDestination.tasks => const TaskScreen(),
+                          _AppDestination.finance =>
+                            const FinanceAccountsScreen(),
+                          _AppDestination.insights => const InsightsScreen(),
+                          _AppDestination.more => _buildMoreScreen(),
+                        },
+                      ),
+                    ),
+                  )
+                else
+                  const SizedBox.shrink(),
+            ],
+          ),
 
           bottomNavigationBar: NavigationBar(
             selectedIndex: _currentDestination.index,

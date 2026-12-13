@@ -147,6 +147,64 @@ Finder _inSummary(String text) => find.descendant(
 
 void main() {
   testWidgets(
+    'refresh keeps the current total and card while one balance read is pending',
+    (tester) async {
+      final accounts = _AccountsRepository([
+        makeAccount('bank', balance: 100),
+        makeAccount('cash', name: 'Cash', balance: 100),
+      ]);
+      final pending = {'bank': Completer<int>(), 'cash': Completer<int>()};
+      final reads = <String, int>{};
+      await _mount(
+        tester,
+        accounts,
+        balance: (id) async {
+          final count = reads.update(
+            id,
+            (value) => value + 1,
+            ifAbsent: () => 1,
+          );
+          return count == 1 ? 200 : await pending[id]!.future;
+        },
+      );
+      await tester.pumpAndSettle();
+      final total = find.byKey(const ValueKey('finance-current-total'));
+      final initialPosition = tester.getTopLeft(total);
+      final bankCard = find.byKey(const ValueKey('bank'));
+      final initialCardPosition = tester.getTopLeft(bankCard);
+      final accountRefresh = Completer<List<FinanceAccount>>();
+      accounts.nextRead = () => accountRefresh.future;
+
+      await tester.tap(_refreshButton);
+      await tester.pump();
+      expect(find.bySemanticsLabel('Refreshing accounts…'), findsOneWidget);
+      expect(tester.getTopLeft(bankCard), initialCardPosition);
+      expect(reads, {'bank': 1, 'cash': 1});
+
+      accountRefresh.complete(accounts.accounts);
+      await tester.pump();
+      await tester.pump();
+      expect(reads, {'bank': 2, 'cash': 2});
+      expect(accounts.readCount, 2);
+      expect(tester.widget<Text>(total).data, MoneyUtils.formatPaise(400));
+      expect(tester.getTopLeft(total), initialPosition);
+      expect(tester.getTopLeft(bankCard), initialCardPosition);
+      expect(
+        _inCard('bank', find.text(MoneyUtils.formatPaise(200))),
+        findsOneWidget,
+      );
+
+      pending['bank']!.complete(300);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(total).data, MoneyUtils.formatPaise(400));
+      pending['cash']!.complete(350);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(total).data, MoneyUtils.formatPaise(650));
+      expect(reads, {'bank': 2, 'cash': 2});
+    },
+  );
+
+  testWidgets(
     'current total waits for every active balance and retries failures',
     (tester) async {
       final pending = Completer<int>();

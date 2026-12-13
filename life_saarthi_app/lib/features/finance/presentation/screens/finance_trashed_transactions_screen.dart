@@ -95,7 +95,8 @@ class _FinanceTrashedTransactionsScreenState
     };
     final date = MaterialLocalizations.of(context).formatShortDate;
     final theme = Theme.of(context);
-    final page = result.asData?.value;
+    final page = result.hasError ? null : result.value;
+    final canAct = _restoring == null && !result.isLoading;
     return PopScope(
       canPop: _restoring == null,
       child: Scaffold(
@@ -112,7 +113,7 @@ class _FinanceTrashedTransactionsScreenState
                   const SizedBox(height: FinanceSpacing.small),
                   if (_message case final message?)
                     FinanceFeedback(message: message),
-                  if (result.isLoading)
+                  if (result.isLoading && page == null)
                     const LinearProgressIndicator(
                       semanticsLabel: 'Loading deleted entries',
                     )
@@ -164,7 +165,7 @@ class _FinanceTrashedTransactionsScreenState
                                 Text(note),
                               TextButton.icon(
                                 icon: const Icon(Icons.restore),
-                                onPressed: _restoring == null
+                                onPressed: canAct
                                     ? () => _restore(entry)
                                     : null,
                                 label: Text(
@@ -183,14 +184,14 @@ class _FinanceTrashedTransactionsScreenState
                       children: [
                         if (_cursor != null)
                           TextButton(
-                            onPressed: _restoring == null
+                            onPressed: canAct
                                 ? () => setState(() => _cursor = null)
                                 : null,
                             child: const Text('First page'),
                           ),
                         if (page.next case final next?)
                           TextButton(
-                            onPressed: _restoring == null
+                            onPressed: canAct
                                 ? () => setState(() => _cursor = next)
                                 : null,
                             child: const Text('Next page'),

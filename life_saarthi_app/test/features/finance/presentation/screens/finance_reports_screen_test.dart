@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +19,7 @@ import 'package:life_saarthi_app/features/finance/presentation/providers/finance
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_analytics_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_repository_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_report_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_ledger_revision_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_transaction_repository_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_analytics_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_reports_screen.dart';
@@ -27,6 +30,7 @@ final _now = DateTime(2026, 12, 13, 12);
 class _Reports extends Fake implements FinanceReportRepository {
   final requests = <({List<FinanceReportPeriod> periods, String? accountId})>[];
   bool unsupported = false;
+  Completer<void>? pending;
 
   @override
   Future<List<FinanceReport>> getReports(
@@ -34,6 +38,7 @@ class _Reports extends Fake implements FinanceReportRepository {
     String? accountId,
   }) async {
     requests.add((periods: periods, accountId: accountId));
+    await pending?.future;
     return [
       for (final (index, period) in periods.indexed)
         FinanceReport(
@@ -247,6 +252,28 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('report keeps its loaded scope during a ledger refresh', (
+    tester,
+  ) async {
+    final repo = _Reports();
+    await _mount(tester, repo, _Ledger());
+    final title = find.text('Closing balance');
+    final originalPosition = tester.getTopLeft(title);
+    final container = ProviderScope.containerOf(tester.element(title));
+    final pending = repo.pending = Completer<void>();
+    container
+        .read(financeLedgerRevisionProvider.notifier)
+        .recordChange(FinanceTransactionType.expense);
+    await tester.pump();
+    await tester.pump();
+    expect(repo.requests, hasLength(2));
+    expect(title, findsOneWidget);
+    expect(tester.getTopLeft(title), originalPosition);
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(repo.requests, hasLength(2));
+  });
+
   testWidgets(
     'analytics gives exact accessible values and the category link opens matching expenses',
     (tester) async {

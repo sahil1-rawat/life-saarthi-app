@@ -146,14 +146,15 @@ class _FinanceBudgetsScreenState extends ConsumerState<FinanceBudgetsScreen> {
         : categoryNames[budget.categoryId] ?? 'Expense category';
     final theme = Theme.of(context);
     final current = _currentMonth;
-    final editable = _month == current && !_busy;
-    final items = <FinanceBudgetProgress>[...?result.asData?.value]
-      ..sort((first, second) {
-        if (first.budget.isOverall != second.budget.isOverall) {
-          return first.budget.isOverall ? -1 : 1;
-        }
-        return scope(first.budget).compareTo(scope(second.budget));
-      });
+    final editable = _month == current && !_busy && !result.isLoading;
+    final items =
+        <FinanceBudgetProgress>[if (!result.hasError) ...?result.value]
+          ..sort((first, second) {
+            if (first.budget.isOverall != second.budget.isOverall) {
+              return first.budget.isOverall ? -1 : 1;
+            }
+            return scope(first.budget).compareTo(scope(second.budget));
+          });
     final monthText = MaterialLocalizations.of(context).formatMonthYear(_month);
     final active = items.where((entry) => !entry.budget.isArchived);
     final archived = items.where((entry) => entry.budget.isArchived);
@@ -238,7 +239,7 @@ class _FinanceBudgetsScreenState extends ConsumerState<FinanceBudgetsScreen> {
                   )
                 else
                   const Text('Past month · Read-only budget limits'),
-                if (result.isLoading)
+                if (result.isLoading && !result.hasValue)
                   const LinearProgressIndicator(
                     semanticsLabel: 'Loading budgets',
                   )

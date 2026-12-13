@@ -93,7 +93,7 @@ class _FinanceSavingsGoalsScreenState
               actionLabel: 'Retry',
               onAction: () => ref.invalidate(financeSavingsGoalsProvider),
             )
-          else if (result.isLoading)
+          else if (result.isLoading && !result.hasValue)
             const LinearProgressIndicator(
               semanticsLabel: 'Loading savings goals',
             )
@@ -272,7 +272,7 @@ class _SavingsGoalDetailsState extends ConsumerState<_SavingsGoalDetails> {
                 actionLabel: 'Retry progress',
                 onAction: () => ref.invalidate(provider),
               )
-            else if (result.isLoading)
+            else if (result.isLoading && !result.hasValue)
               const LinearProgressIndicator(
                 semanticsLabel: 'Loading goal progress',
               ),

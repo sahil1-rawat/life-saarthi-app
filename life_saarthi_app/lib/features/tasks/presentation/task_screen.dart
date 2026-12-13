@@ -235,102 +235,110 @@ class _TaskScreenState extends ConsumerState<TaskScreen> {
               itemBuilder: (context, index) {
                 final task = sortedTasks[index];
 
-                final isMutating = ref.watch(taskMutationProvider(task.id));
-
-                return Dismissible(
+                return Consumer(
                   key: ValueKey(task.id),
+                  builder: (context, rowRef, _) {
+                    final isMutating = rowRef.watch(
+                      taskMutationProvider(task.id),
+                    );
+                    return Dismissible(
+                      key: ValueKey(task.id),
+                      direction: isMutating
+                          ? DismissDirection.none
+                          : DismissDirection.endToStart,
 
-                  direction: isMutating
-                      ? DismissDirection.none
-                      : DismissDirection.endToStart,
+                      confirmDismiss: (_) async {
+                        final shouldDelete = await _confirmDelete(
+                          context,
+                          task,
+                        );
 
-                  confirmDismiss: (_) async {
-                    final shouldDelete = await _confirmDelete(context, task);
-
-                    if (!shouldDelete) {
-                      return false;
-                    }
-
-                    try {
-                      await ref
-                          .read(taskNotifierProvider.notifier)
-                          .deleteTask(task.id);
-
-                      if (!context.mounted) {
-                        return true;
-                      }
-
-                      AppToast.success(
-                        context,
-                        'Task deleted successfully.',
-                        title: 'Task Deleted',
-                      );
-
-                      return true;
-                    } catch (_) {
-                      if (!context.mounted) {
-                        return false;
-                      }
-
-                      AppToast.error(
-                        context,
-                        'Unable to delete task. Please try again.',
-                        title: 'Task Deletion Failed',
-                      );
-
-                      return false;
-                    }
-                  },
-
-                  onDismissed: (_) {},
-
-                  background: Container(
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.only(right: 20),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.error,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.delete_outline,
-                      color: Colors.white,
-                    ),
-                  ),
-
-                  child: _TaskTile(
-                    task: task,
-                    isMutating: isMutating,
-                    onLongPress: () =>
-                        openTaskSelection(context, initialId: task.id),
-
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) {
-                            return TaskDetailsScreen(task: task);
-                          },
-                        ),
-                      );
-                    },
-
-                    onToggle: () async {
-                      try {
-                        await ref
-                            .read(taskNotifierProvider.notifier)
-                            .toggleTask(task);
-                      } catch (_) {
-                        if (!context.mounted) {
-                          return;
+                        if (!shouldDelete || !mounted) {
+                          return false;
                         }
 
-                        AppToast.error(
-                          context,
-                          'Unable to update task. Please try again.',
-                          title: 'Task Update Failed',
-                        );
-                      }
-                    },
-                  ),
+                        try {
+                          await ref
+                              .read(taskNotifierProvider.notifier)
+                              .deleteTask(task.id);
+
+                          if (!context.mounted) {
+                            return true;
+                          }
+
+                          AppToast.success(
+                            context,
+                            'Task deleted successfully.',
+                            title: 'Task Deleted',
+                          );
+
+                          return true;
+                        } catch (_) {
+                          if (!context.mounted) {
+                            return false;
+                          }
+
+                          AppToast.error(
+                            context,
+                            'Unable to delete task. Please try again.',
+                            title: 'Task Deletion Failed',
+                          );
+
+                          return false;
+                        }
+                      },
+
+                      onDismissed: (_) {},
+
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 20),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.error,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.delete_outline,
+                          color: Colors.white,
+                        ),
+                      ),
+
+                      child: _TaskTile(
+                        task: task,
+                        isMutating: isMutating,
+                        onLongPress: () =>
+                            openTaskSelection(context, initialId: task.id),
+
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) {
+                                return TaskDetailsScreen(task: task);
+                              },
+                            ),
+                          );
+                        },
+
+                        onToggle: () async {
+                          try {
+                            await ref
+                                .read(taskNotifierProvider.notifier)
+                                .toggleTask(task);
+                          } catch (_) {
+                            if (!context.mounted) {
+                              return;
+                            }
+
+                            AppToast.error(
+                              context,
+                              'Unable to update task. Please try again.',
+                              title: 'Task Update Failed',
+                            );
+                          }
+                        },
+                      ),
+                    );
+                  },
                 );
               },
             );

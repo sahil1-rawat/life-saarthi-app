@@ -15,10 +15,54 @@ import '../../../core/utils/date_time_utils.dart';
 import '../../tasks/data/models/task.dart';
 import '../../tasks/presentation/providers/task_notifier.dart';
 
-class DashboardScreen extends ConsumerWidget {
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key, required this.onOpenFinance});
 
   final VoidCallback onOpenFinance;
+
+  @override
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  final _clock = TimeService.instance;
+  late DateTime _currentTime;
+  bool _listening = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible == _listening) return;
+    _listening = visible;
+    if (visible) {
+      _currentTime = _clock.now;
+      _clock.addListener(_onClockTick);
+    } else {
+      _clock.removeListener(_onClockTick);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _currentTime = _clock.now;
+  }
+
+  void _onClockTick() {
+    final now = _clock.now;
+    if (DateUtils.isSameDay(now, _currentTime) &&
+        _getGreeting(now) == _getGreeting(_currentTime)) {
+      return;
+    }
+    setState(() => _currentTime = now);
+  }
+
+  @override
+  void dispose() {
+    if (_listening) _clock.removeListener(_onClockTick);
+    super.dispose();
+  }
 
   // CHANGED:
   // Selects one shlok based on the server-synchronized calendar date.
@@ -54,76 +98,69 @@ class DashboardScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     // CHANGED:
     // Dashboard listens to the real Task state.
     final taskState = ref.watch(taskNotifierProvider);
 
-    return AnimatedBuilder(
-      animation: TimeService.instance,
-      builder: (context, child) {
-        final timeService = TimeService.instance;
-        final currentTime = timeService.now;
+    final currentTime = _currentTime;
+    return Scaffold(
+      body: SafeArea(
+        child: RefreshIndicator(
+          // CHANGED:
+          // Pull-to-refresh reloads the latest task data from SQLite.
+          onRefresh: () async {
+            try {
+              await ref.read(taskNotifierProvider.notifier).refreshTasks();
+            } catch (_) {
+              if (!context.mounted) {
+                return;
+              }
 
-        return Scaffold(
-          body: SafeArea(
-            child: RefreshIndicator(
-              // CHANGED:
-              // Pull-to-refresh reloads the latest task data from SQLite.
-              onRefresh: () async {
-                try {
-                  await ref.read(taskNotifierProvider.notifier).refreshTasks();
-                } catch (_) {
-                  if (!context.mounted) {
-                    return;
-                  }
+              AppToast.error(
+                context,
+                'Unable to refresh tasks. Please try again.',
+                title: 'Task Refresh Failed',
+              );
+            }
+          },
 
-                  AppToast.error(
-                    context,
-                    'Unable to refresh tasks. Please try again.',
-                    title: 'Task Refresh Failed',
-                  );
-                }
-              },
+          child: CustomScrollView(
+            // CHANGED:
+            // Allows pull-to-refresh even when there is not
+            // enough content to naturally scroll.
+            physics: const AlwaysScrollableScrollPhysics(),
 
-              child: CustomScrollView(
-                // CHANGED:
-                // Allows pull-to-refresh even when there is not
-                // enough content to naturally scroll.
-                physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    _buildHeader(context, currentTime),
 
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-                    sliver: SliverList(
-                      delegate: SliverChildListDelegate([
-                        _buildHeader(context, currentTime),
+                    const SizedBox(height: 28),
 
-                        const SizedBox(height: 28),
+                    // CHANGED:
+                    // Daily Bhagavad Gita shlok.
+                    DailyGeetaCard(shlok: _getTodayShlok(currentTime)),
 
-                        // CHANGED:
-                        // Daily Bhagavad Gita shlok.
-                        DailyGeetaCard(shlok: _getTodayShlok(currentTime)),
+                    const SizedBox(height: 28),
 
-                        const SizedBox(height: 28),
+                    // CHANGED:
+                    // Handle loading, error and loaded states
+                    // for the task-based dashboard sections.
+                    _buildTaskContent(context, ref, taskState, currentTime),
 
-                        // CHANGED:
-                        // Handle loading, error and loaded states
-                        // for the task-based dashboard sections.
-                        _buildTaskContent(context, ref, taskState, currentTime),
+                    const SizedBox(height: 28),
 
-                        const SizedBox(height: 28),
-
-                        _buildQuickActions(context, ref),
-                      ]),
-                    ),
-                  ),
-                ],
+                    _buildQuickActions(context, ref),
+                  ]),
+                ),
               ),
-            ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -396,7 +433,7 @@ class DashboardScreen extends ConsumerWidget {
             _QuickActionButton(
               icon: Icons.account_balance_wallet_outlined,
               label: 'Expense',
-              onTap: onOpenFinance,
+              onTap: widget.onOpenFinance,
             ),
 
             _QuickActionButton(

@@ -48,7 +48,7 @@ Physical Android verification for 9.17–9.24 is pending at the combined 9.24 ga
 - [x] 9.24.03 — Host gate and final QA APK.
 - [ ] 9.24.04 — Combined physical Android QA and closure.
 
-The implementation checkpoints through 9.24.03 have passed the host gate. The [combined Android checklist](QA_ANDROID_9_24.md) covers 9.17 through 9.24 and maps the earlier pending cases. The final stable milestone checkpoint awaits the physical results.
+The implementation checkpoints through 9.24.03 have passed the host gate. The [combined Android checklist](QA_ANDROID_9_24.md) covers 9.17 through 9.24 and maps the earlier pending cases. The final stable milestone checkpoint awaits the physical results. The [rendering stability audit](RENDERING_STABILITY_AUDIT.md) records the corrective host and emulator evidence ahead of 9.24.04.
 
 ### 9.18 — Finance Account Transfers
 

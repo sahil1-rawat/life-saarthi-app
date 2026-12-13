@@ -85,6 +85,17 @@ Step 9.24.02 adds the [performance audit](FINANCE_PERFORMANCE_9_24.md) with exac
 
 Step 9.24.03 passed all 721 Flutter regression cases, 16 focused integration cases including 15 SQLite Finance cases and one AuthGate case, 28 isolated Firestore rules cases, and two Python backend cases. Three explicit SQLite performance cases passed in 9.24.02. No cases were skipped in these completed runs. The interrupted parallel Flutter attempt is recorded separately from the successful serial run. Verified emulator evidence includes seven Finance screens and the final signed APK opening to sign-in with connectivity disabled. See the [release record](DEVELOPMENT_LOG.md#92403--host-gate-and-final-qa-apk) and the [19 pending physical cases](QA_ANDROID_9_24.md).
 
+### Post-9.24.03 rendering stability
+
+| Area | Host evidence | Remaining gap |
+|---|---|---|
+| Auth and session tabs | The focused AuthGate and replacement-session fixtures verify a new isolated container. The Finance tab keeps the same screen and scroll position through a round trip, with one account read and one balance read across both visits. | Device keyboard and focus behavior across repeated tab and route changes. |
+| Home, Tasks, Insights and More | A Home clock tick retains the scroll subtree. Insights verifies that a pending initial task read does not display an empty state. The regression suite covers task retry timing, late conflict responses, shared task state, profile actions and session teardown. | Profile and task route frame traces on representative device data. |
+| Finance dashboard and reports | Controlled SQLite-backed emulator reads and widget fixtures cover stable dashboard figures and the pending account layout. The report fixture retains its closing-balance layout across one ledger-triggered read. The Analytics trend widget check measures one rebuild and zero extra repository reads. | Per-route UI and raster measurements at production load and device memory sampling. |
+| Other Finance screens | Existing widget/session checks and real SQLite flows cover filters and history paging, transaction reconciliation, category and account routes, budgets, reports, analytics and goals. | All 19 combined physical cases remain pending. |
+
+The [rendering stability audit](RENDERING_STABILITY_AUDIT.md) records the before-and-after emulator capture method, repository-call counts, rebuilds and frame samples.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

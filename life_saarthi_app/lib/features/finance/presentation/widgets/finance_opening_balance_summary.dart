@@ -6,7 +6,7 @@ import '../../utils/money_utils.dart';
 import '../providers/finance_transaction_figures_provider.dart';
 import 'finance_dashboard_colors.dart';
 
-class FinanceOpeningBalanceSummary extends ConsumerWidget {
+class FinanceOpeningBalanceSummary extends ConsumerStatefulWidget {
   const FinanceOpeningBalanceSummary({
     super.key,
     required this.activeAccounts,
@@ -17,7 +17,25 @@ class FinanceOpeningBalanceSummary extends ConsumerWidget {
   final int archivedCount;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FinanceOpeningBalanceSummary> createState() =>
+      _FinanceOpeningBalanceSummaryState();
+}
+
+class _FinanceOpeningBalanceSummaryState
+    extends ConsumerState<FinanceOpeningBalanceSummary> {
+  Set<String> _balanceScope = {};
+  BigInt? _lastCompleteBalance;
+
+  @override
+  Widget build(BuildContext context) {
+    final activeAccounts = widget.activeAccounts;
+    final archivedCount = widget.archivedCount;
+    final scope = {for (final account in activeAccounts) account.id};
+    if (scope.length != _balanceScope.length ||
+        !scope.every(_balanceScope.contains)) {
+      _balanceScope = scope;
+      _lastCompleteBalance = null;
+    }
     final theme = Theme.of(context);
     final colors = FinanceDashboardColors.of(context);
     // Check the final signed total so accounts can offset even large subtotals.
@@ -29,16 +47,27 @@ class FinanceOpeningBalanceSummary extends ConsumerWidget {
     final amount = overflow ? null : MoneyUtils.formatPaise(total.toInt());
     var current = BigInt.zero;
     var loading = false;
+    var refreshing = false;
     final failed = <String>[];
     for (final account in activeAccounts) {
       final balance = ref.watch(financeCurrentBalanceProvider(account.id));
-      if (balance.isLoading) {
-        loading = true;
-      } else if (balance.asData case final data?) {
-        current += BigInt.from(data.value);
-      } else {
+      refreshing |= balance.isLoading;
+      if (balance.hasError && !balance.isLoading) {
         failed.add(account.id);
+      } else if (balance.value case final paise?) {
+        current += BigInt.from(paise);
+      } else {
+        loading = true;
       }
+    }
+    if (failed.isNotEmpty) {
+      _lastCompleteBalance = null;
+    } else if (!refreshing) {
+      _lastCompleteBalance = current;
+    } else if (_lastCompleteBalance case final previous?) {
+      current = previous;
+    } else {
+      loading = true;
     }
     final currentOverflow = current.abs() > BigInt.from(MoneyUtils.maxAbsPaise);
     final detailStyle = theme.textTheme.bodySmall?.copyWith(

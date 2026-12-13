@@ -124,7 +124,7 @@ class _FinanceReportsScreenState extends ConsumerState<FinanceReportsScreen> {
                 ),
                 const SizedBox(height: FinanceSpacing.medium),
                 ...result.when(
-                  skipLoadingOnRefresh: false,
+                  skipLoadingOnReload: true,
                   loading: () => [
                     const LinearProgressIndicator(
                       semanticsLabel: 'Loading report',

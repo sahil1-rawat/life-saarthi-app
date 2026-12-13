@@ -27,6 +27,7 @@ class _TaskSyncRetryButtonState extends State<TaskSyncRetryButton>
   Timer? _timer;
   int _seconds = 0;
   bool _foreground = true;
+  bool _visible = true;
   bool _manualStarting = false;
 
   int _readSeconds() {
@@ -47,6 +48,14 @@ class _TaskSyncRetryButtonState extends State<TaskSyncRetryButton>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    if (_visible) _seconds = _readSeconds();
+    _updateTimer();
+  }
+
+  @override
   void didUpdateWidget(covariant TaskSyncRetryButton oldWidget) {
     super.didUpdateWidget(oldWidget);
     _seconds = _readSeconds();
@@ -54,7 +63,7 @@ class _TaskSyncRetryButtonState extends State<TaskSyncRetryButton>
   }
 
   void _updateTimer() {
-    if (!_foreground || widget.isSyncing || _seconds == 0) {
+    if (!_foreground || !_visible || widget.isSyncing || _seconds == 0) {
       _timer?.cancel();
       _timer = null;
       return;

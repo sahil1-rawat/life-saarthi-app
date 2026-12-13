@@ -30,13 +30,12 @@ class InsightsScreen extends ConsumerWidget {
     final weeklyProductivity = ref.watch(weeklyProductivityProvider);
     final summary = ProductivitySummaryCalculator.calculate(weeklyProductivity);
     final selectedPeriod = ref.watch(insightsPeriodProvider);
-    final tasks = ref
-        .watch(taskNotifierProvider)
-        .when(
-          data: (tasks) => tasks,
-          loading: () => <Task>[],
-          error: (_, _) => <Task>[],
-        );
+    final taskState = ref.watch(taskNotifierProvider);
+    final tasks = taskState.when(
+      data: (tasks) => tasks,
+      loading: () => <Task>[],
+      error: (_, _) => <Task>[],
+    );
     final filteredTasks = InsightsTaskFilter.filter(tasks, selectedPeriod);
     final statistics = TaskStatisticsCalculator.calculate(filteredTasks);
     final priorityBreakdown = PriorityBreakdownCalculator.calculate(
@@ -52,7 +51,13 @@ class InsightsScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Insights')),
       body: SafeArea(
         top: false,
-        child: tasks.isEmpty
+        child: taskState.isLoading && !taskState.hasValue
+            ? const Center(
+                child: CircularProgressIndicator(
+                  semanticsLabel: 'Loading insights',
+                ),
+              )
+            : tasks.isEmpty
             ? InsightsEmptyState()
             : ListView(
                 padding: const EdgeInsets.all(16),

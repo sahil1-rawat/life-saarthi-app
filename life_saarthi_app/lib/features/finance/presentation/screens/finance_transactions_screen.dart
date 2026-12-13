@@ -593,7 +593,6 @@ class _FinanceTransactionsScreenState
                       .firstOrNull,
                 ),
                 ...result.when(
-                  skipLoadingOnRefresh: false,
                   loading: () => [
                     const LinearProgressIndicator(
                       semanticsLabel: 'Loading transactions',
@@ -650,11 +649,15 @@ class _FinanceTransactionsScreenState
                           key: ValueKey(entry.id),
                           transaction: entry,
                           categoryIcon: categoryIcons[entry.categoryId],
-                          onEdit: () => _openForm(
-                            original: entry,
-                            isTransfer: entry.isTransfer,
-                          ),
-                          onDelete: _deleting ? null : () => _delete(entry),
+                          onEdit: result.isLoading
+                              ? null
+                              : () => _openForm(
+                                  original: entry,
+                                  isTransfer: entry.isTransfer,
+                                ),
+                          onDelete: _deleting || result.isLoading
+                              ? null
+                              : () => _delete(entry),
                           destination: entry.isTransfer
                               ? accountNames[entry.destinationAccountId] ??
                                     'Account unavailable'
@@ -713,7 +716,7 @@ class _TransactionRow extends StatelessWidget {
   final FinanceTransaction transaction;
   final String account;
   final String category;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final IconData? categoryIcon;
   final String? destination;

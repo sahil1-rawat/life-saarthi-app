@@ -179,7 +179,6 @@ class FinanceAccountCard extends ConsumerWidget {
               children: [
                 Text('Current balance', style: detailsStyle),
                 currentBalance.when(
-                  skipLoadingOnRefresh: false,
                   data: (paise) => FinanceAmount(MoneyUtils.formatPaise(paise)),
                   loading: () => const LinearProgressIndicator(
                     semanticsLabel: 'Loading current balance',

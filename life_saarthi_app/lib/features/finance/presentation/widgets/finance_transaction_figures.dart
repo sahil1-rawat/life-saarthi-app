@@ -42,7 +42,6 @@ class FinanceTransactionFigures extends ConsumerWidget {
           if (selected != null && balance != null) ...[
             Text('Current balance', style: style),
             balance.when(
-              skipLoadingOnRefresh: false,
               data: (paise) =>
                   FinanceAmount(MoneyUtils.formatPaise(paise), prominent: true),
               loading: () => const LinearProgressIndicator(
@@ -87,7 +86,6 @@ class FinanceTransactionFigures extends ConsumerWidget {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             totals.when(
-              skipLoadingOnRefresh: false,
               data: (summary) => Wrap(
                 spacing: 16,
                 runSpacing: 4,

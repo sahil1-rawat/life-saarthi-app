@@ -299,7 +299,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final progress = state.isMutating
         ? 'Saving account changes…'
-        : state.isRefreshing
+        : state.isRefreshing && !state.hasLoadedAccounts
         ? 'Refreshing accounts…'
         : null;
 
@@ -323,6 +323,8 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
                       child: _buildHeader(
                         colors,
                         canRefresh: canRefresh && !_changingArchiveStatus,
+                        isRefreshing:
+                            state.isRefreshing && state.hasLoadedAccounts,
                       ),
                     ),
                   ),
@@ -437,6 +439,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
   Widget _buildHeader(
     FinanceDashboardColors colors, {
     required bool canRefresh,
+    required bool isRefreshing,
   }) {
     final typography = Theme.of(context).textTheme;
     final shape = RoundedRectangleBorder(
@@ -499,10 +502,22 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
               backgroundColor: colors.surface,
               foregroundColor: colors.text,
             ),
-            icon: const Icon(
-              Icons.refresh_rounded,
-              semanticLabel: 'Refresh accounts',
-            ),
+            icon: isRefreshing
+                ? Semantics(
+                    liveRegion: true,
+                    child: SizedBox.square(
+                      dimension: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: colors.detail,
+                        semanticsLabel: 'Refreshing accounts…',
+                      ),
+                    ),
+                  )
+                : const Icon(
+                    Icons.refresh_rounded,
+                    semanticLabel: 'Refresh accounts',
+                  ),
           ),
         ),
         Tooltip(

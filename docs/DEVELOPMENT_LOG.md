@@ -924,6 +924,12 @@ The [combined Android checklist](QA_ANDROID_9_24.md) has 19 pending cases and ma
 
 Host verification passed 16 focused and 721 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## Post-9.24.03 rendering stability audit
+
+The audit resumed from `d28cbfdba0a48080577774eb0055fa314f23ab4a`. The corrective patch preserves same-scope Finance figures and rows through refresh. The balance headline waits for a complete refreshed aggregate, and the existing refresh control shows pending account reads without moving the cards. Visited session tabs retain their scroll and view state. Hidden tabs pause their clock and countdown work, task mutation updates are observed by row, and Insights waits for its first task query before showing its empty state.
+
+Serial Flutter regression passed 725 cases, including the original 721 and the existing AuthGate and SQLite-backed Finance integrations. The final focused run passed 47 cases. The explicit SQLite benchmark passed all three sizes. The isolated demo Firestore rules suite passed 28 cases and both Python tests passed. Analysis, formatting and Git whitespace checks passed. The emulator recordings show that a 37-pixel card shift and the balance flash are gone for the captured refresh. In the matched host sample, one ordinary Home clock tick went from one scroll-widget rebuild to zero. See the [rendering stability audit](RENDERING_STABILITY_AUDIT.md) for screen-level findings, isolated emulator evidence and verification boundaries. Physical Android verification of all 19 cases remains pending under 9.24.04.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

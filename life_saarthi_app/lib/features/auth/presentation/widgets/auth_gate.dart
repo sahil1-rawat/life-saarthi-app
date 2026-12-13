@@ -20,8 +20,6 @@ class AuthGate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authStateProvider);
 
-    final isLoading = ref.watch(authControllerProvider).isLoading;
-
     return authState.when(
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
@@ -61,6 +59,10 @@ class AuthGate extends ConsumerWidget {
             email: user.email,
           );
         }
+
+        final isLoading = ref.watch(
+          authControllerProvider.select((state) => state.isLoading),
+        );
 
         Future<void> signOut() async {
           if (!context.mounted) return;

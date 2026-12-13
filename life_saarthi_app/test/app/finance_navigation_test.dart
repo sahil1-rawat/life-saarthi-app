@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:life_saarthi_app/core/services/time_service.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_transaction_figures_provider.dart';
 import 'package:life_saarthi_app/app/app_shell.dart';
 import 'package:life_saarthi_app/app/theme/app_theme.dart';
 import 'package:life_saarthi_app/core/widgets/app_toast.dart';
@@ -25,6 +29,7 @@ import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_a
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_category_icon_picker.dart';
 import 'package:life_saarthi_app/features/insights/presentation/insights_screen.dart';
 import 'package:life_saarthi_app/features/insights/presentation/widgets/insight_card.dart';
+import 'package:life_saarthi_app/features/insights/presentation/widgets/insights_empty_state.dart';
 import 'package:life_saarthi_app/features/more/presentation/more_screen.dart';
 import 'package:life_saarthi_app/features/tasks/data/models/task.dart';
 import 'package:life_saarthi_app/features/tasks/data/repositories/task_sync_queue_repository.dart';
@@ -63,6 +68,13 @@ class _AccountRepository extends Fake implements FinanceAccountRepository {
     accounts.add(account);
     return account;
   }
+}
+
+class _PendingTasks extends FakeTaskRepository {
+  final initialRead = Completer<List<Task>>();
+
+  @override
+  Future<List<Task>> getTasks() => initialRead.future;
 }
 
 class _IdleTaskEngine extends Fake implements TaskSyncEngine {
@@ -107,6 +119,7 @@ ProviderContainer _container(
   _AccountRepository accounts, {
   _CategoryRepository? categories,
   FakeTaskRepository? tasks,
+  Future<int> Function(String)? readBalance,
 }) => ProviderContainer.test(
   overrides: [
     taskRepositoryProvider.overrideWithValue(tasks ?? FakeTaskRepository()),
@@ -122,6 +135,8 @@ ProviderContainer _container(
       ),
     ),
     financeAccountRepositoryProvider.overrideWithValue(accounts),
+    if (readBalance != null)
+      financeCurrentBalanceProvider.overrideWith((_, id) => readBalance(id)),
     if (categories != null)
       financeCategoryRepositoryProvider.overrideWithValue(categories),
     financeAccountClockProvider.overrideWithValue(
@@ -218,6 +233,26 @@ Future<void> _back(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'Insights waits for its first task read before showing empty state',
+    (tester) async {
+      final tasks = _PendingTasks();
+      final container = _container(_AccountRepository(), tasks: tasks);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: InsightsScreen()),
+        ),
+      );
+
+      expect(find.bySemanticsLabel('Loading insights'), findsOneWidget);
+      expect(find.byType(InsightsEmptyState), findsNothing);
+      tasks.initialRead.complete([]);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Loading insights'), findsNothing);
+      expect(find.byType(InsightsEmptyState), findsOneWidget);
+    },
+  );
   testWidgets(
     'a replacement session resets category search and view preferences',
     (tester) async {
@@ -531,17 +566,66 @@ void main() {
     final repository = _AccountRepository([
       makeAccount('first', name: 'Saved account'),
     ]);
-    final container = _container(repository);
+    var balanceReads = 0;
+    final container = _container(
+      repository,
+      readBalance: (_) async {
+        balanceReads++;
+        return 100;
+      },
+    );
     await _mount(tester, container);
     await _select(tester, 'Finance');
     final state = container.read(financeAccountNotifierProvider);
     expect(find.text('Saved account'), findsOneWidget);
+    final screen = tester.state(find.byType(FinanceAccountsScreen));
+    final position = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(FinanceAccountsScreen),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
 
     await _select(tester, 'Tasks');
     await _select(tester, 'Finance');
+    expect(tester.state(find.byType(FinanceAccountsScreen)), same(screen));
+    expect(
+      tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(FinanceAccountsScreen),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position,
+      same(position),
+    );
     expect(container.read(financeAccountNotifierProvider), same(state));
     expect(repository.reads, 1);
+    expect(balanceReads, 1);
     expect(find.text('Saved account'), findsOneWidget);
+  });
+
+  testWidgets('an ordinary clock tick leaves the Home scroll subtree intact', (
+    tester,
+  ) async {
+    await _mount(tester, _container(_AccountRepository()));
+    final homeScroll = find.descendant(
+      of: find.byType(DashboardScreen),
+      matching: find.byType(CustomScrollView),
+    );
+    final before = tester.widget<CustomScrollView>(homeScroll);
+    // Emit the production clock signal without starting its global timer.
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    TimeService.instance.notifyListeners();
+    await tester.pump();
+    expect(tester.widget<CustomScrollView>(homeScroll), same(before));
   });
 
   testWidgets('creates an account from Home using the session Navigator', (
