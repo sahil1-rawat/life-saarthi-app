@@ -248,6 +248,7 @@ void main() {
     expect(_summary('Active accounts: 4'), findsOneWidget);
     await _prompt(tester, 'debt', archive: true);
     await _tap(tester, _confirm(true));
+    await tester.scrollUntilVisible(_summary('₹13.00'), -100);
     expect(_summary('₹13.00'), findsOneWidget);
     expect(_summary('Active accounts: 3'), findsOneWidget);
     expect(_summary('Archived accounts: 1'), findsOneWidget);

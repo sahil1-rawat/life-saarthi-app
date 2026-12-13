@@ -734,6 +734,10 @@ The [consolidated Android checklist](QA_ANDROID_9_18.md) maps all ten original 9
 
 The refinement begins from the verified transfer checkpoint, with the combined Android run still pending. Finance summary surfaces, exact amount typography, icon containers, spacing and inline retry feedback use shared theme-driven components. The existing history figures consume the shared components without changes to repository reads. Host verification passed 18 focused tests, all 664 Flutter tests, analysis, Dart formatting and Git whitespace checks.
 
+## 9.18.06 — Finance dashboard
+
+The dashboard gives Income, Expense, Transfer and History their own quick actions. Cards derive current balances through session-scoped indexed reads and label opening balances separately. The aggregate remains explicitly scoped to opening balances of active accounts. Account changes and retries refresh relevant figures while preserving List/Grid and Active/Archived navigation. Host verification passed 43 focused tests and all 665 Flutter tests, plus analysis, formatting and Git whitespace checks.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

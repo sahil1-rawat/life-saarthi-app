@@ -63,6 +63,7 @@ class FinanceOpeningBalanceSummary extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 10),
+            Text('Active accounts · All opening dates', style: detailStyle),
             Wrap(
               spacing: 16,
               runSpacing: 4,

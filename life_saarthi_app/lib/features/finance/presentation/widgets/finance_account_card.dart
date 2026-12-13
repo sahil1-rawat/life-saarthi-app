@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utils/date_time_utils.dart';
 import '../../data/models/finance_account.dart';
 import '../../data/models/finance_enums.dart';
 import '../../utils/money_utils.dart';
+import '../providers/finance_transaction_figures_provider.dart';
 import 'finance_account_type_tile.dart';
 import 'finance_dashboard_colors.dart';
+import 'finance_ui.dart';
 
 enum FinanceAccountLayout { list, grid }
 
@@ -20,7 +23,7 @@ enum FinanceAccountAction {
   final IconData icon;
 }
 
-class FinanceAccountCard extends StatelessWidget {
+class FinanceAccountCard extends ConsumerWidget {
   const FinanceAccountCard({
     super.key,
     required this.account,
@@ -80,7 +83,7 @@ class FinanceAccountCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = FinanceDashboardColors.of(context);
     final (typeLabel, typeIcon) = account.type.presentation;
@@ -105,6 +108,8 @@ class FinanceAccountCard extends StatelessWidget {
     final detailsStyle = theme.textTheme.bodySmall?.copyWith(
       color: colors.detail,
     );
+    final balanceProvider = financeCurrentBalanceProvider(account.id);
+    final currentBalance = ref.watch(balanceProvider);
 
     final badge = CircleAvatar(
       radius: 20,
@@ -172,6 +177,20 @@ class FinanceAccountCard extends StatelessWidget {
                   ? CrossAxisAlignment.end
                   : CrossAxisAlignment.start,
               children: [
+                Text('Current balance', style: detailsStyle),
+                currentBalance.when(
+                  skipLoadingOnRefresh: false,
+                  data: (paise) => FinanceAmount(MoneyUtils.formatPaise(paise)),
+                  loading: () => const LinearProgressIndicator(
+                    semanticsLabel: 'Loading current balance',
+                  ),
+                  error: (_, _) => FinanceFeedback(
+                    message: 'Balance unavailable',
+                    onAction: () => ref.invalidate(balanceProvider),
+                    actionLabel: 'Retry balance',
+                  ),
+                ),
+                const SizedBox(height: FinanceSpacing.small),
                 Text(
                   'Opening balance',
                   style: detailsStyle,

@@ -5,11 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_saarthi_app/app/theme/app_theme.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_account.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
+import 'package:life_saarthi_app/features/finance/data/repositories/finance_category_repository.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_notifier.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_transaction_figures_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/finance_transaction_form_screen.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/finance_transfer_form_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_account_card.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_dashboard_colors.dart';
 import 'package:life_saarthi_app/features/finance/presentation/widgets/finance_opening_balance_summary.dart';
@@ -48,15 +54,34 @@ class _AccountsRepository extends Fake implements FinanceAccountRepository {
   }
 }
 
+class _CategoriesRepository extends Fake implements FinanceCategoryRepository {
+  @override
+  bool get isSessionClosing => false;
+
+  @override
+  Future<List<FinanceCategory>> getCategories({
+    FinanceCategoryFilter filter = FinanceCategoryFilter.active,
+    FinanceCategoryType? type,
+  }) async => [];
+}
+
 Future<ProviderContainer> _mount(
   WidgetTester tester,
   _AccountsRepository repository, {
   ThemeMode themeMode = ThemeMode.light,
   double textScale = 1,
   bool reduceMotion = false,
+  Future<int> Function(String)? balance,
 }) async {
   final container = ProviderContainer.test(
-    overrides: [financeAccountRepositoryProvider.overrideWithValue(repository)],
+    overrides: [
+      financeAccountRepositoryProvider.overrideWithValue(repository),
+      financeCategoryRepositoryProvider.overrideWithValue(
+        _CategoriesRepository(),
+      ),
+      if (balance != null)
+        financeCurrentBalanceProvider.overrideWith((_, id) => balance(id)),
+    ],
   );
   await tester.pumpWidget(
     UncontrolledProviderScope(
@@ -80,6 +105,7 @@ Future<ProviderContainer> _mount(
 }
 
 Future<void> _select(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.text(label));
   await tester.tap(find.text(label));
   await tester.pumpAndSettle();
 }
@@ -88,6 +114,7 @@ Finder _inCard(String id, Finder child) =>
     find.descendant(of: find.byKey(ValueKey(id)), matching: child);
 
 Future<void> _selectLayout(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.byTooltip('$label view'));
   await tester.tap(find.byTooltip('$label view'));
   await tester.pumpAndSettle();
 }
@@ -103,6 +130,38 @@ Finder _inSummary(String text) =>
     find.descendant(of: _summary, matching: find.text(text));
 
 void main() {
+  testWidgets(
+    'quick actions open the selected entry and show exact current separately',
+    (tester) async {
+      final reads = <String>[];
+      await _mount(
+        tester,
+        _AccountsRepository([makeAccount('bank', balance: 201)]),
+        balance: (id) async {
+          reads.add(id);
+          return -129;
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(_inCard('bank', find.text('Current balance')), findsOneWidget);
+      expect(_inCard('bank', find.text('-₹1.29')), findsOneWidget);
+      expect(_inCard('bank', find.text('₹2.01')), findsOneWidget);
+      await tester.tap(find.text('Income'));
+      await tester.pumpAndSettle();
+      final form = find.byType(FinanceTransactionFormScreen);
+      expect(
+        tester.widget<FinanceTransactionFormScreen>(form).initialType,
+        FinanceTransactionType.income,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Transfer'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FinanceTransferFormScreen), findsOneWidget);
+      expect(reads, ['bank']);
+    },
+  );
+
   testWidgets('shows initial loading and makes one request', (tester) async {
     final pending = Completer<List<FinanceAccount>>();
     final repository = _AccountsRepository()..nextRead = () => pending.future;
@@ -135,7 +194,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Finance'), findsOneWidget);
-    expect(find.text('Manage your accounts'), findsOneWidget);
+    expect(find.text('History'), findsOneWidget);
     expect(find.text('Everyday bank'), findsOneWidget);
     expect(find.text('Old bank'), findsNothing);
     expect(find.text('Archived (1)'), findsOneWidget);
@@ -214,16 +273,21 @@ void main() {
     await _selectLayout(tester, 'Grid');
     repository.nextRead = () async => throw StateError('Refresh failed.');
 
-    await tester.tap(find.byTooltip('Refresh accounts'));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 500));
+    await tester.pumpAndSettle();
+    await tester.tap(_refreshButton);
     await tester.pumpAndSettle();
     expect(find.text('Unable to refresh accounts.'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('SBI Bank'), 80);
     expect(find.text('SBI Bank'), findsOneWidget);
     expect(find.text('Active (1)'), findsOneWidget);
 
     repository.accounts = [makeAccount('updated', name: 'Updated account')];
+    await tester.ensureVisible(find.widgetWithText(TextButton, 'Retry'));
     await tester.tap(find.widgetWithText(TextButton, 'Retry'));
     await tester.pumpAndSettle();
     expect(find.text('Unable to refresh accounts.'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Updated account'), 80);
     expect(find.text('Updated account'), findsOneWidget);
     expect(
       tester.widget<FinanceAccountCard>(find.byType(FinanceAccountCard)).layout,
@@ -280,11 +344,19 @@ void main() {
         findsOneWidget,
       );
       expect(_inCard('with-details', find.text('07/12/2026')), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Petty cash'), 80);
       expect(
         find.bySemanticsLabel(RegExp('Opening balance date: 07/12/2026')),
         findsNWidgets(2),
       );
-      expect(find.text('Current balance'), findsNothing);
+      expect(
+        _inCard('with-details', find.text('Current balance')),
+        findsOneWidget,
+      );
+      expect(
+        _inCard('with-details', find.text('Balance unavailable')),
+        findsOneWidget,
+      );
       expect(
         _inCard('without-details', find.textContaining('••••')),
         findsNothing,
@@ -347,9 +419,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(_inCard('negative', find.text('-₹123.45')), findsOneWidget);
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('zero')), 80);
       expect(_inCard('zero', find.text('₹0.00')), findsOneWidget);
       await _selectLayout(tester, 'Grid');
       expect(_inCard('negative', find.text('-₹123.45')), findsOneWidget);
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('zero')), 80);
       expect(_inCard('zero', find.text('₹0.00')), findsOneWidget);
     },
   );
@@ -429,17 +503,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('second')), 80);
     final first = tester.getRect(find.byKey(const ValueKey('first')));
     final second = tester.getRect(find.byKey(const ValueKey('second')));
     final name = tester.getRect(find.text('Everyday bank'));
     final balance = tester.getRect(
+      _inCard('first', find.text('Current balance')),
+    );
+    final opening = tester.getRect(
       _inCard('first', find.text('Opening balance')),
     );
-    expect(first.height, lessThan(120));
     expect(second.left, first.left);
     expect(second.top, greaterThan(first.bottom));
     expect(balance.left, greaterThan(name.left));
     expect(balance.top, lessThan(name.bottom));
+    expect(opening.top, greaterThan(balance.bottom));
+    expect(opening.bottom, lessThan(first.bottom));
   });
 
   testWidgets('switches to two-column grid and filters without a new read', (
@@ -490,6 +569,7 @@ void main() {
     await _select(tester, 'Active (2)');
     expect(firstCard, findsOneWidget);
     await _selectLayout(tester, 'List');
+    await tester.scrollUntilVisible(secondCard, 80);
     expect(tester.getTopLeft(firstCard).dx, tester.getTopLeft(secondCard).dx);
     expect(repository.readCount, 1);
   });
@@ -575,6 +655,7 @@ void main() {
     repository.pendingCreate!.complete();
     await write;
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('New account'), 80);
     expect(find.text('New account'), findsOneWidget);
     expect(_inSummary('₹2,000.00'), findsOneWidget);
     expect(find.text('Active (2)'), findsOneWidget);

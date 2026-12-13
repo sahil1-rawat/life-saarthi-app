@@ -5,12 +5,18 @@ import '../../../../core/session/user_session_lifecycle.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../data/models/finance_account.dart';
 import '../../data/models/finance_account_validation_error.dart';
+import '../../data/models/finance_enums.dart';
+import '../../data/models/finance_transaction.dart';
 import '../providers/finance_account_notifier.dart';
+import '../providers/finance_transaction_figures_provider.dart';
+import '../providers/finance_transaction_history_provider.dart';
 import '../widgets/finance_account_archive_dialog.dart';
 import '../widgets/finance_account_card.dart';
 import '../widgets/finance_dashboard_colors.dart';
 import '../widgets/finance_opening_balance_summary.dart';
 import 'finance_transactions_screen.dart';
+import 'finance_transaction_form_screen.dart';
+import 'finance_transfer_form_screen.dart';
 import 'add_finance_account_screen.dart';
 import 'edit_finance_account_screen.dart';
 import 'finance_categories_screen.dart';
@@ -64,6 +70,35 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
     }
   }
 
+  Future<void> _openEntry(FinanceTransactionType type) async {
+    final lifecycle = ref.read(userSessionLifecycleProvider);
+    if (_openingTransactions || lifecycle.isClosing) return;
+    setState(() => _openingTransactions = true);
+    try {
+      final saved = await Navigator.of(context).push<FinanceTransaction>(
+        MaterialPageRoute(
+          builder: (_) => type == FinanceTransactionType.transfer
+              ? const FinanceTransferFormScreen()
+              : FinanceTransactionFormScreen(initialType: type),
+        ),
+      );
+      if (!mounted || lifecycle.isClosing || saved == null) return;
+      ref.invalidate(financeTransactionHistoryProvider);
+      if (!saved.isTransfer) ref.invalidate(financeTransactionSummaryProvider);
+      for (final id in {saved.accountId, ?saved.destinationAccountId}) {
+        ref.invalidate(financeCurrentBalanceProvider(id));
+      }
+      AppToast.success(
+        context,
+        saved.isTransfer ? 'Transfer saved.' : 'Transaction saved.',
+      );
+    } finally {
+      if (mounted && !lifecycle.isClosing) {
+        setState(() => _openingTransactions = false);
+      }
+    }
+  }
+
   Future<void> _openAccountForm({String? accountId}) async {
     if (!mounted) return;
     final lifecycle = ref.read(userSessionLifecycleProvider);
@@ -88,6 +123,9 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
       );
       if (!mounted || lifecycle.isClosing || saved != true) return;
       if (accountId == null) setState(() => _showArchived = false);
+      if (accountId != null) {
+        ref.invalidate(financeCurrentBalanceProvider(accountId));
+      }
       AppToast.success(
         context,
         accountId == null ? 'Account added.' : 'Account updated.',
@@ -192,10 +230,18 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
   }
 
   Future<void> _refresh() async {
-    if (!mounted || ref.read(userSessionLifecycleProvider).isClosing) return;
+    if (!mounted) return;
+    final lifecycle = ref.read(userSessionLifecycleProvider);
+    if (lifecycle.isClosing) return;
     final state = ref.read(financeAccountNotifierProvider);
     if (_isBusy(state) || _changingArchiveStatus) return;
     await ref.read(financeAccountNotifierProvider.notifier).refresh();
+    if (mounted &&
+        !lifecycle.isClosing &&
+        ref.read(financeAccountNotifierProvider).loadFailure ==
+            FinanceAccountLoadFailure.none) {
+      ref.invalidate(financeCurrentBalanceProvider);
+    }
   }
 
   bool _isBusy(FinanceAccountState state) =>
@@ -377,11 +423,6 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          'Manage your accounts',
-          style: typography.bodyMedium?.copyWith(color: colors.detail),
-        ),
       ],
     );
     final actions = Wrap(
@@ -389,16 +430,6 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
       spacing: 8,
       runSpacing: 4,
       children: [
-        IconButton.filled(
-          tooltip: 'Transactions',
-          onPressed: _openingTransactions ? null : _openTransactions,
-          style: IconButton.styleFrom(
-            shape: shape,
-            backgroundColor: colors.surface,
-            foregroundColor: colors.text,
-          ),
-          icon: const Icon(Icons.receipt_long_outlined),
-        ),
         IconButton.filled(
           tooltip: 'Categories',
           onPressed: _openingCategories ? null : _openCategories,
@@ -440,24 +471,41 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
         ),
       ],
     );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scaledHeading = MediaQuery.textScalerOf(context).scale(112);
-        if (constraints.maxWidth < 168 + scaledHeading) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 6,
-            children: [heading, actions],
-          );
-        }
-        return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 6,
+          children: [heading, actions],
+        ),
+        Wrap(
           spacing: 8,
           children: [
-            Expanded(child: heading),
-            actions,
+            for (final (type, label, icon) in [
+              (FinanceTransactionType.income, 'Income', Icons.south_west),
+              (FinanceTransactionType.expense, 'Expense', Icons.north_east),
+              (FinanceTransactionType.transfer, 'Transfer', Icons.swap_horiz),
+            ])
+              OutlinedButton.icon(
+                onPressed: _openingTransactions ? null : () => _openEntry(type),
+                icon: Icon(icon, size: 18),
+                label: Text(label),
+              ),
+            Tooltip(
+              message: 'Transactions',
+              child: OutlinedButton.icon(
+                onPressed: _openingTransactions ? null : _openTransactions,
+                icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                label: const Text('History'),
+              ),
+            ),
           ],
-        );
-      },
+        ),
+      ],
     );
   }
 

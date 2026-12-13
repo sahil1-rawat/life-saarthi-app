@@ -20,10 +20,12 @@ class FinanceTransactionFormScreen extends ConsumerStatefulWidget {
     super.key,
     this.accountId,
     this.original,
+    this.initialType = FinanceTransactionType.expense,
   });
 
   final String? accountId;
   final FinanceTransaction? original;
+  final FinanceTransactionType initialType;
 
   @override
   ConsumerState<FinanceTransactionFormScreen> createState() =>
@@ -48,8 +50,7 @@ class _FinanceTransactionFormScreenState
   late String? _accountId = _initialAccountId;
   late String? _categoryId = _original?.categoryId;
   late DateTime _date = _initialDate;
-  late FinanceTransactionType _type =
-      _original?.type ?? FinanceTransactionType.expense;
+  late FinanceTransactionType _type = _original?.type ?? widget.initialType;
   FinanceTransaction? _initialDraft;
   String? _error;
   bool _textDirty = false;
@@ -70,7 +71,7 @@ class _FinanceTransactionFormScreenState
       _textDirty ||
       _accountId != _initialAccountId ||
       _categoryId != _original?.categoryId ||
-      _type != (_original?.type ?? FinanceTransactionType.expense) ||
+      _type != (_original?.type ?? widget.initialType) ||
       !DateUtils.isSameDay(_date, _initialDate);
 
   @override
