@@ -35,6 +35,8 @@ Step 9.18.06 adds quick-action navigation and exact current versus opening balan
 
 Step 9.18.07 adds a widget check for the active current balance aggregate with delayed and unavailable data, retry, and an excluded archived account. Existing widget and SQLite cases continue to check signed directions, the separate opening amount, scoped totals, responsive entry, and post-commit recovery. See the [final verification](DEVELOPMENT_LOG.md#91807--final-finance-visual-polish) and [pending physical checklist](QA_ANDROID_9_18.md).
 
+Step 9.19.01 adds v7 transaction trash storage. SQLite fixtures cover fresh creation, upgrade from v5 and v6, preservation of Tasks/outbox and Finance references, partial-upgrade rollback and retry, deletion-marker validation, and repeat open. The combined physical 9.17–9.24 gate remains pending.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

@@ -58,7 +58,7 @@ Prefer reliable, maintainable, offline-first functionality over unnecessary comp
 ## 5. Database and data integrity
 
 - SQLite is the local source of truth.
-- The current database schema version is 6.
+- The current database schema version is 7.
 - Preserve existing user data during upgrades.
 - Never use destructive migrations without explicit approval.
 - Use DatabaseService.runOperation() for repository database operations.
@@ -133,6 +133,8 @@ Use unit, widget, integration, provider, and SQLite-backed tests where appropria
 Pause for a blocking regression, an unsafe architectural change, or a decision that requires approval.
 
 ### Major roadmap completion gate
+
+For the approved core Finance roadmap, defer physical Android QA for Steps 9.17 through 9.23 to the combined Step 9.24 gate. Host and emulator verification still apply at the approved checkpoints. Keep all deferred physical cases pending until device evidence is recorded.
 
 After the approved implementation sub-steps of a major roadmap step such as 9.15, 9.16, or 9.17 are complete:
 

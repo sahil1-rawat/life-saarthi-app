@@ -13,7 +13,7 @@ class DatabaseService {
 
   Future<Database>? _databaseFuture;
   Future<void>? _closeFuture;
-  static const int _databaseVersion = 6;
+  static const int _databaseVersion = 7;
   bool _isClosed = false;
   int _activeOperations = 0;
 
@@ -121,6 +121,7 @@ class DatabaseService {
 
     // Version 6: Finance Module foundation.
     await FinanceSchema.createTables(db);
+    await FinanceSchema.addTransactionTrash(db);
   }
 
   Future<void> _createTasksTable(Database db) async {
@@ -355,6 +356,10 @@ class DatabaseService {
     // Version 5 -> 6
     if (oldVersion < 6) {
       await FinanceSchema.createTables(db);
+    }
+
+    if (oldVersion < 7 && newVersion >= 7) {
+      await FinanceSchema.addTransactionTrash(db);
     }
   }
 }

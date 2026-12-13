@@ -9,6 +9,18 @@ abstract final class FinanceSchema {
 
   static const String transactionsTable = 'finance_transactions';
 
+  static Future<void> addTransactionTrash(DatabaseExecutor db) async {
+    await db.execute('''
+      ALTER TABLE $transactionsTable ADD COLUMN deleted_at_ms INTEGER
+        CHECK (deleted_at_ms IS NULL OR typeof(deleted_at_ms) = 'integer')
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_finance_tx_trash
+      ON $transactionsTable (deleted_at_ms DESC, id DESC)
+      WHERE deleted_at_ms IS NOT NULL
+    ''');
+  }
+
   static Future<void> createTables(DatabaseExecutor db) async {
     await _createAccountsTable(db);
     await _createCategoriesTable(db);

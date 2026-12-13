@@ -12,6 +12,7 @@ class FinanceTransaction {
     required DateTime transactionDate,
     required DateTime createdAt,
     required DateTime updatedAt,
+    DateTime? deletedAt,
     this.destinationAccountId,
     this.categoryId,
     this.referenceTransactionId,
@@ -19,7 +20,8 @@ class FinanceTransaction {
     this.note,
   }) : transactionDate = transactionDate.toUtc(),
        createdAt = createdAt.toUtc(),
-       updatedAt = updatedAt.toUtc() {
+       updatedAt = updatedAt.toUtc(),
+       deletedAt = deletedAt?.toUtc() {
     _validate();
   }
 
@@ -40,6 +42,9 @@ class FinanceTransaction {
   final DateTime transactionDate;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final DateTime? deletedAt;
+
+  bool get isDeleted => deletedAt != null;
 
   bool get isTransfer => type == FinanceTransactionType.transfer;
 
@@ -62,10 +67,12 @@ class FinanceTransaction {
     'transaction_date_ms': FinanceDateUtils.encodeTimestamp(transactionDate),
     'created_at_ms': FinanceDateUtils.encodeTimestamp(createdAt),
     'updated_at_ms': FinanceDateUtils.encodeTimestamp(updatedAt),
+    'deleted_at_ms': deletedAt?.millisecondsSinceEpoch,
   };
 
   factory FinanceTransaction.fromMap(Map<String, Object?> map) {
     final direction = map['adjustment_direction'] as String?;
+    final deletion = map['deleted_at_ms'] as int?;
     return FinanceTransaction(
       id: map['id'] as String,
       accountId: map['account_id'] as String,
@@ -85,6 +92,9 @@ class FinanceTransaction {
       ),
       createdAt: FinanceDateUtils.decodeTimestamp(map['created_at_ms'] as int),
       updatedAt: FinanceDateUtils.decodeTimestamp(map['updated_at_ms'] as int),
+      deletedAt: deletion == null
+          ? null
+          : FinanceDateUtils.decodeTimestamp(deletion),
     );
   }
 

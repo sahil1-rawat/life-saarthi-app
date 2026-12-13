@@ -170,7 +170,7 @@ void main() {
   test('fresh v6 database contains task and finance tables', () async {
     final db = await openUser('finance-a').database;
 
-    expect(await db.getVersion(), 6);
+    expect(await db.getVersion(), 7);
 
     expect(
       await tableNames(db),
@@ -205,6 +205,7 @@ void main() {
         'idx_finance_tx_category_date',
         'idx_finance_tx_date',
         'idx_finance_tx_reference',
+        'idx_finance_tx_trash',
       ]),
     );
   });
@@ -579,7 +580,7 @@ void main() {
     // Opening the same user's database triggers migration.
     final migrated = await openUser('migration-user').database;
 
-    expect(await migrated.getVersion(), 6);
+    expect(await migrated.getVersion(), 7);
 
     for (final table in existingTables) {
       expect(
@@ -665,7 +666,7 @@ void main() {
     }
 
     final retried = await failedService.database;
-    expect(await retried.getVersion(), 6);
+    expect(await retried.getVersion(), 7);
     expect(await retried.query('tasks'), taskRows);
     expect(await retried.query('task_sync_outbox'), queuedRows);
     expect(await retried.query(_categories), isEmpty);
@@ -675,6 +676,85 @@ void main() {
   // ==========================================
   // USER ISOLATION AND PERSISTENCE
   // ==========================================
+
+  test(
+    'v7 upgrade preserves v6 ledger and retries a rolled-back migration',
+    () async {
+      final service = openUser('trash-upgrade');
+      await TaskRepository(databaseService: service).insertTask(
+        Task(
+          id: 'task-v6',
+          title: 'Existing task',
+          priority: TaskPriority.high,
+          status: TaskStatus.pending,
+          createdAt: _date,
+        ),
+      );
+      final path = await createV5Fixture(service);
+      final fixture = await databaseFactoryFfi.openDatabase(path);
+      await fixture.execute('PRAGMA foreign_keys = ON');
+      await FinanceSchema.createTables(fixture);
+      await fixture.setVersion(6);
+      await seedAccountsAndCategories(fixture);
+      await fixture.insert(_transactions, createTransaction('expense'));
+      await fixture.insert(
+        _transactions,
+        createTransaction(
+          'refund',
+          type: 'expenseRefund',
+          referenceTransactionId: 'expense',
+        ),
+      );
+      await fixture.insert(
+        _transactions,
+        createTransaction(
+          'transfer',
+          type: 'transfer',
+          destinationAccountId: 'cash-a',
+          categoryId: null,
+          amount: 129,
+        ),
+      );
+      final oldRows = await fixture.query(_transactions, orderBy: 'id');
+      final oldTasks = await fixture.query('tasks');
+      final oldOutbox = await fixture.query('task_sync_outbox');
+      await fixture.execute('CREATE INDEX idx_finance_tx_trash ON tasks (id)');
+      await fixture.close();
+
+      final upgrade = openUser('trash-upgrade');
+      await expectLater(
+        upgrade.database,
+        throwsA(isA<sqflite.DatabaseException>()),
+      );
+      final inspection = await databaseFactoryFfi.openDatabase(path);
+      expect(await inspection.getVersion(), 6);
+      expect(await inspection.query(_transactions, orderBy: 'id'), oldRows);
+      expect(await inspection.query('tasks'), oldTasks);
+      expect(await inspection.query('task_sync_outbox'), oldOutbox);
+      await inspection.execute('DROP INDEX idx_finance_tx_trash');
+      await inspection.close();
+
+      final migrated = await upgrade.database;
+      expect(await migrated.getVersion(), 7);
+      expect(await migrated.query(_transactions, orderBy: 'id'), [
+        for (final row in oldRows) {...row, 'deleted_at_ms': null},
+      ]);
+      expect(await migrated.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      await expectDatabaseRejection(
+        migrated.update(
+          _transactions,
+          {'deleted_at_ms': 'invalid'},
+          where: 'id = ?',
+          whereArgs: ['expense'],
+        ),
+      );
+      await upgrade.close();
+      final reopened = await openUser('trash-upgrade').database;
+      expect(await reopened.query(_transactions, orderBy: 'id'), [
+        for (final row in oldRows) {...row, 'deleted_at_ms': null},
+      ]);
+    },
+  );
 
   test(
     'finance data persists after reopen and remains isolated per user',

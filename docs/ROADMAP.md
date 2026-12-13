@@ -6,9 +6,52 @@ Each approved sub-step closes with host verification and a local implementation 
 
 ## Active development milestone
 
+Physical Android verification for 9.17–9.24 is pending at the combined 9.24 gate by explicit authorization. Each numbered sub-step requires host verification and a separate local checkpoint. Earlier device results and checksum limitations remain recorded.
+
+### 9.19 — Transaction Deletion and Recovery
+
+- [x] 9.19.01 — Trash rules and SQLite v7.
+- [ ] 9.19.02 — Atomic deletion and restoration.
+- [ ] 9.19.03 — Recently Deleted and transaction history.
+- [ ] 9.19.04 — Recovery integration and reconciliation.
+
+### 9.20 — Budget Management
+
+- [ ] 9.20.01 — Budget periods and SQLite v8.
+- [ ] 9.20.02 — Exact spending calculations.
+- [ ] 9.20.03 — Budget dashboard and forms.
+- [ ] 9.20.04 — Budget reconciliation.
+
+### 9.21 — Financial Reports
+
+- [ ] 9.21.01 — Calendar periods and report scope.
+- [ ] 9.21.02 — Report and statement queries.
+- [ ] 9.21.03 — Reports and comparisons.
+- [ ] 9.21.04 — Report reconciliation.
+
+### 9.22 — Spending Analytics
+
+- [ ] 9.22.01 — Verified series and drill-down filters.
+- [ ] 9.22.02 — Accessible charts and details.
+- [ ] 9.22.03 — Query and refresh verification.
+
+### 9.23 — Financial Goals and Savings
+
+- [ ] 9.23.01 — Virtual allocations and SQLite v9.
+- [ ] 9.23.02 — Goal and contribution lifecycle.
+- [ ] 9.23.03 — Goals UI and ledger integrity.
+
+### 9.24 — Finance Integration and Performance Audit
+
+- [ ] 9.24.01 — Cross-feature integration and migrations.
+- [ ] 9.24.02 — Performance, security and lifecycle audit.
+- [ ] 9.24.03 — Host gate and final QA APK.
+- [ ] 9.24.04 — Combined physical Android QA and closure.
+
+
 ### 9.18 — Finance Account Transfers
 
-The combined 9.17–9.18 [Android device run](QA_ANDROID_9_18.md) is pending. Use the final 9.18.07 release and host checksum in the [development log](DEVELOPMENT_LOG.md#91807--final-finance-visual-polish). Earlier 9.18 releases remain part of the QA history.
+The [9.17–9.18 Android checklist](QA_ANDROID_9_18.md) remains pending and will be mapped into the final 9.24 device run. The 9.18.07 release and host checksum remain part of the [verification history](DEVELOPMENT_LOG.md#91807--final-finance-visual-polish).
 
 - [x] 9.18.01 — Atomic transfer creation.
 - [x] 9.18.02 — Balances, history and summaries.

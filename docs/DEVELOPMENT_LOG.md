@@ -784,6 +784,12 @@ The 13 actual emulator screenshots are packaged at `life_saarthi_app/build/qa-91
 
 There are no dependency, SQLite schema, Finance repository, Firebase rules or API changes. The [combined physical checklist](QA_ANDROID_9_18.md) remains pending, along with the prior device checksum limitation and deferred performance measurements.
 
+## 9.19.01 — Trash rules and SQLite v7
+
+SQLite v7 adds a nullable deletion timestamp and partial trash index. Fresh and upgraded databases keep all existing transactions live. The v6 fixture preserves task and outbox rows, ledger amounts and references and verifies failed upgrade rollback, retry, and reopen. Schema-version assertions move to v7 and the exact transaction mapping assertion includes the new nullable marker. Combined physical verification remains pending.
+
+Host verification passed 284 focused and 676 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

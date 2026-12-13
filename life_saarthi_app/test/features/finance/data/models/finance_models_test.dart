@@ -125,7 +125,7 @@ void main() {
   });
 
   group('FinanceTransaction', () {
-    test('maps ordinary rows to v6 with exact paise and UTC milliseconds', () {
+    test('maps ordinary rows with exact paise and UTC milliseconds', () {
       for (final type in [
         FinanceTransactionType.income,
         FinanceTransactionType.expense,
@@ -164,10 +164,27 @@ void main() {
           ).millisecondsSinceEpoch,
           'created_at_ms': testDate.millisecondsSinceEpoch,
           'updated_at_ms': testDate.millisecondsSinceEpoch + 1,
+          'deleted_at_ms': null,
         });
         final decoded = FinanceTransaction.fromMap(row);
         expect(decoded.transactionDate.isUtc, isTrue);
         expect(decoded.toMap(), row);
+        expect(
+          FinanceTransaction.fromMap(
+            {...row}..remove('deleted_at_ms'),
+          ).isDeleted,
+          isFalse,
+        );
+        final deleted = FinanceTransaction.fromMap({
+          ...row,
+          'deleted_at_ms': testDate.millisecondsSinceEpoch,
+        });
+        expect(deleted.isDeleted, isTrue);
+        expect(deleted.deletedAt, testDate);
+        expect(
+          deleted.toMap()['deleted_at_ms'],
+          testDate.millisecondsSinceEpoch,
+        );
         expect(FinanceTransaction.fromMap({...row, 'note': null}).note, isNull);
         expect(
           () => FinanceTransaction.fromMap({
