@@ -65,6 +65,8 @@ Step 9.21.04 links reports, dated history, and budgets in a real SQLite widget f
 
 Step 9.22.01 exercises analytics projections over the verified SQLite reports. Coverage includes contiguous bounded trend buckets, category totals, previous-period figures, archived accounts, future-dated entries, transfer and tombstone exclusions, and monthly budget comparisons derived from the same exact expense snapshot. Chart rendering and history links follow in 9.22.02.
 
+Step 9.22.02 widget coverage exercises readable category bars, spending and savings trends, budget limits, the shared period control, and exact category and period filters in the linked history. The narrow dark 2× case also verifies that switching the local trend does not reload financial data.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

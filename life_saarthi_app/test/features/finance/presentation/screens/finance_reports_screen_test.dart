@@ -2,19 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_account.dart';
+import 'package:life_saarthi_app/features/finance/data/models/finance_budget.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_category.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_enums.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_report.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_report_period.dart';
 import 'package:life_saarthi_app/features/finance/data/models/finance_transaction.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_account_repository.dart';
+import 'package:life_saarthi_app/features/finance/data/repositories/finance_analytics_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_category_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_report_repository.dart';
 import 'package:life_saarthi_app/features/finance/data/repositories/finance_transaction_repository.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_account_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_analytics_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_category_repository_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_report_provider.dart';
 import 'package:life_saarthi_app/features/finance/presentation/providers/finance_transaction_repository_provider.dart';
+import 'package:life_saarthi_app/features/finance/presentation/screens/finance_analytics_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_reports_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_transactions_screen.dart';
 
@@ -87,7 +91,15 @@ class _Categories extends Fake implements FinanceCategoryRepository {
   Future<List<FinanceCategory>> getCategories({
     FinanceCategoryFilter filter = FinanceCategoryFilter.active,
     FinanceCategoryType? type,
-  }) async => [];
+  }) async => [
+    FinanceCategory(
+      id: 'groceries',
+      name: 'Household groceries',
+      type: FinanceCategoryType.expense,
+      createdAt: _now,
+      updatedAt: _now,
+    ),
+  ];
 }
 
 class _EmptyPage extends Fake implements FinanceTransactionPage {
@@ -100,6 +112,8 @@ class _EmptyPage extends Fake implements FinanceTransactionPage {
 
 class _Ledger extends Fake implements FinanceTransactionRepository {
   ({String? account, DateTime? from, DateTime? until})? requested;
+  String? requestedCategory;
+  FinanceTransactionType? requestedType;
 
   @override
   Future<FinanceTransactionPage> getHistory({
@@ -113,6 +127,8 @@ class _Ledger extends Fake implements FinanceTransactionRepository {
     int limit = 50,
     bool includeTransfers = false,
   }) async {
+    requestedCategory = categoryId;
+    requestedType = type;
     requested = (
       account: accountId,
       from: fromInclusive,
@@ -135,11 +151,59 @@ class _Ledger extends Fake implements FinanceTransactionRepository {
   Future<int> getAccountBalancePaise(String accountId) async => 0;
 }
 
+class _Analytics extends Fake implements FinanceAnalyticsRepository {
+  int reads = 0;
+
+  @override
+  Future<FinanceAnalytics> getAnalytics(FinanceReportRequest request) async {
+    reads++;
+    final expense = BigInt.from(2500);
+    final income = BigInt.from(1800);
+    final budget = FinanceBudget(
+      id: 'food',
+      month: request.period.firstDate,
+      categoryId: 'groceries',
+      limitPaise: 3000,
+      isArchived: false,
+      createdAt: _now,
+      updatedAt: _now,
+    );
+    return FinanceAnalytics(
+      period: request.period,
+      incomePaise: income,
+      expensePaise: expense,
+      previous: null,
+      trend: [
+        FinanceReport(
+          period: request.period,
+          accountId: null,
+          accountCount: 2,
+          openingBalancePaise: BigInt.from(10000),
+          openingCapitalPaise: BigInt.zero,
+          incomePaise: income,
+          expensePaise: expense,
+          incomingTransfersPaise: BigInt.zero,
+          outgoingTransfersPaise: BigInt.zero,
+          closingBalancePaise: BigInt.from(9300),
+          expenseByCategory: {'groceries': expense},
+          entryCount: 2,
+          futureDatedEntries: 0,
+          unsupportedEntries: 0,
+        ),
+      ],
+      spendingByCategory: [(categoryId: 'groceries', amountPaise: expense)],
+      budgets: [FinanceBudgetProgress(budget: budget, spentPaise: expense)],
+      futureDatedEntries: 0,
+    );
+  }
+}
+
 Future<void> _mount(
   WidgetTester tester,
   _Reports repo,
   _Ledger ledger, {
   bool narrow = false,
+  FinanceAnalyticsRepository? analytics,
 }) async {
   tester.view.physicalSize = narrow
       ? const Size(320, 640)
@@ -151,6 +215,8 @@ Future<void> _mount(
     ProviderScope(
       overrides: [
         financeReportRepositoryProvider.overrideWithValue(repo),
+        if (analytics != null)
+          financeAnalyticsRepositoryProvider.overrideWithValue(analytics),
         financeAccountRepositoryProvider.overrideWithValue(_Accounts()),
         financeCategoryRepositoryProvider.overrideWithValue(_Categories()),
         financeTransactionRepositoryProvider.overrideWithValue(ledger),
@@ -164,7 +230,9 @@ Future<void> _mount(
           ).copyWith(textScaler: TextScaler.linear(narrow ? 2 : 1)),
           child: child!,
         ),
-        home: const FinanceReportsScreen(),
+        home: analytics == null
+            ? const FinanceReportsScreen()
+            : const FinanceAnalyticsScreen(),
       ),
     ),
   );
@@ -179,6 +247,51 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+    'analytics gives exact accessible values and the category link opens matching expenses',
+    (tester) async {
+      final repo = _Analytics();
+      final ledger = _Ledger();
+      await _mount(tester, _Reports(), ledger, narrow: true, analytics: repo);
+      final groceries = find.text('Household groceries').hitTestable();
+      await tester.dragUntilVisible(
+        groceries,
+        find.byType(ListView),
+        const Offset(0, -150),
+      );
+      expect(find.text('Spending by category'), findsOneWidget);
+      expect(find.text('₹25.00'), findsWidgets);
+      await _tap(tester, groceries.first);
+      expect(ledger.requestedCategory, 'groceries');
+      expect(ledger.requestedType, FinanceTransactionType.expense);
+      expect(ledger.requested, (
+        account: null,
+        from: DateTime(2026, 12),
+        until: DateTime(2027, 1),
+      ));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      final reads = repo.reads;
+      final savings = find.widgetWithText(ChoiceChip, 'Savings');
+      await tester.dragUntilVisible(
+        savings.hitTestable(),
+        find.byType(ListView),
+        const Offset(0, -160),
+      );
+      await _tap(tester, savings);
+      expect(find.text('-₹7.00'), findsOneWidget);
+      expect(repo.reads, reads);
+      final limit = find.text('Limit ₹30.00').hitTestable();
+      await tester.dragUntilVisible(
+        limit,
+        find.byType(ListView),
+        const Offset(0, -140),
+      );
+      expect(limit, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'reports compare periods and open matching archived account history',
     (tester) async {

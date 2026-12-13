@@ -8,6 +8,7 @@ import '../../utils/money_utils.dart';
 import '../providers/finance_account_notifier.dart';
 import '../providers/finance_report_provider.dart';
 import '../providers/finance_transaction_repository_provider.dart';
+import '../widgets/finance_period_controls.dart';
 import '../widgets/finance_ui.dart';
 import 'finance_transactions_screen.dart';
 
@@ -33,42 +34,6 @@ class _FinanceReportsScreenState extends ConsumerState<FinanceReportsScreen> {
     _period = FinanceReportPeriod.containing(FinancePeriodKind.month, _today);
   }
 
-  Future<void> _selectKind(FinancePeriodKind kind) async {
-    final lifecycle = ref.read(userSessionLifecycleProvider);
-    if (_openingRoute || lifecycle.isClosing) return;
-    if (kind != FinancePeriodKind.custom) {
-      final date = _today;
-      final includesToday =
-          !date.isBefore(_period.firstDate) && !date.isAfter(_period.lastDate);
-      setState(
-        () => _period = FinanceReportPeriod.containing(
-          kind,
-          includesToday ? date : _period.firstDate,
-        ),
-      );
-      return;
-    }
-    setState(() => _openingRoute = true);
-    try {
-      final range = await showDateRangePicker(
-        context: context,
-        useRootNavigator: false,
-        firstDate: DateTime(1),
-        lastDate: DateTime(9999, 12, 31),
-        initialDateRange: _dateRange(_period),
-      );
-      if (range != null && mounted && !lifecycle.isClosing) {
-        setState(
-          () => _period = FinanceReportPeriod.custom(range.start, range.end),
-        );
-      }
-    } finally {
-      if (mounted && !lifecycle.isClosing) {
-        setState(() => _openingRoute = false);
-      }
-    }
-  }
-
   Future<void> _viewTransactions() async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
     if (_openingRoute || lifecycle.isClosing) return;
@@ -78,7 +43,7 @@ class _FinanceReportsScreenState extends ConsumerState<FinanceReportsScreen> {
         MaterialPageRoute(
           builder: (_) => FinanceTransactionsScreen(
             accountId: _accountId,
-            initialDateRange: _dateRange(_period),
+            initialDateRange: financePeriodRange(_period),
           ),
         ),
       );
@@ -89,11 +54,6 @@ class _FinanceReportsScreenState extends ConsumerState<FinanceReportsScreen> {
     }
   }
 
-  static DateTimeRange _dateRange(FinanceReportPeriod period) => DateTimeRange(
-    start: period.fromInclusive,
-    end: FinanceDateUtils.localMidnight(period.lastDate),
-  );
-
   @override
   Widget build(BuildContext context) {
     final request = (period: _period, accountId: _accountId);
@@ -102,9 +62,6 @@ class _FinanceReportsScreenState extends ConsumerState<FinanceReportsScreen> {
     final accounts = ref.watch(
       financeAccountNotifierProvider.select((state) => state.accounts),
     );
-    final theme = Theme.of(context);
-    final previous = _period.previous;
-    final next = _period.next;
     return Scaffold(
       appBar: AppBar(title: const Text('Financial reports')),
       body: SafeArea(
@@ -121,53 +78,10 @@ class _FinanceReportsScreenState extends ConsumerState<FinanceReportsScreen> {
                     spacing: FinanceSpacing.small,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: FinanceSpacing.small,
-                        runSpacing: 4,
-                        children: [
-                          for (final (kind, label) in const [
-                            (FinancePeriodKind.day, 'Day'),
-                            (FinancePeriodKind.week, 'Week'),
-                            (FinancePeriodKind.month, 'Month'),
-                            (FinancePeriodKind.year, 'Year'),
-                            (FinancePeriodKind.custom, 'Custom'),
-                          ])
-                            ChoiceChip(
-                              label: Text(label),
-                              selected: _period.kind == kind,
-                              onSelected: _openingRoute
-                                  ? null
-                                  : (_) => _selectKind(kind),
-                            ),
-                        ],
-                      ),
-                      Row(
-                        children: [
-                          IconButton(
-                            tooltip: 'Previous period',
-                            onPressed: previous == null || _openingRoute
-                                ? null
-                                : () => setState(() => _period = previous),
-                            icon: const Icon(Icons.chevron_left),
-                          ),
-                          Expanded(
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                _periodLabel(context, _period),
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Next period',
-                            onPressed: next == null || _openingRoute
-                                ? null
-                                : () => setState(() => _period = next),
-                            icon: const Icon(Icons.chevron_right),
-                          ),
-                        ],
+                      FinancePeriodControls(
+                        period: _period,
+                        enabled: !_openingRoute,
+                        onChanged: (period) => setState(() => _period = period),
                       ),
                       DropdownButtonFormField<String>(
                         initialValue: _accountId,
@@ -248,17 +162,6 @@ class _FinanceReportsScreenState extends ConsumerState<FinanceReportsScreen> {
   }
 }
 
-String _periodLabel(BuildContext context, FinanceReportPeriod period) {
-  final format = MaterialLocalizations.of(context);
-  return switch (period.kind) {
-    FinancePeriodKind.day => format.formatShortDate(period.firstDate),
-    FinancePeriodKind.month => format.formatMonthYear(period.firstDate),
-    FinancePeriodKind.year => period.firstDate.year.toString(),
-    FinancePeriodKind.week || FinancePeriodKind.custom =>
-      '${format.formatShortDate(period.firstDate)} – ${format.formatShortDate(period.lastDate)}',
-  };
-}
-
 class _ReportFigures extends StatelessWidget {
   const _ReportFigures({required this.comparison});
 
@@ -328,7 +231,7 @@ class _ReportFigures extends StatelessWidget {
               spacing: FinanceSpacing.small,
               children: [
                 Text('Previous period', style: theme.textTheme.titleMedium),
-                Text(_periodLabel(context, previous.period)),
+                Text(financePeriodLabel(context, previous.period)),
                 line('Previous income', _money(previous.incomePaise)),
                 line('Previous expenses', _money(previous.expensePaise)),
                 line(

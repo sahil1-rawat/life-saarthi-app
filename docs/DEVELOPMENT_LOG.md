@@ -862,6 +862,12 @@ Analytics uses one batch of verified reports for prior-period comparison and a b
 
 Host verification passed 14 focused and 708 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.22.02 — Accessible charts and details
+
+Spending analytics is available from Finance tools and reuses the report period controls. Category bars, spending and savings trends, previous-period comparisons and budget figures expose exact readable amounts. Expense chart links carry the matching period, type and category to History. Widget coverage verifies chart interaction in a narrow dark 2× layout and that switching the trend is local. SQLite drill-down and emulator verification continue in 9.22.03.
+
+Host verification passed 46 focused and 709 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

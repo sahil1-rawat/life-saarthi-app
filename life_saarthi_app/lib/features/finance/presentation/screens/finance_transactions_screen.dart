@@ -32,10 +32,14 @@ class FinanceTransactionsScreen extends ConsumerStatefulWidget {
     super.key,
     this.accountId,
     this.initialDateRange,
+    this.initialCategoryId,
+    this.initialType,
   });
 
   final String? accountId;
   final DateTimeRange? initialDateRange;
+  final String? initialCategoryId;
+  final FinanceTransactionType? initialType;
 
   @override
   ConsumerState<FinanceTransactionsScreen> createState() =>
@@ -78,6 +82,8 @@ class _FinanceTransactionsScreenState
   void initState() {
     super.initState();
     _range = widget.initialDateRange;
+    _filterCategory = widget.initialCategoryId;
+    _filterType = widget.initialType;
   }
 
   @override

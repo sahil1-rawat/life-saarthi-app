@@ -24,8 +24,9 @@ import 'edit_finance_account_screen.dart';
 import 'finance_categories_screen.dart';
 import 'finance_budgets_screen.dart';
 import 'finance_reports_screen.dart';
+import 'finance_analytics_screen.dart';
 
-enum _FinanceTool { budgets, reports }
+enum _FinanceTool { budgets, reports, analytics }
 
 class FinanceAccountsScreen extends ConsumerStatefulWidget {
   const FinanceAccountsScreen({super.key});
@@ -87,6 +88,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
           builder: (_) => switch (tool) {
             _FinanceTool.budgets => const FinanceBudgetsScreen(),
             _FinanceTool.reports => const FinanceReportsScreen(),
+            _FinanceTool.analytics => const FinanceAnalyticsScreen(),
           },
         ),
       );
@@ -465,6 +467,10 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
           itemBuilder: (_) => const [
             PopupMenuItem(value: _FinanceTool.budgets, child: Text('Budgets')),
             PopupMenuItem(value: _FinanceTool.reports, child: Text('Reports')),
+            PopupMenuItem(
+              value: _FinanceTool.analytics,
+              child: Text('Analytics'),
+            ),
           ],
         ),
         IconButton.filled(

@@ -32,7 +32,7 @@ Physical Android verification for 9.17–9.24 is pending at the combined 9.24 ga
 ### 9.22 — Spending Analytics
 
 - [x] 9.22.01 — Verified series and drill-down filters.
-- [ ] 9.22.02 — Accessible charts and details.
+- [x] 9.22.02 — Accessible charts and details.
 - [ ] 9.22.03 — Query and refresh verification.
 
 ### 9.23 — Financial Goals and Savings
