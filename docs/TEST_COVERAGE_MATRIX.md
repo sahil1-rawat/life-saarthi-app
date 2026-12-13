@@ -57,6 +57,8 @@ The SDK 36 Android emulator verified v8 fresh creation, the v7 upgrade and retry
 
 Step 9.21.01 adds host coverage for daily, Monday-start weekly, monthly, yearly, and inclusive custom date ranges. Tests exercise December-to-January and leap-month boundaries, independent local midnight conversion, previous-period comparisons, and matching budget and transaction-history bounds. Report queries, presentation, and emulator evidence follow in 9.21.02–9.21.04.
 
+Step 9.21.02 adds SQLite report coverage for exact opening and closing balances, capital introduced within the period, archived accounts, both transfer directions, tombstones, legacy future dates, unsupported legacy balance movements, comparison periods with gaps, aggregate overflow, and separate user databases. Tests reconcile ordinary totals against bounded transaction history. Report presentation and Android checks remain pending.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

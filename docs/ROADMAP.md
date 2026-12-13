@@ -25,7 +25,7 @@ Physical Android verification for 9.17–9.24 is pending at the combined 9.24 ga
 ### 9.21 — Financial Reports
 
 - [x] 9.21.01 — Calendar periods and report scope.
-- [ ] 9.21.02 — Report and statement queries.
+- [x] 9.21.02 — Report and statement queries.
 - [ ] 9.21.03 — Reports and comparisons.
 - [ ] 9.21.04 — Report reconciliation.
 

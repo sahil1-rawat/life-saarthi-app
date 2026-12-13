@@ -1,0 +1,243 @@
+import '../../../../core/services/database_service.dart';
+import '../../utils/finance_date_utils.dart';
+import '../database/finance_schema.dart';
+import '../models/finance_enums.dart';
+import '../models/finance_report.dart';
+import '../models/finance_report_period.dart';
+
+class FinanceReportRepository {
+  FinanceReportRepository({
+    required DatabaseService databaseService,
+    DateTime Function()? clock,
+    bool Function()? isSessionClosing,
+  }) : _database = databaseService,
+       _clock = clock ?? DateTime.now,
+       _isSessionClosing = isSessionClosing;
+
+  final DatabaseService _database;
+  final DateTime Function() _clock;
+  final bool Function()? _isSessionClosing;
+
+  Future<FinanceReport> getReport(FinanceReportRequest request) async {
+    final reports = await getReports([
+      request.period,
+    ], accountId: request.accountId);
+    return reports.single;
+  }
+
+  /// Reads chronological, disjoint periods from one consistent ledger snapshot.
+  /// The running ledger is reused for each opening balance.
+  Future<List<FinanceReport>> getReports(
+    List<FinanceReportPeriod> periods, {
+    String? accountId,
+  }) async {
+    RangeError.checkValueInInterval(periods.length, 1, 24, 'periods.length');
+    if (_isSessionClosing?.call() ?? false) {
+      throw StateError('The Finance reporting session has ended.');
+    }
+    final ordered = [...periods]
+      ..sort((a, b) => a.firstDate.compareTo(b.firstDate));
+    for (var index = 1; index < ordered.length; index++) {
+      if (!ordered[index].firstDate.isAfter(ordered[index - 1].lastDate)) {
+        throw ArgumentError('Report periods must not overlap.');
+      }
+    }
+    final today = _clock().toLocal();
+    final tomorrowMs = DateTime(
+      today.year,
+      today.month,
+      today.day + 1,
+    ).millisecondsSinceEpoch;
+    final bounds = FinanceSchema.transactionDateBounds(
+      beforeExclusive: ordered.last.beforeExclusive,
+    );
+    return _database.runOperation(
+      (db) => db.transaction((txn) async {
+        final accounts = await txn.query(
+          FinanceSchema.accountsTable,
+          columns: ['opening_balance_paise', 'opening_balance_date'],
+          where: accountId == null ? null : 'id = ?',
+          whereArgs: accountId == null ? null : [accountId],
+        );
+        if (accountId != null && accounts.isEmpty) {
+          throw StateError('The selected Finance account is unavailable.');
+        }
+        final accumulators = [
+          for (final period in ordered)
+            _ReportAccumulator(
+              period,
+              accountId: accountId,
+              accounts: accounts,
+            ),
+        ];
+        final results = <FinanceReport>[];
+        if (accounts.isEmpty) {
+          return List.unmodifiable(
+            accumulators.map((period) => period.finish(BigInt.zero, 0)),
+          );
+        }
+        final cursor = await txn.queryCursor(
+          FinanceSchema.transactionsTable,
+          columns: [
+            'transaction_type',
+            'account_id',
+            'destination_account_id',
+            'category_id',
+            'amount_paise',
+            'transaction_date_ms',
+          ],
+          where: [
+            FinanceSchema.liveTransactions,
+            if (accountId != null)
+              '(account_id = ? OR destination_account_id = ?)',
+            ...bounds.conditions,
+          ].join(' AND '),
+          whereArgs: [
+            if (accountId != null) ...[accountId, accountId],
+            ...bounds.arguments,
+          ],
+          orderBy: 'transaction_date_ms ASC',
+          bufferSize: 128,
+        );
+        var ledgerBalance = BigInt.zero;
+        var unsupported = 0;
+        var index = 0;
+        try {
+          while (await cursor.moveNext()) {
+            final row = cursor.current;
+            final timestamp = row['transaction_date_ms'] as int;
+            while (index < accumulators.length &&
+                timestamp >= accumulators[index].endMs) {
+              results.add(
+                accumulators[index].finish(ledgerBalance, unsupported),
+              );
+              index++;
+            }
+            if (index == accumulators.length) break;
+            final window = accumulators[index];
+            final current = timestamp >= window.startMs ? window : null;
+            if (current != null) {
+              current.open(ledgerBalance, unsupported);
+              current.entryCount++;
+              if (timestamp >= tomorrowMs) current.futureDatedEntries++;
+            }
+            final type = FinanceTransactionType.values.byName(
+              row['transaction_type'] as String,
+            );
+            final amount = BigInt.from(row['amount_paise'] as int);
+            switch (type) {
+              case FinanceTransactionType.income:
+                ledgerBalance += amount;
+                current?.income += amount;
+              case FinanceTransactionType.expense:
+                ledgerBalance -= amount;
+                current?.addExpense(row['category_id'] as String, amount);
+              case FinanceTransactionType.transfer:
+                final incoming =
+                    accountId == null ||
+                    accountId == row['destination_account_id'];
+                final outgoing =
+                    accountId == null || accountId == row['account_id'];
+                if (incoming) current?.incoming += amount;
+                if (outgoing) current?.outgoing += amount;
+                if (incoming != outgoing) {
+                  ledgerBalance += incoming ? amount : -amount;
+                }
+              case FinanceTransactionType.expenseRefund:
+              case FinanceTransactionType.incomeReversal:
+              case FinanceTransactionType.balanceAdjustment:
+                unsupported++;
+                if (current != null) current.unsupportedEntries++;
+            }
+          }
+        } finally {
+          await cursor.close();
+        }
+        while (index < accumulators.length) {
+          results.add(accumulators[index].finish(ledgerBalance, unsupported));
+          index++;
+        }
+        return List.unmodifiable(results);
+      }),
+    );
+  }
+}
+
+class _ReportAccumulator {
+  _ReportAccumulator(
+    this.period, {
+    required this.accountId,
+    required List<Map<String, Object?>> accounts,
+  }) : accountCount = accounts.length,
+       startMs = period.fromInclusive.millisecondsSinceEpoch,
+       endMs = period.beforeExclusive.millisecondsSinceEpoch {
+    final lastDate = period.lastDate;
+    for (final account in accounts) {
+      final date = FinanceDateUtils.decodeDate(
+        account['opening_balance_date'] as String,
+      );
+      final amount = BigInt.from(account['opening_balance_paise'] as int);
+      if (date.isBefore(period.firstDate)) {
+        _capitalBefore += amount;
+      } else if (!date.isAfter(lastDate)) {
+        openingCapital += amount;
+      }
+    }
+  }
+
+  final FinanceReportPeriod period;
+  final String? accountId;
+  final int accountCount;
+  final int startMs;
+  final int endMs;
+  var _capitalBefore = BigInt.zero;
+  var openingCapital = BigInt.zero;
+  var income = BigInt.zero;
+  var expense = BigInt.zero;
+  var incoming = BigInt.zero;
+  var outgoing = BigInt.zero;
+  BigInt? _opening;
+  bool _opened = false;
+  final _expenseByCategory = <String, BigInt>{};
+  int entryCount = 0;
+  int futureDatedEntries = 0;
+  int unsupportedEntries = 0;
+
+  void open(BigInt ledgerBalance, int unsupported) {
+    if (_opened) return;
+    _opened = true;
+    if (unsupported == 0) _opening = _capitalBefore + ledgerBalance;
+  }
+
+  void addExpense(String categoryId, BigInt amount) {
+    expense += amount;
+    _expenseByCategory.update(
+      categoryId,
+      (subtotal) => subtotal + amount,
+      ifAbsent: () => amount,
+    );
+  }
+
+  FinanceReport finish(BigInt ledgerBalance, int unsupported) {
+    open(ledgerBalance, unsupported);
+    final opening = _opening;
+    return FinanceReport(
+      period: period,
+      accountId: accountId,
+      accountCount: accountCount,
+      openingBalancePaise: opening,
+      openingCapitalPaise: openingCapital,
+      incomePaise: income,
+      expensePaise: expense,
+      incomingTransfersPaise: incoming,
+      outgoingTransfersPaise: outgoing,
+      closingBalancePaise: opening == null || unsupportedEntries > 0
+          ? null
+          : opening + openingCapital + income - expense + incoming - outgoing,
+      expenseByCategory: Map.unmodifiable(_expenseByCategory),
+      entryCount: entryCount,
+      futureDatedEntries: futureDatedEntries,
+      unsupportedEntries: unsupportedEntries,
+    );
+  }
+}

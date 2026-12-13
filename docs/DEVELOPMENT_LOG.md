@@ -838,6 +838,12 @@ Financial reports now use canonical civil-date periods for daily, Monday-start w
 
 Host verification passed 38 focused and 699 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.21.02 — Report and statement queries
+
+Financial reports stream one chronological SQLite snapshot across disjoint calendar periods. Each period reconciles exact opening balance, opening capital, ordinary totals, transfer directions and closing balance. Archived history remains in the default scope. Tombstones are excluded, future-dated legacy entries are counted explicitly, and unsupported historical movements make the affected balances unavailable. SQLite tests verify direct reconciliation, scoped transfers, gaps, large aggregates and session isolation. No schema, dependency or network changes were made.
+
+Host verification passed 36 focused and 703 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
