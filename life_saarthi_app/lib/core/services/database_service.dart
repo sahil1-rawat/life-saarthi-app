@@ -71,6 +71,11 @@ class DatabaseService {
         onConfigure: _onConfigure,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
+        onDowngrade: (_, _, _) {
+          throw StateError(
+            'This database requires a newer version of Life Saarthi.',
+          );
+        },
       );
     } catch (_) {
       _databaseFuture = null;
@@ -359,7 +364,7 @@ class DatabaseService {
     }
 
     if (oldVersion < 7 && newVersion >= 7) {
-      await FinanceSchema.addTransactionTrash(db);
+      await FinanceSchema.addTransactionTrash(db, upgrading: true);
     }
   }
 }

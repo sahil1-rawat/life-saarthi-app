@@ -802,6 +802,12 @@ Transaction history now confirms deletion, warns about restoration of future-dat
 
 Host verification passed 44 focused and 680 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
 
+## 9.19.04 — Recovery integration and reconciliation
+
+SQLite widget integration confirms recovery persists across reopening, remains isolated by user and restores the exact two-sided transfer balance while ordinary totals stay unchanged. The current app rejects a newer database version. Forward recovery accepts an intact v7 schema when a legacy SQLite open lowered only its version marker. Continued use of a v6 app on migrated data is unsupported. The Android emulator passed the fresh and migrated v7 fixture, including forced rollback, retry, task and outbox preservation, foreign-key checks, and forward reopening. The four visually reviewed captures are in life_saarthi_app/build/qa-finance-roadmap/9.19-emulator-screenshots.zip. The isolated package was removed and the original package hash and display settings matched their before-run records. The actual older APK audit and combined physical QA remain pending.
+
+Host verification passed 43 focused and 683 full Flutter tests. Analysis, formatting and Git whitespace checks passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

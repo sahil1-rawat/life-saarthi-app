@@ -348,6 +348,97 @@ void main() {
   );
 
   financeTest(
+    'trash survives reopening, stays isolated and restores both exact transfer effects',
+    (tester) async {
+      await harness.mount(tester);
+      await harness.repository.createAccount(
+        makeAccount('bank', name: 'QA Bank', balance: 1000),
+      );
+      await harness.repository.createAccount(
+        makeAccount(
+          'cash',
+          name: 'QA Cash',
+          balance: 500,
+        ).copyWith(type: FinanceAccountType.cash),
+      );
+      final repo = harness.container.read(financeTransactionRepositoryProvider);
+      final entry = await repo.createTransfer(
+        repo.newTransferDraft(
+          fromAccountId: 'bank',
+          toAccountId: 'cash',
+          amountPaise: 129,
+          transactionDate: _today,
+          note: 'Recovery fixture',
+        ),
+      );
+      await harness.container
+          .read(financeAccountNotifierProvider.notifier)
+          .refresh();
+      await _settle(tester);
+      await _tap(tester, find.byTooltip('Transaction history for QA Bank'));
+      expect(find.text('Sent · -₹1.29'), findsOneWidget);
+      expect(find.text('₹8.71'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Delete transfer'));
+      await _tap(tester, find.widgetWithText(FilledButton, 'Delete'));
+      expect(find.text('₹10.00'), findsOneWidget);
+      expect(find.text('No transactions found'), findsOneWidget);
+      expect(await repo.getAccountBalancePaise('cash'), 500);
+      expect(await repo.getSummary(), (incomePaise: 0, expensePaise: 0));
+      final tombstone = (await harness.rows(
+        FinanceSchema.transactionsTable,
+      )).single;
+      expect(tombstone['id'], entry.id);
+      expect(tombstone['deleted_at_ms'], isNotNull);
+
+      await harness.unmount(tester);
+      await expectLater(repo.getDeletedHistory(), throwsStateError);
+      harness = _FinanceHarness(DatabaseService.forUser('finance-other'));
+      await tester.runAsync(() async {
+        await harness.database.database;
+      });
+      await harness.mount(tester);
+      await _tap(tester, find.byTooltip('Transactions'));
+      await _tap(tester, find.byTooltip('Recently Deleted'));
+      expect(find.text('No deleted transactions.'), findsOneWidget);
+      expect(find.text('Recovery fixture'), findsNothing);
+      await harness.unmount(tester);
+
+      harness = _FinanceHarness(DatabaseService.forUser('finance-test'));
+      await tester.runAsync(() async {
+        await harness.database.database;
+      });
+      await harness.mount(tester);
+      await _tap(tester, find.byTooltip('Transaction history for QA Cash'));
+      expect(find.text('₹5.00'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Recently Deleted'));
+      expect(find.text('Recovery fixture'), findsOneWidget);
+      await _tap(tester, find.text('Restore'));
+      expect(find.text('Transfer restored.'), findsOneWidget);
+      await tester.pageBack();
+      await _settle(tester);
+      expect(find.text('Received · +₹1.29'), findsOneWidget);
+      expect(find.text('₹6.29'), findsOneWidget);
+      final restored = (await harness.rows(
+        FinanceSchema.transactionsTable,
+      )).single;
+      expect(restored['deleted_at_ms'], isNull);
+      expect(
+        restored['updated_at_ms'] as int,
+        greaterThan(tombstone['updated_at_ms'] as int),
+      );
+      expect(restored, {
+        ...entry.toMap(),
+        'updated_at_ms': restored['updated_at_ms'],
+      });
+      final reopened = harness.container.read(
+        financeTransactionRepositoryProvider,
+      );
+      expect(await reopened.getAccountBalancePaise('bank'), 871);
+      expect(await reopened.getSummary(), (incomePaise: 0, expensePaise: 0));
+    },
+  );
+
+  financeTest(
     'ordinary transaction survives add, history, reassignment, literal search and session reopen',
     (tester) async {
       await harness.mount(tester);

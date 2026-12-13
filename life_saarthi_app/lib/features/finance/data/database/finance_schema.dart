@@ -9,17 +9,43 @@ abstract final class FinanceSchema {
 
   static const String transactionsTable = 'finance_transactions';
   static const String liveTransactions = 'deleted_at_ms IS NULL';
+  static const _trashColumn =
+      "deleted_at_ms INTEGER CHECK (deleted_at_ms IS NULL OR typeof(deleted_at_ms) = 'integer')";
+  static const _trashIndex =
+      'CREATE INDEX idx_finance_tx_trash ON $transactionsTable '
+      '(deleted_at_ms DESC, id DESC) WHERE deleted_at_ms IS NOT NULL';
 
-  static Future<void> addTransactionTrash(DatabaseExecutor db) async {
-    await db.execute('''
-      ALTER TABLE $transactionsTable ADD COLUMN deleted_at_ms INTEGER
-        CHECK (deleted_at_ms IS NULL OR typeof(deleted_at_ms) = 'integer')
-    ''');
-    await db.execute('''
-      CREATE INDEX idx_finance_tx_trash
-      ON $transactionsTable (deleted_at_ms DESC, id DESC)
-      WHERE deleted_at_ms IS NOT NULL
-    ''');
+  static Future<void> addTransactionTrash(
+    DatabaseExecutor db, {
+    bool upgrading = false,
+  }) async {
+    if (upgrading) {
+      final columns = await db.rawQuery(
+        'PRAGMA table_info($transactionsTable)',
+      );
+      if (columns.any((column) => column['name'] == 'deleted_at_ms')) {
+        // Older releases can lower user_version without undoing the schema.
+        // Resume only when the complete v7 change already exists.
+        final catalog = await db.rawQuery(
+          "SELECT name, sql FROM sqlite_master WHERE name IN (?, 'idx_finance_tx_trash')",
+          [transactionsTable],
+        );
+        final definitions = {
+          for (final row in catalog)
+            row['name']: (row['sql'] as String?)
+                ?.replaceAll(RegExp(r'\s+'), ' ')
+                .trim(),
+        };
+        if (!(definitions[transactionsTable]?.contains(_trashColumn) ??
+                false) ||
+            definitions['idx_finance_tx_trash'] != _trashIndex) {
+          throw StateError('The Finance transaction schema is incomplete.');
+        }
+        return;
+      }
+    }
+    await db.execute('ALTER TABLE $transactionsTable ADD COLUMN $_trashColumn');
+    await db.execute(_trashIndex);
   }
 
   static Future<void> createTables(DatabaseExecutor db) async {

@@ -41,6 +41,10 @@ Step 9.19.02 covers deletion and restoration of income, expenses and transfers i
 
 Step 9.19.03 widget coverage exercises cancellation, suppression of duplicate delete actions while SQLite is pending, recovery through Recently Deleted, and a committed restore followed by a failed refresh and a read-only retry. A narrow dark layout at 2× text verifies that the future-date restriction is visible before confirmation. The existing history, filtering, pagination, and session regressions remain in the suite.
 
+Step 9.19.04 adds real SQLite widget integration for deleting a transfer, reopening across isolated sessions, restoring it, and reconciling both endpoint balances and ordinary totals. Host migration fixtures verify that the current app rejects databases from newer versions and reopens an intact v7 schema if older software reset only its version marker. Older app behavior is tested on disposable data. Continued use of older software against migrated data is unsupported.
+
+The Android SDK 36 emulator ran an isolated v7 fixture for fresh creation, rollback, retry, Task and outbox preservation, foreign-key integrity, the legacy SQLite open contract, and forward reopen with both tombstones intact. Actual screenshots capture the migration result, Recently Deleted, the restore result, and restored history. The older APK audit and consolidated physical Android verification remain pending.
+
 ### Additional host scenarios to prioritize
 
 | Area | Fixture and assertion |

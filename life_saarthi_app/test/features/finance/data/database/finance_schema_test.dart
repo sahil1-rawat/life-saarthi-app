@@ -167,7 +167,7 @@ void main() {
   // FRESH INSTALLATION
   // ==========================================
 
-  test('fresh v6 database contains task and finance tables', () async {
+  test('fresh database contains task and finance tables', () async {
     final db = await openUser('finance-a').database;
 
     expect(await db.getVersion(), 7);
@@ -535,7 +535,7 @@ void main() {
   // V5 -> V6 MIGRATION
   // ==========================================
 
-  test('v5 to v6 migration preserves all existing task tables', () async {
+  test('migration from v5 preserves all existing task tables', () async {
     final service = openUser('migration-user');
 
     final repository = TaskRepository(databaseService: service);
@@ -755,6 +755,56 @@ void main() {
       ]);
     },
   );
+
+  test(
+    'forward reopen preserves trash after an older app lowers only the version marker',
+    () async {
+      final initial = openUser('older-version-recovery');
+      final db = await initial.database;
+      await seedAccountsAndCategories(db);
+      await db.insert(_transactions, {
+        ...createTransaction('trashed'),
+        'deleted_at_ms': _date.millisecondsSinceEpoch,
+      });
+      final original = await db.query(_transactions);
+      final path = db.path;
+      await initial.close();
+
+      // Older released clients did not install an onDowngrade handler.
+      final legacy = await databaseFactoryFfi.openDatabase(
+        path,
+        options: sqflite.OpenDatabaseOptions(version: 6),
+      );
+      expect(await legacy.getVersion(), 6);
+      expect(await legacy.query(_transactions), original);
+      await legacy.close();
+
+      final reopened = await openUser('older-version-recovery').database;
+      expect(await reopened.getVersion(), 7);
+      expect(await reopened.query(_transactions), original);
+      expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    },
+  );
+
+  test('a database from a newer app cannot be silently downgraded', () async {
+    final initial = openUser('future-version-guard');
+    final db = await initial.database;
+    await seedAccountsAndCategories(db);
+    await db.insert(_transactions, createTransaction('existing'));
+    final original = await db.query(_transactions);
+    final path = db.path;
+    await db.setVersion(99);
+    await initial.close();
+
+    await expectLater(
+      openUser('future-version-guard').database,
+      throwsStateError,
+    );
+    final inspect = await databaseFactoryFfi.openDatabase(path);
+    expect(await inspect.getVersion(), 99);
+    expect(await inspect.query(_transactions), original);
+    await inspect.close();
+  });
 
   test(
     'finance data persists after reopen and remains isolated per user',
