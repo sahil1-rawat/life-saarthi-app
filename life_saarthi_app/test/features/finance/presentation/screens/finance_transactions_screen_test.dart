@@ -298,6 +298,37 @@ Future<void> _mount(
 );
 
 void main() {
+  testWidgets('advanced filters stage changes and apply or clear them once', (
+    tester,
+  ) async {
+    final repo = _Transactions();
+    await _mount(tester, repo, const FinanceTransactionsScreen());
+    await tester.pumpAndSettle();
+    final filters = find.widgetWithText(OutlinedButton, 'Filters');
+    final reads = repo.requestedAccountIds.length;
+    await tester.tap(filters);
+    await tester.pumpAndSettle();
+    final select = find.byType(DropdownButton<String?>).first;
+    await tester.tap(select);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wallet').last);
+    await tester.pumpAndSettle();
+    expect(repo.requestedAccountIds, hasLength(reads));
+    await tester.tap(find.text('Apply filters'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Clear account filter'), findsOneWidget);
+    expect(repo.requestedAccountIds, hasLength(reads + 1));
+    await tester.tap(find.byTooltip('Clear account filter'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Clear account filter'), findsNothing);
+    await tester.tap(filters);
+    await tester.pumpAndSettle();
+    expect(find.text('Advanced filters'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(repo.requestedAccountIds, hasLength(reads + 2));
+  });
+
   for (final (theme, size) in [
     (ThemeData.light(), const Size(320, 540)),
     (ThemeData.dark(), const Size(680, 360)),

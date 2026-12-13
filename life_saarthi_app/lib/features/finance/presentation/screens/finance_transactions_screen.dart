@@ -13,7 +13,9 @@ import '../providers/finance_category_notifier.dart';
 import '../providers/finance_transaction_figures_provider.dart';
 import '../providers/finance_transaction_history_provider.dart';
 import '../widgets/finance_dashboard_colors.dart';
+import '../widgets/finance_category_icons.dart';
 import '../widgets/finance_transaction_figures.dart';
+import '../widgets/finance_ui.dart';
 import 'finance_transaction_form_screen.dart';
 import 'finance_transfer_form_screen.dart';
 
@@ -81,25 +83,120 @@ class _FinanceTransactionsScreenState
     });
   }
 
-  Future<void> _pickRange() async {
+  Future<void> _openFilters(
+    Map<String, String> accounts,
+    Map<String, String> categories,
+  ) async {
     final lifecycle = ref.read(userSessionLifecycleProvider);
-    if (_rangeOpen || lifecycle.isClosing) return;
+    if (_rangeOpen || _formOpen || lifecycle.isClosing) return;
     _rangeOpen = true;
     FocusScope.of(context).unfocus();
     try {
-      final range = await showDateRangePicker(
+      var account = _filterAccount;
+      var category = _filterCategory;
+      var range = _range;
+      var selectingDates = false;
+      final applied = await showModalBottomSheet<bool>(
         context: context,
         useRootNavigator: false,
-        firstDate: DateTime(1),
-        lastDate: DateTime(9999, 12, 31),
-        initialDateRange: _range,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => StatefulBuilder(
+          builder: (sheetContext, update) => SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: [
+                  Text(
+                    'Advanced filters',
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
+                  ),
+                  if (widget.accountId == null)
+                    _filterSelect(
+                      label: 'Filter account',
+                      selected: account,
+                      options: accounts,
+                      onChanged: (id) => update(() => account = id),
+                    ),
+                  if (_filterType != FinanceTransactionType.transfer)
+                    _filterSelect(
+                      label: 'Filter category',
+                      selected: category,
+                      options: categories,
+                      onChanged: (id) => update(() => category = id),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      if (selectingDates || lifecycle.isClosing) return;
+                      selectingDates = true;
+                      try {
+                        final selected = await showDateRangePicker(
+                          context: sheetContext,
+                          useRootNavigator: false,
+                          firstDate: DateTime(1),
+                          lastDate: DateTime(9999, 12, 31),
+                          initialDateRange: range,
+                        );
+                        if (sheetContext.mounted &&
+                            !lifecycle.isClosing &&
+                            selected != null) {
+                          update(() => range = selected);
+                        }
+                      } finally {
+                        selectingDates = false;
+                      }
+                    },
+                    icon: const Icon(Icons.date_range_outlined),
+                    label: Text(_rangeLabel(sheetContext, range)),
+                  ),
+                  Wrap(
+                    spacing: 12,
+                    children: [
+                      TextButton(
+                        onPressed: () => update(() {
+                          account = null;
+                          category = null;
+                          range = null;
+                        }),
+                        child: const Text('Reset filters'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.of(sheetContext).pop(true),
+                        child: const Text('Apply filters'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       );
-      if (mounted && !lifecycle.isClosing && range != null) {
-        _changeFilter(() => _range = range);
+      if (mounted &&
+          !lifecycle.isClosing &&
+          applied == true &&
+          (account != _filterAccount ||
+              category != _filterCategory ||
+              range != _range)) {
+        _changeFilter(() {
+          _filterAccount = account;
+          _filterCategory = category;
+          _range = range;
+        });
       }
     } finally {
       _rangeOpen = false;
     }
+  }
+
+  String _rangeLabel(BuildContext context, DateTimeRange? range) {
+    if (range == null) return 'All dates';
+    final l10n = MaterialLocalizations.of(context);
+    return '${l10n.formatShortDate(range.start)} – ${l10n.formatShortDate(range.end)}';
   }
 
   List<Widget> _buildFilters(
@@ -107,8 +204,6 @@ class _FinanceTransactionsScreenState
     Map<String, String> accounts,
     Map<String, String> categories,
   ) {
-    final localizations = MaterialLocalizations.of(context);
-    final range = _range;
     return [
       ValueListenableBuilder<TextEditingValue>(
         valueListenable: _search,
@@ -118,6 +213,7 @@ class _FinanceTransactionsScreenState
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             labelText: 'Search transactions',
+            isDense: true,
             prefixIcon: const Icon(Icons.search),
             suffixIcon: value.text.isEmpty
                 ? null
@@ -134,20 +230,6 @@ class _FinanceTransactionsScreenState
         ),
       ),
       const SizedBox(height: 8),
-      if (widget.accountId == null)
-        _filterSelect(
-          label: 'Filter account',
-          selected: _filterAccount,
-          options: accounts,
-          onChanged: (id) => _changeFilter(() => _filterAccount = id),
-        ),
-      if (_filterType != FinanceTransactionType.transfer)
-        _filterSelect(
-          label: 'Filter category',
-          selected: _filterCategory,
-          options: categories,
-          onChanged: (id) => _changeFilter(() => _filterCategory = id),
-        ),
       Wrap(
         spacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -172,22 +254,37 @@ class _FinanceTransactionsScreenState
                 }
               },
             ),
-          OutlinedButton(
-            onPressed: _pickRange,
-            child: Text(
-              range == null
-                  ? 'All dates'
-                  : '${localizations.formatShortDate(range.start)} – ${localizations.formatShortDate(range.end)}',
-            ),
+          OutlinedButton.icon(
+            onPressed: () => _openFilters(accounts, categories),
+            icon: const Icon(Icons.tune, size: 18),
+            label: const Text('Filters'),
           ),
-          if (range != null)
-            IconButton(
-              tooltip: 'Clear date filter',
-              onPressed: () => _changeFilter(() => _range = null),
-              icon: const Icon(Icons.close),
-            ),
         ],
       ),
+      if (_filterAccount != null || _filterCategory != null || _range != null)
+        Wrap(
+          spacing: 6,
+          children: [
+            if (_filterAccount != null)
+              InputChip(
+                label: Text(accounts[_filterAccount] ?? 'Selected account'),
+                deleteButtonTooltipMessage: 'Clear account filter',
+                onDeleted: () => _changeFilter(() => _filterAccount = null),
+              ),
+            if (_filterCategory != null)
+              InputChip(
+                label: Text(categories[_filterCategory] ?? 'Selected category'),
+                deleteButtonTooltipMessage: 'Clear category filter',
+                onDeleted: () => _changeFilter(() => _filterCategory = null),
+              ),
+            if (_range != null)
+              InputChip(
+                label: Text(_rangeLabel(context, _range)),
+                deleteButtonTooltipMessage: 'Clear date filter',
+                onDeleted: () => _changeFilter(() => _range = null),
+              ),
+          ],
+        ),
       const SizedBox(height: 8),
     ];
   }
@@ -308,6 +405,10 @@ class _FinanceTransactionsScreenState
             ? '${category.name} (archived)'
             : category.name,
     };
+    final categoryIcons = {
+      for (final category in categories)
+        category.id: FinanceCategoryIcons.forKey(category.iconKey).icon,
+    };
     final colors = FinanceDashboardColors.of(context);
 
     return Scaffold(
@@ -376,27 +477,62 @@ class _FinanceTransactionsScreenState
                   ],
                   data: (page) => [
                     if (page.entries.isEmpty)
-                      const Text('No transactions found'),
-                    for (final entry in page.entries)
-                      _TransactionRow(
-                        key: ValueKey(entry.id),
-                        transaction: entry,
-                        onEdit: () => _openForm(
-                          original: entry,
-                          isTransfer: entry.isTransfer,
+                      FinanceSurface(
+                        child: FinanceFeedback(
+                          message: 'No transactions found',
+                          actionLabel: _term.isNotEmpty
+                              ? 'Clear search'
+                              : 'Add entry',
+                          onAction: _term.isNotEmpty
+                              ? () {
+                                  _searchDebounce?.cancel();
+                                  _search.clear();
+                                  _changeFilter(() => _term = '');
+                                }
+                              : _openForm,
                         ),
-                        destination: entry.isTransfer
-                            ? accountNames[entry.destinationAccountId] ??
-                                  'Account unavailable'
-                            : null,
-                        scopedAccountId: request.filters.accountId,
-                        account:
-                            accountNames[entry.accountId] ??
-                            'Account unavailable',
-                        category:
-                            categoryNames[entry.categoryId] ??
-                            'Category unavailable',
                       ),
+                    for (final (index, entry) in page.entries.indexed) ...[
+                      if (index == 0 ||
+                          !DateUtils.isSameDay(
+                            page.entries[index - 1].transactionDate.toLocal(),
+                            entry.transactionDate.toLocal(),
+                          ))
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 14, 0, 6),
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              MaterialLocalizations.of(context).formatShortDate(
+                                entry.transactionDate.toLocal(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _TransactionRow(
+                          key: ValueKey(entry.id),
+                          transaction: entry,
+                          categoryIcon: categoryIcons[entry.categoryId],
+                          onEdit: () => _openForm(
+                            original: entry,
+                            isTransfer: entry.isTransfer,
+                          ),
+                          destination: entry.isTransfer
+                              ? accountNames[entry.destinationAccountId] ??
+                                    'Account unavailable'
+                              : null,
+                          scopedAccountId: request.filters.accountId,
+                          account:
+                              accountNames[entry.accountId] ??
+                              'Account unavailable',
+                          category:
+                              categoryNames[entry.categoryId] ??
+                              'Category unavailable',
+                        ),
+                      ),
+                    ],
                     Wrap(
                       spacing: 8,
                       children: [
@@ -431,6 +567,7 @@ class _TransactionRow extends StatelessWidget {
     required this.account,
     required this.category,
     required this.onEdit,
+    this.categoryIcon,
     this.destination,
     this.scopedAccountId,
   });
@@ -439,6 +576,7 @@ class _TransactionRow extends StatelessWidget {
   final String account;
   final String category;
   final VoidCallback onEdit;
+  final IconData? categoryIcon;
   final String? destination;
   final String? scopedAccountId;
 
@@ -455,45 +593,44 @@ class _TransactionRow extends StatelessWidget {
             : 'Received',
       _ => 'Transaction',
     };
-    final date = MaterialLocalizations.of(
-      context,
-    ).formatShortDate(transaction.transactionDate.toLocal());
     final note = transaction.note;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 4,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '$type · ${MoneyUtils.formatPaise(transaction.amountPaise)}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+    return FinanceSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          Row(
+            children: [
+              FinanceIcon(
+                transaction.isTransfer
+                    ? Icons.swap_horiz
+                    : categoryIcon ?? Icons.category_outlined,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '$type · ${MoneyUtils.formatPaise(transaction.amountPaise)}',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-                IconButton(
-                  tooltip: transaction.isTransfer
-                      ? 'Edit transfer'
-                      : 'Edit transaction',
-                  onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined),
-                ),
-              ],
-            ),
-            if (destination case final to?) ...[
-              Text('From: $account'),
-              Text('To: $to'),
-            ] else ...[
-              Text(account),
-              Text(category),
+              ),
+              IconButton(
+                tooltip: transaction.isTransfer
+                    ? 'Edit transfer'
+                    : 'Edit transaction',
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined),
+              ),
             ],
-            Text(date),
-            if (note != null && note.isNotEmpty) Text(note),
+          ),
+          if (destination case final to?) ...[
+            Text('From: $account'),
+            Text('To: $to'),
+          ] else ...[
+            Text(account),
+            Text(category),
           ],
-        ),
+          if (note != null && note.isNotEmpty) Text(note),
+        ],
       ),
     );
   }

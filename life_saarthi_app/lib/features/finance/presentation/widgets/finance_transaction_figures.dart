@@ -71,6 +71,20 @@ class FinanceTransactionFigures extends ConsumerWidget {
           ],
           if (totals != null) ...[
             Text('Filtered totals', style: style),
+            Text(
+              [
+                if (filters.accountId == null)
+                  'All accounts'
+                else
+                  selected?.name ?? 'Selected account',
+                if (filters.fromInclusive == null)
+                  'All dates'
+                else
+                  'Selected dates',
+                'Income and expenses',
+              ].join(' · '),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
             totals.when(
               skipLoadingOnRefresh: false,
               data: (summary) => Wrap(

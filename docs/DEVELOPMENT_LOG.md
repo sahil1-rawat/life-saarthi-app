@@ -738,6 +738,10 @@ The refinement begins from the verified transfer checkpoint, with the combined A
 
 The dashboard gives Income, Expense, Transfer and History their own quick actions. Cards derive current balances through session-scoped indexed reads and label opening balances separately. The aggregate remains explicitly scoped to opening balances of active accounts. Account changes and retries refresh relevant figures while preserving List/Grid and Active/Archived navigation. Host verification passed 43 focused tests and all 665 Flutter tests, plus analysis, formatting and Git whitespace checks.
 
+## 9.18.06 — Transaction history
+
+History groups each bounded page by its local calendar date and preserves literal search, type filters, cursor resets and stale-result protection. The advanced sheet stages account, category and date changes until Apply. Applied chips support individual clearing, and totals show their scope. Host verification passed 29 focused tests and all 666 Flutter tests, plus analysis, Dart formatting and Git whitespace checks.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
