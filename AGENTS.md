@@ -20,7 +20,7 @@ Plan complex changes first. Divide implementation into numbered sub-steps within
 
 After each completed sub-step or material change, update CURRENT_STATE.md with scope, files, actual evidence by environment (host, emulator, physical), blockers, approvals and exact next action. Update DECISIONS.md for decision changes and AI_HANDOFF.md for architecture or understanding changes. Reconcile roadmap, development log and coverage matrix where applicable. Review scope and create separate appropriate local checkpoints under sections 10–11. Never claim a check without evidence. Use Git history to resolve a document's own commit ID.
 
-Keep a short recovery note in CURRENT_STATE.md as work proceeds. Before stopping, record unfinished changes and paths, interrupted tests, unresolved errors and safe recovery steps, even when blocked. Preserve unrelated work and historical evidence. Never perform destructive migrations, push or publish without explicit authorization.
+During long tasks, update a recovery note in CURRENT_STATE.md when starting, after each meaningful implementation change or test batch, before long runs and whenever blocked or switching scope. Record the active task ID, starting commit, progress, changed paths, completed checks and results, running or interrupted checks, blockers and exact next action. Mark unknown outcomes unverified and update the note as runs finish. Do not wait until session end. Before stopping, record unfinished changes and paths, interrupted tests, unresolved errors and safe recovery steps, even when blocked. Preserve unrelated work and historical evidence. Never perform destructive migrations, push or publish without explicit authorization.
 
 ## 1. Project overview
 
@@ -148,6 +148,7 @@ Use unit, widget, integration, provider, and SQLite-backed tests where appropria
 1. Implement the approved scope and add meaningful automated coverage for its applicable acceptance criteria.
 2. From `life_saarthi_app/`, run focused tests and the complete `flutter test --no-pub` regression suite. Run relevant host-supported integration suites, including Firestore security tests when rules or sync contracts are affected.
 3. Run `dart format` on changed Dart files, `flutter analyze --no-pub`, and `git diff --check`.
+   Record formatting scope separately for changed files and the whole tree. Include command, paths, outcome and outstanding failures. A scoped pass cannot clear a whole-tree failure.
 4. Review security, performance, data integrity, session isolation, and disposal of resources.
 5. After host checks pass, create a local implementation checkpoint and record the actual results.
 6. Keep physical verification pending at the parent roadmap step. Continue through the next approved sub-step without requesting physical Android testing.

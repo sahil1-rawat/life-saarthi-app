@@ -1,6 +1,6 @@
 # Life Saarthi decision register
 
-Dates indicate evidence or recording dates. Original approval dates are unspecified. Proposed requires owner approval. Approved permits only the stated scope. Implemented describes existing code and leaves verification to [current state](CURRENT_STATE.md). Superseded entries remain for history. When replacing a decision, link its successor and record the change date.
+Dates indicate evidence or recording dates. Original approval dates are unspecified. Proposed requires owner approval. Approved applies only to its recorded scope. Implemented describes existing code and leaves verification to [current state](CURRENT_STATE.md). Superseded entries remain for history. When replacing a decision, link its successor and record the change date.
 
 | ID | Date | Status | Context | Selected approach and reason | Constraints and references |
 |---|---|---|---|---|---|
@@ -12,6 +12,18 @@ Dates indicate evidence or recording dates. Original approval dates are unspecif
 | D06 | 2026-12-13 | Implemented | Refresh moved cards and tab changes lost state | Retain visited tabs and same-scope data, publish complete aggregates and limit rebuilds to reduce flicker | Pause hidden timers, isolate sessions and profile memory. See [shell](../life_saarthi_app/lib/app/app_shell.dart), [rendering](RENDERING_STABILITY_AUDIT.md) and [performance protocol](FINANCE_PERFORMANCE_9_24.md). |
 | D07 | 2026-12-14 | Approved | Small screens and keyboards can hide actions | Reuse themed controls, scrollable forms and inset-aware boundaries to keep actions reachable | Verify both themes, 2× text, touch targets and orientation. See [policy](../AGENTS.md) and [coverage](TEST_COVERAGE_MATRIX.md). |
 | D08 | 2026-12-14 | Approved | Repeated device runs and concurrent heavy tests burden QA | Verify each sub-step serially and consolidate physical checks for 9.17–9.24 to preserve comparable evidence | Separate local checkpoints. Stable closure awaits [device results](QA_ANDROID_9_24.md) under the [roadmap](ROADMAP.md). |
+
+## Design and delivery status
+
+| Stage | Required evidence |
+|---|---|
+| Proposed design | Preferences or a draft awaiting owner review |
+| Owner-approved design | Recorded owner acceptance of a specific design and scope |
+| Authorized implementation | Explicit permission to implement identified changes. Design acceptance alone is insufficient. |
+| Implemented functionality | Source changes traceable to a revision |
+| Verified functionality | Recorded checks against that revision, separated by host, emulator and physical device with remaining gaps |
+
+Record approvals and implementation scope independently. D09 remains proposed. The [corrective queue](ROADMAP.md#corrective-tasks) likewise grants no implementation permission.
 
 ## D09
 

@@ -930,6 +930,14 @@ The audit resumed from `d28cbfdba0a48080577774eb0055fa314f23ab4a`. The correctiv
 
 Serial Flutter regression passed 725 cases, including the original 721 and the existing AuthGate and SQLite-backed Finance integrations. The final focused run passed 47 cases. The explicit SQLite benchmark passed all three sizes. The isolated demo Firestore rules suite passed 28 cases and both Python tests passed. Analysis, formatting and Git whitespace checks passed. The emulator recordings show that a 37-pixel card shift and the balance flash are gone for the captured refresh. In the matched host sample, one ordinary Home clock tick went from one scroll-widget rebuild to zero. See the [rendering stability audit](RENDERING_STABILITY_AUDIT.md) for screen-level findings, isolated emulator evidence and verification boundaries. Physical Android verification of all 19 cases remains pending under 9.24.04.
 
+## Continuity corrections - 2026-12-14
+
+Starting documentation checkpoint `8217dc5532a26a5f09e9d83cbf0c2d5916d175fe`. The [root guide](../README.md), [session protocol](../AGENTS.md), [handoff](AI_HANDOFF.md), [state](CURRENT_STATE.md), [decisions](DECISIONS.md) and [roadmap](ROADMAP.md#corrective-tasks) cover onboarding, recovery and independent QA-C01 through QA-C07 identifiers. The [9.24 checklist](QA_ANDROID_9_24.md#physical-qa-candidate) owns the pending candidate record. Prior APKs are historical. All 19 device cases remain pending.
+
+The [coverage matrix](TEST_COVERAGE_MATRIX.md#qa-c07-reconciliation-pending) preserves the unresolved integration count difference and whole-tree formatting failure. No application tests, build or physical checks were run for documentation. QA-C01 requires explicit approval.
+
+Read-only continuity audit checked 218 relative links across 16 Markdown files, 17 index commit references, the seven corrective IDs, approval boundaries, the pending candidate fields and TC-01 through TC-19. All resolved as expected. Git whitespace passed on tracked edits. Review found no exposed credentials in the documentation changes. The application revision remains `d8a2062`.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

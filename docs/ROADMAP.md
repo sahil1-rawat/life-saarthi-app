@@ -4,6 +4,39 @@
 
 Each approved sub-step closes with host verification and a local implementation checkpoint. Physical Android QA happens once per major roadmap step, after implementation and automated integration checks. See the [QA workflow](../AGENTS.md#10-testing-standards) and [app-wide coverage matrix](TEST_COVERAGE_MATRIX.md).
 
+## Corrective tasks
+
+These independent identifiers organize future work only. Each requires explicit implementation or investigation authorization. Preserve 9.24.04 exclusively for consolidated physical Android QA and closure. See [defect evidence](PRE_REDESIGN_QA_AUDIT.md) and [current state](CURRENT_STATE.md).
+
+| ID | Scope and expected evidence |
+|---|---|
+| QA-C01 | Task mutation StateError during session shutdown. Verify committed writes survive disposal without stale publication. |
+| QA-C02 | Insights failed reads. Distinguish errors from empty results and verify read-only retry. |
+| QA-C03 | Whole-tree Dart formatting correction. Limit edits to the two identified Tasks tests and verify the full tree. |
+| QA-C04 | Retained-tab memory investigation. Compare matched heap snapshots across full teardown. |
+| QA-C05 | Startup performance investigation. Separate online and offline cold launches. |
+| QA-C06 | Rendering performance investigation. Measure frame timing and refresh stability under matched conditions. |
+| QA-C07 | Comprehensive regression verification. Reconcile integration counts by suite and record formatting scopes separately. |
+
+Then finalize the proposed UI with the owner, implement only authorized changes, repeat applicable checks and verify a [final APK](QA_ANDROID_9_24.md#physical-qa-candidate) before physical QA.
+
+## Historical milestone index
+
+Use the [development log](DEVELOPMENT_LOG.md) for original evidence. Commit references identify representative changes.
+
+| Milestone or area | Evidence |
+|---|---|
+| Flutter, dashboard, Tasks MVP and Insights | `aa59e4d`, `c15103c`, `0c2533c`, `2013590` |
+| Authentication, offline task sync, incremental sync and bulk actions | `b1dbb28`, `7f819fd`, `7963304`, `574616c` |
+| Finance models, money, SQLite v6 and accounts | `1cdc8c3`, `d66dd32`, `72d0008`, `d6a55ad` |
+| 9.14 through 9.16 | Account UI, categories and transaction repository. See [9.15](QA_ANDROID_9_15.md) and [9.16](QA_ANDROID_9_16.md) device history. |
+| 9.17 through 9.20 | Transaction UI, transfers, recovery (v7) and budgets (v8) |
+| 9.21 through 9.23 | Reports, analytics and virtual savings (v9) |
+| 9.24.01 through 9.24.03 | Integration `922260d`, performance `0131eac` and host gate `d28cbfd` |
+| Subsequent work | [Rendering fixes](RENDERING_STABILITY_AUDIT.md) `d8a2062` and [audit](PRE_REDESIGN_QA_AUDIT.md) `13e7fb0` |
+
+Physical verification for 9.17 onward remains pending.
+
 ## Active development milestone
 
 Physical Android verification for 9.17–9.24 is pending at the combined 9.24 gate by explicit authorization. Each numbered sub-step requires host verification and a separate local checkpoint. Earlier device results and checksum limitations remain recorded.

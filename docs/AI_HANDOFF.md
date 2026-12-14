@@ -2,7 +2,7 @@
 
 Life Saarthi is an offline-first personal life manager growing toward a LifeOS. The 2027 résumé goal is production-quality engineering demonstrated through recoverable data, accessible workflows, measured performance, reproducible tests and explainable decisions. Production readiness still requires release and device evidence.
 
-Start with [repository policy](../AGENTS.md), [working state](CURRENT_STATE.md) and [decision status](DECISIONS.md). Use [roadmap](ROADMAP.md) for scope, [development log](DEVELOPMENT_LOG.md) and Git for chronology, [coverage matrix](TEST_COVERAGE_MATRIX.md) for gaps and [Android checklist](QA_ANDROID_9_24.md) for physical results. The [app README](../life_saarthi_app/README.md) is introductory. There is no root README at this baseline. Verify the checkout before relying on any snapshot. A new workstation needs the repository including local checkpoints or an authorized transfer of them.
+Start with [repository policy](../AGENTS.md), [working state](CURRENT_STATE.md) and [decision status](DECISIONS.md). Use [roadmap](ROADMAP.md) for scope, [development log](DEVELOPMENT_LOG.md) and Git for chronology, [coverage matrix](TEST_COVERAGE_MATRIX.md) for gaps and [Android checklist](QA_ANDROID_9_24.md) for physical results. The [app README](../life_saarthi_app/README.md) is introductory. The [root README](../README.md) covers initial setup. Verify the checkout before relying on any snapshot. A new workstation needs the repository including local checkpoints or an authorized transfer of them.
 
 ## Source tour
 
@@ -19,6 +19,37 @@ Paths below start in [life_saarthi_app/lib](../life_saarthi_app/lib). See [pubsp
 ## Ledger invariants
 
 Use [MoneyUtils](../life_saarthi_app/lib/features/finance/utils/money_utils.dart) for integer paise, absolute single-value limit 9,007,199,254,740,991. Keep wide aggregates exact with BigInt and validate before narrowing. Never use floating point. Opening balance seeds the account. Add effective income and inbound transfers, subtract effective expenses and outbound transfers. Transfers cancel across accounts and stay outside income and expenses. Savings allocations are virtual. Lock opening amount and date once history exists. Enforce constraints in repositories and transact related writes together. Use [FinanceDateUtils](../life_saarthi_app/lib/features/finance/utils/finance_date_utils.dart) for calendar days and UTC for timestamps.
+
+## Workstation preflight
+
+From the repository root, inspect the current machine before setup. These PowerShell checks are for discovery. Skip unavailable commands, report missing tools and avoid automatic installs, configuration changes, downloads or device launches. Some SDK commands initialize caches or start adb. If that is unsuitable, inspect existing records and mark runtime values unknown. Keep device IDs, account details and private paths out of shared results.
+
+```powershell
+git status -sb
+git log -3 --oneline
+git diff --stat
+git diff --cached --stat
+Get-Command flutter,dart,java,adb,emulator,python,node,npm,firebase -ErrorAction SilentlyContinue
+Get-Item Env:JAVA_HOME,Env:ANDROID_HOME,Env:ANDROID_SDK_ROOT,Env:GRADLE_USER_HOME,Env:PUB_CACHE,Env:VIRTUAL_ENV -ErrorAction SilentlyContinue
+flutter --version
+dart --version
+java -version
+flutter doctor -v
+Select-String distributionUrl life_saarthi_app/android/gradle/wrapper/gradle-wrapper.properties
+Select-String 'com.android.application' life_saarthi_app/android/settings.gradle.kts
+python --version
+python -m pip --version
+python -m pip show fastapi
+node --version
+npm --version
+firebase --version
+adb devices
+emulator -list-avds
+Get-PSDrive -PSProvider FileSystem | Select-Object Name,Free
+Get-CimInstance Win32_OperatingSystem | Select-Object FreePhysicalMemory,TotalVisibleMemorySize
+```
+
+Compare the JDK and Android SDK selected by Flutter with shell paths. Check installed SDK platforms and build tools, Python environment and package location, connected device state and available virtual devices. Disk free space is in bytes and physical memory in KiB. Check both project and cache volumes before heavy work. At the continuity review the wrapper requested Gradle 8.14 and settings declared Android Gradle Plugin 8.11.1. These are repository declarations only. Verify each checkout and record only observed values with date and scope.
 
 ## Workstation and verification
 

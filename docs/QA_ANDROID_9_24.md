@@ -2,11 +2,34 @@
 
 All cases are pending physical Android verification. Record the device and Android version, build identity, navigation mode, and each result as Pass, Fail, Skipped, or Pending. Use disposable QA accounts and an authorized isolated authentication setup. Screenshots and checks from the SDK 36 emulator are host evidence.
 
-Use the [verified Step 9.24 release APK](DEVELOPMENT_LOG.md#92403--host-gate-and-final-qa-apk). For an upgrade, use an existing disposable installation with the same signer and known Tasks, Finance account and category, and a transaction. Record those values first. Prepare two active accounts such as Bank and Wallet. Set aside a distinct expense category for boundary checks. Where there is no compatible older fixture, record the upgrade as pending and test fresh installation separately. Avoid downgrading an installation with migrated data.
+## Physical QA candidate
 
-- Candidate file `life_saarthi_app/build/qa-finance-roadmap/9.24-release.apk`
+**Pending. No APK is selected for 9.24.04.** This table is the sole authority for the current physical QA build. Populate it only after the corrective work, owner review, authorized UI implementation and regression checks are complete. Verify the built file, manifest and signer against the recorded revision before installation.
+
+| Field | Current value |
+|---|---|
+| Implementation checkpoint (full Git SHA) | Pending |
+| Repository-relative APK path | Pending |
+| APK SHA-256 | Pending |
+| Version name and build number | Pending |
+| Signing certificate identity or SHA-256 fingerprint | Pending |
+| Build date | Pending |
+| Host verification date | Pending |
+| Physical QA status | All 19 cases pending |
+
+When replacing a candidate, archive its identity and outcomes in the [development log](DEVELOPMENT_LOG.md). Bind device results to the exact APK digest. Never carry results forward to another build.
+
+## Historical builds
+
+The [9.24.03 record](DEVELOPMENT_LOG.md#92403--host-gate-and-final-qa-apk) below and the subsequent [pre-redesign build](PRE_REDESIGN_QA_AUDIT.md) are historical evidence only.
+
+- Historical 9.24.03 file `life_saarthi_app/build/qa-finance-roadmap/9.24-release.apk`
 - Host SHA-256 `913611A4243A75C546ECEACC5D791D94B36114543CEC0770C1940EECAA3FB6AC`
 - `com.lifesaarthi.app` version `1.0.0+1`, with the existing local Android Debug QA signer
+
+## Physical checks
+
+For an upgrade, use an existing disposable installation with the same signer and known Tasks, Finance account and category, and a transaction. Record those values first. Prepare two active accounts such as Bank and Wallet. Set aside a distinct expense category for boundary checks. Where there is no compatible older fixture, record the upgrade as pending and test fresh installation separately. Avoid downgrading an installation with migrated data.
 
 | Case | Testing steps | Expected result |
 |---|---|---|

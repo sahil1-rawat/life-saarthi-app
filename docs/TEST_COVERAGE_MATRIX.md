@@ -85,6 +85,12 @@ Step 9.24.02 adds the [performance audit](FINANCE_PERFORMANCE_9_24.md) with exac
 
 Step 9.24.03 passed all 721 Flutter regression cases, 16 focused integration cases including 15 SQLite Finance cases and one AuthGate case, 28 isolated Firestore rules cases, and two Python backend cases. Three explicit SQLite performance cases passed in 9.24.02. No cases were skipped in these completed runs. The interrupted parallel Flutter attempt is recorded separately from the successful serial run. Verified emulator evidence includes seven Finance screens and the final signed APK opening to sign-in with connectivity disabled. See the [release record](DEVELOPMENT_LOG.md#92403--host-gate-and-final-qa-apk) and the [19 pending physical cases](QA_ANDROID_9_24.md).
 
+### QA-C07 reconciliation pending
+
+The 9.24.03 focused run above reports 16 integrations (15 SQLite Finance and one AuthGate). The later [audit](PRE_REDESIGN_QA_AUDIT.md) reports 15 combined within 725 Flutter tests. Keep both historical records. During the next full run record revision, commands, discovered test names per suite, skips and overlap with the regression suite. Compare focused and included counts without adding overlapping cases. Leave any unexplained historical difference open.
+
+Formatting of 52 changed Dart files passed at 9.24.03. The later whole-tree check failed on two Tasks tests out of 245 files. QA-C03 remains open until a successful whole-tree rerun with recorded scope.
+
 ### Post-9.24.03 rendering stability
 
 | Area | Host evidence | Remaining gap |
