@@ -256,4 +256,80 @@ void main() {
       await other.close();
     },
   );
+
+  test(
+    'a new task operation is rejected once sign-out begins while accepted work drains',
+    () async {
+      final session = await openSession('task-boundary-owner');
+      final repository = session.container.read(taskRepositoryProvider);
+
+      final task = _createTask('boundary-A');
+      await repository.insertTask(task);
+      await session.container.read(taskNotifierProvider.future);
+
+      // Hold the writer so the sign-out stays open and draining.
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final held = session.databaseService.runOperation(
+        (db) => db.transaction((_) async {
+          entered.complete();
+          await release.future;
+        }),
+      );
+      await entered.future;
+
+      // An update accepted before shutdown begins.
+      final update = repository.updateTask(
+        task.copyWith(title: 'Boundary update'),
+      );
+      for (var turn = 0; turn < 5; turn++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      // Sign-out begins: operation admission closes at this boundary,
+      // synchronously, before any async shutdown work.
+      final closing = session.close();
+      expect(session.isClosed, isTrue);
+
+      // Genuinely new operations cannot be accepted once shutdown begins,
+      // even while the database is still open and draining accepted work.
+      await expectLater(
+        repository.insertTask(_createTask('boundary-late')),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'Database session is closed.',
+          ),
+        ),
+      );
+      await expectLater(
+        repository.getTasks(),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'Database session is closed.',
+          ),
+        ),
+      );
+
+      // The accepted update still drains and commits during the drain.
+      release.complete();
+      await update;
+      await closing;
+      await held;
+
+      // The drained update committed exactly once and the late operations
+      // left nothing behind.
+      final reopened = await openSession('task-boundary-owner');
+      final saved = await reopened.container
+          .read(taskRepositoryProvider)
+          .getTasks();
+      expect(saved, hasLength(1));
+      expect(saved.single.id, 'boundary-A');
+      expect(saved.single.title, 'Boundary update');
+      await reopened.close();
+    },
+  );
 }
