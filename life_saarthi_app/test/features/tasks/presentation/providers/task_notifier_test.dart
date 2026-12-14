@@ -480,5 +480,123 @@ void main() {
       final saved = await repository.getTasks();
       expect(saved.map((item) => item.id).toList(), ['A']);
     });
+
+    test(
+      'genuine repository failure during disposal reaches the caller without StateError',
+      () async {
+        final session = createSession();
+        final repository = session.repository;
+        final container = session.container;
+
+        final task = createTask(id: 'A');
+        await repository.insertTask(task);
+        await container.read(taskNotifierProvider.future);
+
+        final writeGate = Completer<void>();
+        repository.updateTaskGate = writeGate;
+
+        final toggle = container
+            .read(taskNotifierProvider.notifier)
+            .toggleTask(task);
+
+        // Let the accepted write reach the paused repository call.
+        await Future<void>.delayed(Duration.zero);
+
+        // Sign-out disposes the session container while the write is in flight.
+        container.dispose();
+
+        // The database then fails the write at commit time. The caller must
+        // receive the genuine repository error, never a disposed-state
+        // StateError, and the task must remain unchanged.
+        repository.failGatedWrites = true;
+        writeGate.complete();
+
+        await expectLater(toggle, throwsA(isA<Exception>()));
+
+        final saved = await repository.getTasks();
+        expect(saved.single.status, TaskStatus.pending);
+        expect(saved.single.completedAt, isNull);
+      },
+    );
+
+    test(
+      'failed toggle while mounted resets the mutation flag and preserves state',
+      () async {
+        final session = createSession();
+        final repository = session.repository;
+        final container = session.container;
+
+        final task = createTask(id: 'A');
+        await repository.insertTask(task);
+        await container.read(taskNotifierProvider.future);
+
+        repository.shouldFailUpdate = true;
+
+        await expectLater(
+          container.read(taskNotifierProvider.notifier).toggleTask(task),
+          throwsA(isA<Exception>()),
+        );
+
+        // The live-session finally clause must still reset the per-task
+        // mutation flag so a later retry is not blocked.
+        expect(container.read(taskMutationProvider('A')), isFalse);
+
+        // Published state and persistence both keep the original task.
+        expect(container.read(taskNotifierProvider).hasError, isFalse);
+        expect(
+          container.read(taskNotifierProvider).requireValue.single.status,
+          TaskStatus.pending,
+        );
+
+        final saved = await repository.getTasks();
+        expect(saved.single.status, TaskStatus.pending);
+      },
+    );
+
+    test(
+      'a disposed session write cannot leak into a replacement session',
+      () async {
+        final previous = createSession();
+        final previousRepository = previous.repository;
+
+        final task = createTask(id: 'A');
+        await previousRepository.insertTask(task);
+        await previous.container.read(taskNotifierProvider.future);
+
+        final writeGate = Completer<void>();
+        previousRepository.updateTaskGate = writeGate;
+
+        final toggle = previous.container
+            .read(taskNotifierProvider.notifier)
+            .toggleTask(task);
+
+        await Future<void>.delayed(Duration.zero);
+
+        // Sign-out disposes the first session container.
+        previous.container.dispose();
+
+        // A replacement session signs in with its own container and storage.
+        final replacement = createSession();
+        await replacement.repository.insertTask(createTask(id: 'B'));
+        final replacementTasks = await replacement.container.read(
+          taskNotifierProvider.future,
+        );
+
+        // The replacement session is unaffected by the disposed session.
+        expect(replacementTasks.map((item) => item.id).toList(), ['B']);
+
+        // Release the old session's write; it commits only in the old storage.
+        writeGate.complete();
+        await expectLater(toggle, completes);
+
+        final oldSaved = await previousRepository.getTasks();
+        expect(oldSaved.single.status, TaskStatus.completed);
+
+        final replacementSaved = await replacement.repository.getTasks();
+        expect(replacementSaved.map((item) => item.id).toList(), ['B']);
+
+        replacement.container.dispose();
+      },
+    );
   });
 }

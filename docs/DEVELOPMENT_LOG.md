@@ -956,6 +956,32 @@ Review confirmed no new security surface (the guard removes a crash vector), one
 
 Scope boundaries: Firestore rules, sync contracts, schema and dependencies are unchanged, so the Firestore emulator and Python suites were not run for this fix. Physical Android verification is unaffected and remains pending at the 9.24 gate. QA-C02, QA-C03 and D09 remain unauthorized.
 
+## QA-C01 acceptance verification — full sign-out path (2026-12-14)
+
+The QA-C01 checkpoint was reviewed against the original acceptance criteria. The pre-redesign audit required the fix to "exercise the complete sign-out path"; the four original regressions disposed a bare `ProviderContainer` with a fake repository only. This verification round closed that gap with test-only changes — no application source was modified.
+
+Added coverage:
+
+- `FakeTaskRepository` gained `shouldFailUpdate` (pre-gate failure, mirroring insert) and `failGatedWrites` (post-gate failure simulating a commit-time database error).
+- Three new `TaskNotifier` shutdown-safety regressions: a genuine repository failure during disposal reaches the caller without a `StateError`; a failed toggle while mounted resets the per-task mutation flag and preserves state; a disposed session write cannot leak into a replacement session.
+- New `test/core/session/task_session_shutdown_test.dart` with two real `UserSession` integration tests (stubbed Firebase auth boundary, real SQLite via FFI): an accepted-but-uncommitted update during a complete `session.close()` with a held writer fails with the genuine `database_closed` error — never a `StateError` — close completes normally, the closed session rejects new operations with `StateError('Database session is closed.')`, the row stays unchanged, and another user's session sees only its own storage. A committed update survives sign-out, reopens for its owner with the notifier view and a pending outbox upsert, and stays isolated from another user.
+
+A temporary probe (deleted after use) established deterministic host behavior: five identical runs reported `update=ERROR SqfliteDatabaseException(database_closed)`, `close=CLOSED`, and an unchanged row.
+
+**Finding — pre-existing, recorded, not fixed:** `TaskRepository` accesses `_databaseService.database` directly instead of `DatabaseService.runOperation()` (AGENTS.md §5; the Finance repositories comply through the `isSessionClosing` callback plus `_runOperation` pattern). Consequence: task writes are not drain-tracked at close; an in-flight uncommitted write is aborted with a genuine error rather than drained. No `StateError` reaches the caller and no corruption was observed. Five sibling Tasks components share the bypass (`TaskSyncQueueRepository`, `TaskCloudApplyRepository`, `TaskConflictResolutionRepository`, `TaskSyncConflictRepository`, `TaskDeltaPullService`; `TaskBulkRepository` has its own close-drain layer). All are recorded as investigation-only findings; none may change without further authorization.
+
+Owner-approved follow-up: **QA-C01.02** — bring `TaskRepository` under the `runOperation()` lifecycle contract. The plan was accepted on 2026-12-14 with twelve mandatory conditions; implementation begins after this checkpoint.
+
+Verification results (host, Windows workstation):
+
+- Focused run: 24/24 passed (22 notifier cases plus 2 session integration cases).
+- Full serial `flutter test --no-pub --concurrency=1`: **734/734 passed** (729 plus the five new cases), zero failures. Log: `life_saarthi_app/build/qa_c01_verification_full_regression.log`.
+- `flutter analyze --no-pub`: clean (one unused import found and removed in the new test).
+- Explicit source-tree formatting (`dart format --output=none --set-exit-if-changed lib test`): 246 files; only the two known QA-C03 files changed; all four touched test files clean.
+- Python backend suite rerun on the local venv: 2/2 OK (0.215 s). The stray `__pycache__` artifact from the run was removed; the tracked `main.cpython-314.pyc` was left untouched.
+- Firestore emulator: not applicable and blocked — rules and sync contracts are unchanged; `firebase-tools` is absent system-wide and the harness `node_modules` are not installed; installing the toolchain is a network operation requiring separate authorization. The new session tests keep automatic sync paused and issue no Firestore calls.
+- `git diff --check` and `git diff --cached --check`: passed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

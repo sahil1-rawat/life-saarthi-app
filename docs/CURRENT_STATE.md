@@ -2,7 +2,26 @@
 
 **Step 9.24.04 remains open.** [Roadmap](ROADMAP.md) implementation through 9.24.03 passed the host gate. Post-gate rendering fixes are host-verified. No stable closure or redesign approval. Only continuity documentation was authorized.
 
-**Next action** — QA-C01 (Tasks shutdown fix) was **authorized, completed and locally checkpointed on 2026-12-14**. See the completion note below. QA-C02, QA-C03 and D09 remain unauthorized. No push or publish without separate approval.
+**Next action** — QA-C01 acceptance verification is **complete and locally checkpointed on 2026-12-14** (734/734 host regression; complete sign-out path covered). Owner-approved corrective sub-step **QA-C01.02** (TaskRepository `runOperation()` draining) is **in progress**; see the notes below. QA-C02, QA-C03 and D09 remain unauthorized. No push or publish without separate approval.
+
+## Recovery note — QA-C01 acceptance verification (completed 2026-12-14)
+
+- **Active task:** QA-C01 follow-up — verify the checkpoint against all original acceptance criteria: complete authenticated session shutdown, replacement-session isolation, genuine repository failure during shutdown, accepted-operation draining with committed-write preservation, and applicable SQLite/Firestore/Python verification.
+- **Starting point:** QA-C01 checkpoint `9811dfc8fa216f064b65b046d92126dad30fc8d4`; reporting-policy checkpoint `62766ea3333a96657ae4e46a0d253449dacb84f6`.
+- **Gap found:** the audit requires exercising the **complete sign-out path**; the four original regressions disposed a bare `ProviderContainer` with a fake repository only.
+- **Added this round (tests only; no application source changed):**
+  - `fake_task_repository.dart`: `shouldFailUpdate` (pre-gate failure, mirrors insert) and `failGatedWrites` (post-gate failure simulating a commit-time database error).
+  - `task_notifier_test.dart` QA-C01 group +3: genuine repository failure during disposal reaches the caller without StateError; failed toggle while mounted resets the mutation flag and preserves state; a disposed session write cannot leak into a replacement session.
+  - New `test/core/session/task_session_shutdown_test.dart` +2: real `UserSession.close()` (stubbed Firebase auth boundary, real SQLite) with a held writer — an accepted-but-uncommitted update fails with the genuine `database_closed` error (never a StateError), close completes, the closed session rejects new operations, the row is unchanged, and another user sees only their own storage; a committed update survives sign-out, reopens for its owner with its pending outbox upsert, and stays isolated from another user.
+- **Probe evidence (deleted after use):** a temporary probe ran the shutdown scenario 5 times with identical outcomes — `update=ERROR SqfliteDatabaseException(database_closed)`, `close=CLOSED`, row unchanged — establishing deterministic host behavior before writing final assertions.
+- **Finding (pre-existing, out of QA-C01 scope):** `TaskRepository` accesses `_databaseService.database` directly instead of using `DatabaseService.runOperation` (AGENTS.md §5 convention; Finance repositories comply). Consequence: task writes are not counted for operation draining at close; an in-flight uncommitted task write is aborted by database close with a genuine error rather than drained. No StateError reaches the caller. Recommend a separately approved follow-up.
+- **Completed checks this round:** focused run **24/24 passed** (22 notifier + 2 session integration); `dart format` clean on all four touched test files; `flutter analyze --no-pub` clean (one unused import found and removed); Python backend suite rerun on the local venv — **2/2 OK** (0.215 s).
+- **Firestore emulator:** not applicable and not run — rules and sync contracts unchanged; the environment lacks `firebase-tools` and the harness `node_modules`, and installing the toolchain is a network operation requiring separate authorization. The new session tests deliberately keep automatic sync paused, so they issue no Firestore calls.
+- **Running:** none. The full serial `flutter test --no-pub --concurrency=1` completed with **734/734 passed, zero failures** (729 + 5 new); log: `life_saarthi_app/build/qa_c01_verification_full_regression.log`.
+- **Blockers:** none.
+- **Completed (cont.):** explicit `lib` + `test` format check: 246 files, only the two known QA-C03 files changed. Python backend suite rerun: 2/2 OK (local venv); stray `__pycache__` artifact removed. Firestore emulator: not applicable and blocked (rules/sync unchanged; `firebase-tools` and harness `node_modules` absent; toolchain install needs separate authorization).
+- **Next action:** none for the verification round — its checkpoint is this commit. Proceed with approved QA-C01.02 below. No push or publish.
+- **Approved follow-up (IN PROGRESS):** **QA-C01.02** — bring `TaskRepository` under the `DatabaseService.runOperation()` lifecycle contract, mirroring the Finance `isSessionClosing` + `_runOperation` pattern; provider wiring via `userSessionLifecycleProvider`; drain-assertion flip in `task_session_shutdown_test.dart`; new boundary/drain/atomicity/callback/complete-sign-out tests. Approved 2026-12-14 with twelve mandatory conditions (focused + full regression after each sub-step; separate local checkpoints; final gitignored report). The five sibling Tasks components sharing the bypass remain investigation-only findings — no modification without further authorization.
 
 ## Completion note — QA-C01 (completed 2026-12-14)
 
@@ -20,6 +39,7 @@
 
 ## Evidence and checkpoints
 
+- QA-C01 acceptance-verification checkpoint (2026-12-14) — complete sign-out path covered; host 734/734; TaskRepository draining gap recorded and QA-C01.02 approved. Resolve its commit with `git log -1 --format=%H -- docs/CURRENT_STATE.md`.
 - QA-C01 checkpoint (2026-12-14) — TaskNotifier shutdown-safety fix with four regressions; host 729/729, analyzer clean, focused formatting clean. Resolve its commit with `git log -1 --format=%H -- docs/CURRENT_STATE.md`.
 - Implementation `d8a2062299c59e4d925fab7dfe93751d998ccc91`. SQLite v9. Continuity changes started at `8217dc5532a26a5f09e9d83cbf0c2d5916d175fe`. Earlier checkpoint `13e7fb0d99b5259a0340d4a3078107769d0153d6` added only the [pre-redesign audit](PRE_REDESIGN_QA_AUDIT.md). Resolve the latest continuity checkpoint with `git log -1 --format=%H -- docs/CURRENT_STATE.md`.
 - Recorded 2026-12-13 host results — 725 Flutter passes (audit reports 15 included integrations, versus 16 earlier focused cases, [QA-C07 reconciliation pending](TEST_COVERAGE_MATRIX.md#qa-c07-reconciliation-pending)), 3 SQLite benchmarks and 2 Python tests passed, zero analyzer issues. Whole-tree formatting failed on two Tasks tests after an earlier changed-file pass. Two separate probes confirmed defects.

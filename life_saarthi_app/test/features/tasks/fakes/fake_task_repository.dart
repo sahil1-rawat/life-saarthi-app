@@ -10,11 +10,23 @@ class FakeTaskRepository implements TaskRepository {
   final List<Task> _tasks;
   bool shouldFailInsert = false;
   bool shouldFailGetTasks = false;
+  bool shouldFailUpdate = false;
+
+  // When true, a write paused at one of the gates below throws after the
+  // gate completes. Used to simulate a genuine repository failure (for
+  // example a database error at commit time) while the write is in flight.
+  bool failGatedWrites = false;
 
   Completer<void>? getTasksGate;
   Completer<void>? insertTaskGate;
   Completer<void>? updateTaskGate;
   Completer<void>? deleteTaskGate;
+
+  void _checkGatedWriteResult() {
+    if (failGatedWrites) {
+      throw Exception('Database write failed during shutdown');
+    }
+  }
 
   @override
   Future<List<Task>> getTasks() async {
@@ -42,6 +54,7 @@ class FakeTaskRepository implements TaskRepository {
     final insertGate = insertTaskGate;
     if (insertGate != null) {
       await insertGate.future;
+      _checkGatedWriteResult();
     }
 
     final index = _tasks.indexWhere((item) => item.id == task.id);
@@ -55,9 +68,14 @@ class FakeTaskRepository implements TaskRepository {
 
   @override
   Future<void> updateTask(Task task) async {
+    if (shouldFailUpdate) {
+      throw Exception('Database update failed');
+    }
+
     final updateGate = updateTaskGate;
     if (updateGate != null) {
       await updateGate.future;
+      _checkGatedWriteResult();
     }
 
     final index = _tasks.indexWhere((item) => item.id == task.id);
@@ -72,6 +90,7 @@ class FakeTaskRepository implements TaskRepository {
     final deleteGate = deleteTaskGate;
     if (deleteGate != null) {
       await deleteGate.future;
+      _checkGatedWriteResult();
     }
 
     _tasks.removeWhere((task) => task.id == id);
