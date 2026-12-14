@@ -1,0 +1,24 @@
+# Life Saarthi decision register
+
+Dates indicate evidence or recording dates. Original approval dates are unspecified. Proposed requires owner approval. Approved permits only the stated scope. Implemented describes existing code and leaves verification to [current state](CURRENT_STATE.md). Superseded entries remain for history. When replacing a decision, link its successor and record the change date.
+
+| ID | Date | Status | Context | Selected approach and reason | Constraints and references |
+|---|---|---|---|---|---|
+| D01 | 2026-12-13 | Implemented | Multiple authenticated users share a device | Scope the container, SQLite and sync to each session to isolate data | Drain accepted operations and guard publication after disposal. See [session](../life_saarthi_app/lib/core/session/user_session.dart) and [shutdown defect](PRE_REDESIGN_QA_AUDIT.md). |
+| D02 | 2026-12-13 | Implemented | Offline edits and conflicting remote changes | Keep SQLite authoritative with transactional Tasks outbox, revisions, delta sync and retry to recover interrupted writes | Disable Firestore client persistence, enforce ownership in [rules](../life_saarthi_app/firestore.rules), preserve [sync](../life_saarthi_app/lib/features/tasks/data/services/task_sync_session.dart). Finance cloud sync awaits approval. |
+| D03 | 2026-12-13 | Implemented | Rounding and double counting corrupt totals | Use bounded integer paise and exact aggregates. Separate opening balances, transfers and virtual savings from income and expense | Validate limits and date boundaries. See [money utilities](../life_saarthi_app/lib/features/finance/utils/money_utils.dart) and [ledger contract](AI_HANDOFF.md#ledger-invariants). |
+| D04 | 2026-12-13 | Implemented | Upgrades and account edits can orphan history | Preserve v9 migrations, foreign keys, atomic writes and archive/restore to keep references valid | Lock opening amount and date after history. See [schema](../life_saarthi_app/lib/features/finance/data/database/finance_schema.dart) and [policy](../AGENTS.md). |
+| D05 | 2026-12-13 | Implemented | Startup can lack connectivity | Use API, Google NTP and device fallback without blocking startup to keep the app available | Preserve UTC instants and local calendar dates. See [time service](../life_saarthi_app/lib/core/services/time_service.dart) and [policy](../AGENTS.md). |
+| D06 | 2026-12-13 | Implemented | Refresh moved cards and tab changes lost state | Retain visited tabs and same-scope data, publish complete aggregates and limit rebuilds to reduce flicker | Pause hidden timers, isolate sessions and profile memory. See [shell](../life_saarthi_app/lib/app/app_shell.dart), [rendering](RENDERING_STABILITY_AUDIT.md) and [performance protocol](FINANCE_PERFORMANCE_9_24.md). |
+| D07 | 2026-12-14 | Approved | Small screens and keyboards can hide actions | Reuse themed controls, scrollable forms and inset-aware boundaries to keep actions reachable | Verify both themes, 2× text, touch targets and orientation. See [policy](../AGENTS.md) and [coverage](TEST_COVERAGE_MATRIX.md). |
+| D08 | 2026-12-14 | Approved | Repeated device runs and concurrent heavy tests burden QA | Verify each sub-step serially and consolidate physical checks for 9.17–9.24 to preserve comparable evidence | Separate local checkpoints. Stable closure awaits [device results](QA_ANDROID_9_24.md) under the [roadmap](ROADMAP.md). |
+
+## D09
+
+**2026-12-14 · Proposed · Premium Finance dashboard**
+
+The owner wants a balanced dashboard with quick account access and a compact monthly summary. The proposed default for new users is a manually moved account carousel without automatic rotation. Preserve existing List and Grid preferences. Use an icon-only layout selector with an accessible label and show layout names visually only inside the menu.
+
+Keep the selected account ID and scroll position stable. Use compact cards, an account details bottom sheet and direct Income, Expense, Transfer and History actions. Include monthly cash flow, budget overview and the latest three transactions. Preserve flicker-free rendering, responsive accessible controls and consistent light and dark themes.
+
+This direction awaits owner design review and explicit implementation approval. See the [existing accounts screen](../life_saarthi_app/lib/features/finance/presentation/screens/finance_accounts_screen.dart), [rendering constraints](RENDERING_STABILITY_AUDIT.md) and [work order](CURRENT_STATE.md).

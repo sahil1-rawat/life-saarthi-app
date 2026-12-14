@@ -1,5 +1,27 @@
 # Life Saarthi — Development Instructions
 
+## Mandatory session start
+
+Assume no conversational memory, regardless of assistant, account or workstation.
+
+1. Read this file in full.
+2. Read [current state](docs/CURRENT_STATE.md).
+3. Read [project handoff](docs/AI_HANDOFF.md).
+4. Read applicable [decisions](docs/DECISIONS.md), including their status.
+5. Inspect `git status -sb`, staged and unstaged diffs and recent commits.
+6. Read the relevant [roadmap](docs/ROADMAP.md), [development log](docs/DEVELOPMENT_LOG.md), QA reports and [coverage matrix](docs/TEST_COVERAGE_MATRIX.md).
+7. Identify the current task, approved boundaries and blockers.
+8. Check discrepancies against source, tests and history. Record uncertainty and resolve scope conflicts before editing.
+9. Resume only authorized work. A priority or proposal alone grants no approval.
+
+## Mandatory checkpoints and session end
+
+Plan complex changes first. Divide implementation into numbered sub-steps within approved roadmap numbering. For each, follow sections 10–15, preserve meaningful assertions and run applicable SQLite, Firestore and Python checks alongside focused and full Flutter regression. Run heavy jobs serially. Avoid redundant network calls and database work.
+
+After each completed sub-step or material change, update CURRENT_STATE.md with scope, files, actual evidence by environment (host, emulator, physical), blockers, approvals and exact next action. Update DECISIONS.md for decision changes and AI_HANDOFF.md for architecture or understanding changes. Reconcile roadmap, development log and coverage matrix where applicable. Review scope and create separate appropriate local checkpoints under sections 10–11. Never claim a check without evidence. Use Git history to resolve a document's own commit ID.
+
+Keep a short recovery note in CURRENT_STATE.md as work proceeds. Before stopping, record unfinished changes and paths, interrupted tests, unresolved errors and safe recovery steps, even when blocked. Preserve unrelated work and historical evidence. Never perform destructive migrations, push or publish without explicit authorization.
+
 ## 1. Project overview
 
 Life Saarthi is a personal life-management application intended to evolve into a comprehensive LifeOS.
