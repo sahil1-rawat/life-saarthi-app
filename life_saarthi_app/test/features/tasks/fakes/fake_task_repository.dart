@@ -12,6 +12,10 @@ class FakeTaskRepository implements TaskRepository {
   bool shouldFailGetTasks = false;
 
   Completer<void>? getTasksGate;
+  Completer<void>? insertTaskGate;
+  Completer<void>? updateTaskGate;
+  Completer<void>? deleteTaskGate;
+
   @override
   Future<List<Task>> getTasks() async {
     if (shouldFailGetTasks) {
@@ -34,6 +38,12 @@ class FakeTaskRepository implements TaskRepository {
     if (shouldFailInsert) {
       throw Exception('Database insert failed');
     }
+
+    final insertGate = insertTaskGate;
+    if (insertGate != null) {
+      await insertGate.future;
+    }
+
     final index = _tasks.indexWhere((item) => item.id == task.id);
 
     if (index == -1) {
@@ -45,6 +55,11 @@ class FakeTaskRepository implements TaskRepository {
 
   @override
   Future<void> updateTask(Task task) async {
+    final updateGate = updateTaskGate;
+    if (updateGate != null) {
+      await updateGate.future;
+    }
+
     final index = _tasks.indexWhere((item) => item.id == task.id);
 
     if (index != -1) {
@@ -54,6 +69,11 @@ class FakeTaskRepository implements TaskRepository {
 
   @override
   Future<void> deleteTask(String id) async {
+    final deleteGate = deleteTaskGate;
+    if (deleteGate != null) {
+      await deleteGate.future;
+    }
+
     _tasks.removeWhere((task) => task.id == id);
   }
 }

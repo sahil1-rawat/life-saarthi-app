@@ -123,6 +123,10 @@ class TaskNotifier extends AsyncNotifier<List<Task>> {
   Future<void> _addTask(Task task) async {
     await _repository.insertTask(task);
 
+    // The write committed. If the session was disposed while the write was
+    // in flight, stop before touching provider state (QA-C01).
+    if (!ref.mounted) return;
+
     final currentTasks = state.requireValue;
 
     _setTasks([...currentTasks, task]);
@@ -143,6 +147,10 @@ class TaskNotifier extends AsyncNotifier<List<Task>> {
     try {
       await _repository.updateTask(updatedTask);
 
+      // The write committed. If the session was disposed while the write was
+      // in flight, stop before touching provider state (QA-C01).
+      if (!ref.mounted) return;
+
       final currentTasks = state.requireValue;
 
       _setTasks(
@@ -151,7 +159,11 @@ class TaskNotifier extends AsyncNotifier<List<Task>> {
         }).toList(),
       );
     } finally {
-      mutationState.state = false;
+      // Only reset the mutation flag while the session is alive; the flag's
+      // element is disposed together with the container (QA-C01).
+      if (ref.mounted) {
+        mutationState.state = false;
+      }
     }
   }
 
@@ -174,6 +186,10 @@ class TaskNotifier extends AsyncNotifier<List<Task>> {
     try {
       await _repository.updateTask(updatedTask);
 
+      // The write committed. If the session was disposed while the write was
+      // in flight, stop before touching provider state (QA-C01).
+      if (!ref.mounted) return;
+
       final currentTasks = state.requireValue;
 
       _setTasks(
@@ -182,7 +198,11 @@ class TaskNotifier extends AsyncNotifier<List<Task>> {
         }).toList(),
       );
     } finally {
-      mutationState.state = false;
+      // Only reset the mutation flag while the session is alive; the flag's
+      // element is disposed together with the container (QA-C01).
+      if (ref.mounted) {
+        mutationState.state = false;
+      }
     }
   }
 
@@ -198,11 +218,19 @@ class TaskNotifier extends AsyncNotifier<List<Task>> {
     try {
       await _repository.deleteTask(id);
 
+      // The write committed. If the session was disposed while the write was
+      // in flight, stop before touching provider state (QA-C01).
+      if (!ref.mounted) return;
+
       final currentTasks = state.requireValue;
 
       _setTasks(currentTasks.where((task) => task.id != id).toList());
     } finally {
-      mutationState.state = false;
+      // Only reset the mutation flag while the session is alive; the flag's
+      // element is disposed together with the container (QA-C01).
+      if (ref.mounted) {
+        mutationState.state = false;
+      }
     }
   }
 }

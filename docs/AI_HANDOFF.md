@@ -87,4 +87,4 @@ Adapt the focused test to the change. Format only intended Dart paths with `dart
 
 ## Open risks
 
-Consult the [audit](PRE_REDESIGN_QA_AUDIT.md) for shutdown and Insights defects, formatting debt, Gradle warnings and startup uncertainty. Compare [SQLite measurements](FINANCE_PERFORMANCE_9_24.md) separately from [rendering evidence](RENDERING_STABILITY_AUDIT.md). Retained tabs trade memory for continuity. Measure full teardown before changing their lifetime. Keep device and emulator outcomes separate.
+Consult the [audit](PRE_REDESIGN_QA_AUDIT.md) for the Insights defect, formatting debt, Gradle warnings and startup uncertainty; the Tasks shutdown defect (QA-C01) is fixed and regression-covered on 2026-12-14 — see the [development log](DEVELOPMENT_LOG.md#qa-c01--tasknotifier-shutdown-safety-2026-12-14). Compare [SQLite measurements](FINANCE_PERFORMANCE_9_24.md) separately from [rendering evidence](RENDERING_STABILITY_AUDIT.md). Retained tabs trade memory for continuity. Measure full teardown before changing their lifetime. Keep device and emulator outcomes separate.

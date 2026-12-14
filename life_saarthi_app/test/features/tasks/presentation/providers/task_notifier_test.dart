@@ -352,4 +352,133 @@ void main() {
       expect(currentTasks().single.id, 'A');
     });
   });
+
+  // QA-C01: Task mutation shutdown safety.
+  //
+  // Each regression pauses an accepted repository write, disposes the
+  // session container mid-write to simulate sign-out, then releases the
+  // write. The committed row must survive in the repository, and the
+  // caller's Future must complete without a StateError. A post-disposal
+  // StateError means the notifier published state or reset the per-task
+  // mutation flag after the container was torn down.
+  group('TaskNotifier shutdown safety (QA-C01)', () {
+    ({FakeTaskRepository repository, ProviderContainer container})
+    createSession() {
+      final repository = FakeTaskRepository();
+      final container = ProviderContainer(
+        overrides: [taskRepositoryProvider.overrideWithValue(repository)],
+      );
+      return (repository: repository, container: container);
+    }
+
+    test('committed toggle survives disposal without caller error', () async {
+      final session = createSession();
+      final repository = session.repository;
+      final container = session.container;
+
+      final task = createTask(id: 'A');
+      await repository.insertTask(task);
+      await container.read(taskNotifierProvider.future);
+
+      final writeGate = Completer<void>();
+      repository.updateTaskGate = writeGate;
+
+      final toggle = container
+          .read(taskNotifierProvider.notifier)
+          .toggleTask(task);
+
+      // Let the accepted write reach the paused repository call.
+      await Future<void>.delayed(Duration.zero);
+
+      // Sign-out disposes the session container while the write is in flight.
+      container.dispose();
+
+      // Release the accepted write; the repository commits the completed task.
+      writeGate.complete();
+
+      // The caller must not receive a StateError: the write already committed.
+      await expectLater(toggle, completes);
+
+      // The committed write survives persistence.
+      final saved = await repository.getTasks();
+      expect(saved.single.status, TaskStatus.completed);
+      expect(saved.single.completedAt, isNotNull);
+    });
+
+    test('committed update survives disposal without caller error', () async {
+      final session = createSession();
+      final repository = session.repository;
+      final container = session.container;
+
+      final task = createTask(id: 'A');
+      await repository.insertTask(task);
+      await container.read(taskNotifierProvider.future);
+
+      final writeGate = Completer<void>();
+      repository.updateTaskGate = writeGate;
+
+      final updated = task.copyWith(title: 'Renamed before sign-out');
+      final update = container
+          .read(taskNotifierProvider.notifier)
+          .updateTask(updated);
+
+      await Future<void>.delayed(Duration.zero);
+      container.dispose();
+      writeGate.complete();
+
+      await expectLater(update, completes);
+
+      final saved = await repository.getTasks();
+      expect(saved.single.title, 'Renamed before sign-out');
+    });
+
+    test('committed delete survives disposal without caller error', () async {
+      final session = createSession();
+      final repository = session.repository;
+      final container = session.container;
+
+      await repository.insertTask(createTask(id: 'A'));
+      await repository.insertTask(createTask(id: 'B'));
+      await container.read(taskNotifierProvider.future);
+
+      final writeGate = Completer<void>();
+      repository.deleteTaskGate = writeGate;
+
+      final delete = container
+          .read(taskNotifierProvider.notifier)
+          .deleteTask('A');
+
+      await Future<void>.delayed(Duration.zero);
+      container.dispose();
+      writeGate.complete();
+
+      await expectLater(delete, completes);
+
+      final saved = await repository.getTasks();
+      expect(saved.map((item) => item.id).toList(), ['B']);
+    });
+
+    test('committed add survives disposal without caller error', () async {
+      final session = createSession();
+      final repository = session.repository;
+      final container = session.container;
+
+      await container.read(taskNotifierProvider.future);
+
+      final writeGate = Completer<void>();
+      repository.insertTaskGate = writeGate;
+
+      final task = createTask(id: 'A');
+      final add = container.read(taskNotifierProvider.notifier).addTask(task);
+
+      await Future<void>.delayed(Duration.zero);
+      container.dispose();
+      writeGate.complete();
+
+      await expectLater(add, completes);
+
+      final saved = await repository.getTasks();
+      expect(saved.map((item) => item.id).toList(), ['A']);
+    });
+  });
 }

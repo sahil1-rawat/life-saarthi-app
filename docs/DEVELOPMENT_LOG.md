@@ -938,6 +938,24 @@ The [coverage matrix](TEST_COVERAGE_MATRIX.md#qa-c07-reconciliation-pending) pre
 
 Read-only continuity audit checked 218 relative links across 16 Markdown files, 17 index commit references, the seven corrective IDs, approval boundaries, the pending candidate fields and TC-01 through TC-19. All resolved as expected. Git whitespace passed on tracked edits. Review found no exposed credentials in the documentation changes. The application revision remains `d8a2062`.
 
+## QA-C01 — TaskNotifier shutdown safety (2026-12-14)
+
+QA-C01 was owner-approved on 2026-12-14 and completed regression-first. The [audit](PRE_REDESIGN_QA_AUDIT.md) defect: a task mutation (add, update, toggle or delete) in flight while the session container was disposed during sign-out threw a `StateError`/`StateController ... after dispose` after the repository had already committed the row and outbox entry, surfacing to the user as a false write-failure error.
+
+The fix guards post-commit publication and mutation bookkeeping in all four [TaskNotifier](../life_saarthi_app/lib/features/tasks/presentation/providers/task_notifier.dart) mutation paths with `ref.mounted`, Riverpod's recommended check. Committed rows and outbox entries survive disposal; only the meaningless in-memory publication is skipped and the caller future completes without error. `runBulk` and `refreshTasks` already used equivalent guards. A repository-wide review confirmed the `mutationState` post-await pattern exists only in `TaskNotifier`; `TaskSyncController` and `AuthController` do not use it and were unchanged.
+
+Host verification on the Windows workstation:
+
+- Pre-fix focused run reproduced the defect — toggle/update/delete threw `StateController ... after dispose`, add threw `Cannot use the Ref ... after it has been disposed`; all 15 existing tests passed.
+- Post-fix focused run passed 19/19 (15 existing plus four new QA-C01 regressions). Each regression pauses a write through a new `FakeTaskRepository` gate, disposes the session container, releases the write, and asserts the caller future completes and the committed row persists.
+- Full serial regression `flutter test --no-pub --concurrency=1` passed **729/729** (725 baseline plus the four new cases) with zero failures. The first attempt was interrupted by a session restart near test 395 (395 passed, zero failed); its processes were terminated, IDE tooling left untouched, and the suite rerun to completion with a persistent log at `life_saarthi_app/build/qa_c01_full_regression.log`.
+- `flutter analyze --no-pub` found no issues. `dart format` on the three changed Dart files reported zero changes. `git diff --check` and `git diff --cached --check` passed.
+- Source-tree formatting (`dart format --output=none --set-exit-if-changed lib test`) covered 245 files and flagged only the two pre-existing QA-C03 files (`task_conflicts_screen_test.dart`, `task_sync_retry_button_test.dart`). A root-level `dart format .` additionally fails on broken paths inside `build/` emulator-harness artifacts; this environmental limitation is recorded separately from the QA-C03 source debt.
+
+Review confirmed no new security surface (the guard removes a crash vector), one boolean check per mutation with no new queries, API calls or Firestore operations, committed writes preserved before the guard, session-container-scoped `ref.mounted`, and no access to disposed providers.
+
+Scope boundaries: Firestore rules, sync contracts, schema and dependencies are unchanged, so the Firestore emulator and Python suites were not run for this fix. Physical Android verification is unaffected and remains pending at the 9.24 gate. QA-C02, QA-C03 and D09 remain unauthorized.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

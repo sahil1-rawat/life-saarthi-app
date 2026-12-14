@@ -10,7 +10,7 @@ These independent identifiers organize future work only. Each requires explicit 
 
 | ID | Scope and expected evidence |
 |---|---|
-| QA-C01 | Task mutation StateError during session shutdown. Verify committed writes survive disposal without stale publication. |
+| QA-C01 | **Completed 2026-12-14.** Task mutation StateError during session shutdown: post-commit `ref.mounted` guards keep committed writes surviving disposal without stale publication or caller error. Four regressions; full 729/729. See the [development log](DEVELOPMENT_LOG.md#qa-c01--tasknotifier-shutdown-safety-2026-12-14). |
 | QA-C02 | Insights failed reads. Distinguish errors from empty results and verify read-only retry. |
 | QA-C03 | Whole-tree Dart formatting correction. Limit edits to the two identified Tasks tests and verify the full tree. |
 | QA-C04 | Retained-tab memory investigation. Compare matched heap snapshots across full teardown. |
