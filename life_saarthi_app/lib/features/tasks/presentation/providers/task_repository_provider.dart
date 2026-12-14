@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/database_provider.dart';
+import '../../../../core/session/user_session_lifecycle.dart';
 import '../../data/repositories/task_repository.dart';
 
 // =========================================
@@ -54,8 +55,13 @@ final taskRepositoryProvider = Provider<TaskRepository>((ref) {
 
   final localChanges = ref.watch(taskLocalChangesProvider);
 
+  // Shutdown boundary: reject new operations once the session begins
+  // closing; DatabaseService drains operations accepted before that (QA-C01.02).
+  final lifecycle = ref.watch(userSessionLifecycleProvider);
+
   return TaskRepository(
     databaseService: databaseService,
     onLocalMutation: localChanges.notify,
+    isSessionClosing: () => lifecycle.isClosing,
   );
 });

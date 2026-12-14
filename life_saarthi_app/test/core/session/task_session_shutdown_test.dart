@@ -8,11 +8,12 @@ import 'dart:io';
 // stubbed at the platform layer, matching the Finance session lifecycle
 // harness; the session, container, repositories and database are real.
 //
-// Probe-verified host behavior (deterministic over 5 runs): a task write
-// accepted but not committed when the session closes is aborted by the
-// database close. The caller receives the genuine SqfliteDatabaseException
-// (database_closed), never a disposed-state StateError, the row stays
-// unchanged, and close completes normally.
+// Probe-verified host behavior before QA-C01.02 (deterministic over 5
+// runs): a task write accepted but not committed when the session closed
+// was aborted by the database close, because TaskRepository bypassed
+// DatabaseService.runOperation(). QA-C01.02 routes the repository through
+// runOperation(), so writes accepted before shutdown drain and commit
+// while the session closes; the caller never sees a StateError.
 // ignore: depend_on_referenced_packages
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -106,7 +107,7 @@ void main() {
   }
 
   test(
-    'an accepted task update during full sign-out reports a genuine database failure instead of a StateError',
+    'an accepted task update during full sign-out drains and commits',
     () async {
       final session = await openSession('task-shutdown-owner');
       final repository = session.container.read(taskRepositoryProvider);
@@ -140,8 +141,10 @@ void main() {
       final closing = session.close();
       release.complete();
 
-      // QA-C01 on the complete sign-out path: the caller must receive the
-      // genuine database failure, never a disposed-state StateError.
+      // QA-C01.02: the accepted write is drain-tracked through
+      // runOperation(), so it commits during shutdown instead of being
+      // aborted. A committed write must never report failure, and a
+      // disposed container must never surface as a StateError.
       Object? caught;
       var completed = false;
       try {
@@ -151,29 +154,10 @@ void main() {
         caught = error;
       }
 
-      expect(
-        completed,
-        isFalse,
-        reason:
-            'The uncommitted write must not '
-            'report success.',
-      );
-      expect(caught, isNotNull);
-      expect(
-        caught,
-        isNot(isA<StateError>()),
-        reason:
-            'QA-C01: a disposed container must never surface as a '
-            'StateError to the caller.',
-      );
-      expect(
-        caught.toString(),
-        contains('database_closed'),
-        reason: 'The genuine cause is the database closing during sign-out.',
-      );
+      expect(caught, isNull, reason: 'A drained write must commit cleanly.');
+      expect(completed, isTrue);
 
-      // The full sign-out path completes normally while the accepted hold
-      // operation drains.
+      // The full sign-out path completes only after the accepted work drains.
       await closing;
       await held;
 
@@ -189,15 +173,28 @@ void main() {
         ),
       );
 
-      // Data integrity: the aborted write changed nothing.
+      // Data integrity: the drained write committed exactly once.
       final reopened = await openSession('task-shutdown-owner');
       final savedTasks = await reopened.container
           .read(taskRepositoryProvider)
           .getTasks();
       expect(savedTasks, hasLength(1));
       expect(savedTasks.single.id, 'shutdown-A');
-      expect(savedTasks.single.title, 'Original title');
+      expect(savedTasks.single.title, 'Renamed before sign-out');
       expect(savedTasks.single.status, TaskStatus.pending);
+
+      // Atomic outbox bookkeeping: the insert and the drained update each
+      // committed with their own pending upsert, and no extra mutation was
+      // duplicated by the drain.
+      final outboxRows = await reopened.databaseService.runOperation(
+        (db) => db.query(
+          'task_sync_outbox',
+          where: 'task_id = ? AND status = ?',
+          whereArgs: ['shutdown-A', 'pending'],
+        ),
+      );
+      expect(outboxRows, hasLength(2));
+      expect(outboxRows.every((row) => row['operation'] == 'upsert'), isTrue);
       await reopened.close();
 
       // Replacement-session isolation: another user sees only their own

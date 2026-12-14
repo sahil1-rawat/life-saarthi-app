@@ -8,36 +8,52 @@ class TaskRepository {
   TaskRepository({
     required DatabaseService databaseService,
     void Function()? onLocalMutation,
+    bool Function()? isSessionClosing,
   }) : _databaseService = databaseService,
-       _onLocalMutation = onLocalMutation;
+       _onLocalMutation = onLocalMutation,
+       _isSessionClosing = isSessionClosing;
 
   final DatabaseService _databaseService;
 
   final void Function()? _onLocalMutation;
 
+  // Signals shutdown while the session still owns an open database. New
+  // operations are rejected at admission; accepted work drains (QA-C01.02).
+  final bool Function()? _isSessionClosing;
+
   final TaskSyncOutboxRepository _outboxRepository =
       const TaskSyncOutboxRepository();
+
+  // Admits the operation before yielding so DatabaseService drains accepted
+  // work at session shutdown. The rejection contract matches DatabaseService.
+  Future<T> _runOperation<T>(Future<T> Function(Database db) operation) async {
+    if (_isSessionClosing?.call() ?? false) {
+      throw StateError('Database session is closed.');
+    }
+
+    return _databaseService.runOperation(operation);
+  }
 
   // =========================================
   // CREATE
   // =========================================
 
   Future<void> insertTask(Task task) async {
-    final db = await _databaseService.database;
+    await _runOperation(
+      (db) => db.transaction((txn) async {
+        final taskData = _toDatabase(task);
 
-    await db.transaction((txn) async {
-      final taskData = _toDatabase(task);
+        // Save task locally.
+        await txn.insert(
+          'tasks',
+          taskData,
+          conflictAlgorithm: ConflictAlgorithm.abort,
+        );
 
-      // Save task locally.
-      await txn.insert(
-        'tasks',
-        taskData,
-        conflictAlgorithm: ConflictAlgorithm.abort,
-      );
-
-      // Queue cloud synchronization.
-      await _outboxRepository.enqueueUpsert(txn: txn, taskData: taskData);
-    });
+        // Queue cloud synchronization.
+        await _outboxRepository.enqueueUpsert(txn: txn, taskData: taskData);
+      }),
+    );
 
     // Notify only after successful transaction commit.
     _onLocalMutation?.call();
@@ -48,9 +64,9 @@ class TaskRepository {
   // =========================================
 
   Future<List<Task>> getTasks() async {
-    final db = await _databaseService.database;
-
-    final rows = await db.query('tasks', orderBy: 'created_at DESC');
+    final rows = await _runOperation(
+      (db) => db.query('tasks', orderBy: 'created_at DESC'),
+    );
 
     return rows.map(_fromDatabase).toList();
   }
@@ -60,40 +76,40 @@ class TaskRepository {
   // =========================================
 
   Future<void> updateTask(Task task) async {
-    final db = await _databaseService.database;
+    await _runOperation(
+      (db) => db.transaction((txn) async {
+        final taskData = _toDatabase(task);
 
-    await db.transaction((txn) async {
-      final taskData = _toDatabase(task);
+        final updateData = Map<String, Object?>.from(taskData)
+          ..remove('id')
+          ..remove('created_at');
 
-      final updateData = Map<String, Object?>.from(taskData)
-        ..remove('id')
-        ..remove('created_at');
+        final affectedRows = await txn.update(
+          'tasks',
+          updateData,
+          where: 'id = ?',
+          whereArgs: [task.id],
+        );
 
-      final affectedRows = await txn.update(
-        'tasks',
-        updateData,
-        where: 'id = ?',
-        whereArgs: [task.id],
-      );
+        if (affectedRows == 0) {
+          throw StateError('Task does not exist.');
+        }
 
-      if (affectedRows == 0) {
-        throw StateError('Task does not exist.');
-      }
+        // Read the actual saved record.
+        // This preserves the original created_at value.
+        final savedRows = await txn.query(
+          'tasks',
+          where: 'id = ?',
+          whereArgs: [task.id],
+          limit: 1,
+        );
 
-      // Read the actual saved record.
-      // This preserves the original created_at value.
-      final savedRows = await txn.query(
-        'tasks',
-        where: 'id = ?',
-        whereArgs: [task.id],
-        limit: 1,
-      );
-
-      await _outboxRepository.enqueueUpsert(
-        txn: txn,
-        taskData: savedRows.first,
-      );
-    });
+        await _outboxRepository.enqueueUpsert(
+          txn: txn,
+          taskData: savedRows.first,
+        );
+      }),
+    );
 
     // Notify only after successful transaction commit.
     _onLocalMutation?.call();
@@ -104,25 +120,25 @@ class TaskRepository {
   // =========================================
 
   Future<void> deleteTask(String id) async {
-    final db = await _databaseService.database;
+    final wasDeleted = await _runOperation(
+      (db) => db.transaction<bool>((txn) async {
+        final affectedRows = await txn.delete(
+          'tasks',
+          where: 'id = ?',
+          whereArgs: [id],
+        );
 
-    final wasDeleted = await db.transaction<bool>((txn) async {
-      final affectedRows = await txn.delete(
-        'tasks',
-        where: 'id = ?',
-        whereArgs: [id],
-      );
+        // Nothing changed, so no new mutation is needed.
+        if (affectedRows == 0) {
+          return false;
+        }
 
-      // Nothing changed, so no new mutation is needed.
-      if (affectedRows == 0) {
-        return false;
-      }
+        // Preserve deletion operation for cloud sync.
+        await _outboxRepository.enqueueDelete(txn: txn, taskId: id);
 
-      // Preserve deletion operation for cloud sync.
-      await _outboxRepository.enqueueDelete(txn: txn, taskId: id);
-
-      return true;
-    });
+        return true;
+      }),
+    );
 
     // Notify only when a task was actually deleted.
     if (wasDeleted) {

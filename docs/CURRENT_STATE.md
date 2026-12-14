@@ -2,7 +2,20 @@
 
 **Step 9.24.04 remains open.** [Roadmap](ROADMAP.md) implementation through 9.24.03 passed the host gate. Post-gate rendering fixes are host-verified. No stable closure or redesign approval. Only continuity documentation was authorized.
 
-**Next action** — QA-C01 acceptance verification is **complete and locally checkpointed on 2026-12-14** (734/734 host regression; complete sign-out path covered). Owner-approved corrective sub-step **QA-C01.02** (TaskRepository `runOperation()` draining) is **in progress**; see the notes below. QA-C02, QA-C03 and D09 remain unauthorized. No push or publish without separate approval.
+**Next action** — **QA-C01.02.1** (TaskRepository `runOperation()` draining) is **implemented, verified and checkpointed**: focused 43/43, full serial regression **734/734**, analyzer clean, formatting scoped-clean (QA-C03 debt preserved). Proceeding with **QA-C01.02.2** (new lifecycle/drain/atomicity/callback/complete-AuthGate-sign-out tests). QA-C02, QA-C03 and D09 remain unauthorized. No push or publish without separate approval.
+
+## Recovery note — QA-C01.02 TaskRepository draining (in progress)
+
+- **Active task:** QA-C01.02 — bring `TaskRepository` under the `DatabaseService.runOperation()` lifecycle contract. Approved 2026-12-14 with twelve mandatory conditions (focused + full regression after each sub-step; admission boundary verified; post-commit callback safety; atomicity/rollback; complete sign-out path with simulated-auth disclaimer; five sibling findings recorded, not modified; SQLite/Firestore/Python checks with honest blocked/N-A dispositions; QA-C03 debt, generated plugin files, Finance contracts and schema v9 preserved; separate local checkpoints; final gitignored report).
+- **Starting point:** verification checkpoint `90e689adb8a734648448be5ab388146968a41358`.
+- **Sub-step 1 (QA-C01.02.1) — implemented:**
+  - `task_repository.dart`: added optional `isSessionClosing` callback and a private `_runOperation` gate mirroring the Finance pattern (rejects with `StateError('Database session is closed.')` after shutdown begins; otherwise admits through `DatabaseService.runOperation`). All four public methods (`insertTask`, `getTasks`, `updateTask`, `deleteTask`) now route through it; transaction boundaries, payloads, `ConflictAlgorithm.abort`, outbox enqueue logic, error types/messages and post-commit notification timing are unchanged.
+  - `task_repository_provider.dart`: wires `isSessionClosing: () => lifecycle.isClosing` from `userSessionLifecycleProvider` (same lifecycle instance `UserSession.close()` marks via `beginClose()` synchronously before any await — the correct admission boundary).
+  - `task_session_shutdown_test.dart`: header comment and test 1 flipped from abort (`database_closed`, row unchanged) to drain semantics — the accepted update during full sign-out now commits cleanly, outbox holds exactly the two legitimate pending upserts (insert + drained update, no duplicates), closed session still rejects new operations, owner reopen shows the committed title, other-user isolation intact.
+- **Completed checks:** focused run **43/43 passed** (2 session shutdown + 25 notifier + finance schema + finance reconciliation — the real-`TaskRepository` suites confirm the wrap is transparent). Full serial `flutter test --no-pub --concurrency=1`: **734/734 passed, zero failures** (test count unchanged; one test renamed from abort to drain semantics); log: `life_saarthi_app/build/qa_c01_02_substep1_full_regression.log`. `flutter analyze --no-pub`: clean. Explicit `dart format --output=none --set-exit-if-changed lib test`: 246 files; the modified test file was formatted (whitespace-only, after the regression run) and is clean; only the two known QA-C03 files remain changed. `git diff --check`: passed.
+- **Running:** none.
+- **Blockers:** none.
+- **Next action:** QA-C01.02.2 — new tests: lifecycle-gate admission boundary, drain timing, genuine-failure-during-shutdown, no-deadlock concurrency, task/outbox atomicity and rollback, post-commit callback retirement, and the complete AuthGate authenticated sign-out flow (simulated Firebase boundary, documented). Then focused + full regression and the sub-step checkpoint.
 
 ## Recovery note — QA-C01 acceptance verification (completed 2026-12-14)
 
