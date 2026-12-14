@@ -207,6 +207,27 @@ After completing an approved implementation, report:
 
 Do not mark an incomplete milestone as complete.
 
+### 13.1 Permanent copy-friendly report policy
+
+After completing every task or sub-step, generate a complete, copy-friendly report containing all of the following, numbered in this order:
+
+1. Task ID and completion status.
+2. Implementation summary.
+3. Files created and modified.
+4. Bugs fixed.
+5. Tests executed and their exact results.
+6. Security and performance verification.
+7. Documentation updates.
+8. Remaining issues and limitations.
+9. Git commit ID and push status.
+10. Exact next pending task.
+
+Rules:
+- Present the entire final report inside a single plain-text code block so the developer can copy it into another AI assistant for independent review.
+- Save the latest report to the repository-root `build/agent_reports/LATEST_REPORT.md`. This location is gitignored; never commit reports.
+- Never include credentials, tokens, keys, account numbers, or other sensitive information in a report.
+- Never push automatically. Record the actual commit ID and push status in the report; pushing and publishing still require explicit authorization.
+
 ## 14. Developer collaboration and task planning
 
 - Before starting any new development milestone or implementation task, provide a task entry containing:
