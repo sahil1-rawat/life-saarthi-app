@@ -18,6 +18,8 @@ These independent identifiers organize future work only. Each requires explicit 
 | QA-C06 | Rendering performance investigation. Measure frame timing and refresh stability under matched conditions. |
 | QA-C07 | Comprehensive regression verification. Reconcile integration counts by suite and record formatting scopes separately. |
 
+The 2026-12-15 physical-device feedback investigation (Categories flickering, content displacement, future-date filters, Dashboard masking, Insights retry interaction, plus six proposed improvements) is recorded with a numbered PF-01 through PF-14 implementation plan in [PHYSICAL_FEEDBACK_INVESTIGATION](PHYSICAL_FEEDBACK_INVESTIGATION.md). QA-C04 through QA-C07 above are preserved unchanged; no PF item may start without explicit owner approval. See the [development log](DEVELOPMENT_LOG.md#physical-device-feedback-investigation-2026-12-15).
+
 Then finalize the proposed UI with the owner, implement only authorized changes, repeat applicable checks and verify a [final APK](QA_ANDROID_9_24.md#physical-qa-candidate) before physical QA.
 
 ## Historical milestone index
