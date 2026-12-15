@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/session/user_session_lifecycle.dart';
@@ -315,6 +318,15 @@ class _FinanceCategoriesScreenState
         !state.isRefreshing &&
         state.loadFailure == FinanceCategoryLoadFailure.none;
     final colors = FinanceDashboardColors.of(context);
+    // PF-03: a single status notice floats above the scroll content, so
+    // showing or hiding it never shifts the header, controls or cards.
+    final statusNotice = _buildStatusNotice(
+      state,
+      status,
+      canRequest,
+      hasSnapshot,
+      showCollection,
+    );
 
     return PopScope(
       canPop: !_searchFocus.hasFocus,
@@ -332,160 +344,115 @@ class _FinanceCategoriesScreenState
                 notificationPredicate: (notification) =>
                     canRequest &&
                     defaultScrollNotificationPredicate(notification),
-                child: CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                      sliver: SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 12,
-                          children: [
-                            _CategoryHeader(
-                              onRefresh: canRequest ? _refresh : null,
-                              onAdd: canRequest && !isPreparing && !_openingForm
-                                  ? _openCategoryForm
-                                  : null,
-                              onSearch: showCollection ? _toggleSearch : null,
-                              searchOpen: _showSearch,
-                            ),
-                            if (hasSnapshot && showCollection)
-                              FinanceCategorySummary(
-                                activeIncomeCount: activeIncome.length,
-                                activeExpenseCount: activeExpenses.length,
-                                archivedCount: state.archivedCategories.length,
-                              ),
-                            if (isPreparing)
-                              const _CategoryNotice(
-                                icon: Icons.category_outlined,
-                                title: 'Preparing your categories…',
-                                announce: true,
-                              ),
-                            if (status ==
-                                FinanceCategoryInitializationStatus
-                                    .readyWithConflicts)
-                              _CategoryNotice(
-                                icon: Icons.info_outline_rounded,
-                                title: 'Some defaults could not be added',
-                                detail:
-                                    'Existing categories already use their names or identifiers.',
-                                actionLabel: 'Recheck defaults',
-                                onAction: canRequest ? _retryDefaults : null,
-                                announce: true,
-                              ),
-                            if (status ==
-                                FinanceCategoryInitializationStatus.failed)
-                              _CategoryNotice(
-                                icon: Icons.error_outline_rounded,
-                                title: 'Unable to prepare default categories.',
-                                actionLabel: 'Retry defaults',
-                                onAction: canRequest ? _retryDefaults : null,
-                                isError: true,
-                                announce: true,
-                              ),
-                            if (state.isInitialLoading && !isPreparing)
-                              const _CategoryNotice(
-                                icon: Icons.sync_rounded,
-                                title: 'Loading categories…',
-                                announce: true,
-                              ),
-                            if (state.isRefreshing)
-                              const _CategoryNotice(
-                                icon: Icons.sync_rounded,
-                                title: 'Refreshing categories…',
-                                announce: true,
-                              ),
-                            if (_categoryActionError case final message?)
-                              _CategoryNotice(
-                                icon: Icons.error_outline_rounded,
-                                title: message,
-                                isError: true,
-                                announce: true,
-                              ),
-                            if (state.loadFailure !=
-                                FinanceCategoryLoadFailure.none)
-                              _CategoryNotice(
-                                icon: Icons.error_outline_rounded,
-                                title:
-                                    state.loadFailure ==
-                                        FinanceCategoryLoadFailure.initialLoad
-                                    ? 'Unable to load categories.'
-                                    : 'Unable to refresh categories.',
-                                detail: hasSnapshot
-                                    ? 'Showing the last available categories.'
-                                    : showCollection
-                                    ? 'Showing available categories. Totals will appear after a successful load.'
-                                    : null,
-                                actionLabel: 'Retry loading categories',
-                                onAction: canRequest ? _refresh : null,
-                                isError: true,
-                                announce: true,
-                              ),
-                            if (showCollection) ...[
-                              if (_showSearch)
-                                TextField(
-                                  controller: _search,
-                                  focusNode: _searchFocus,
-                                  onChanged: (value) =>
-                                      setState(() => _query = value),
-                                  textInputAction: TextInputAction.search,
-                                  decoration: InputDecoration(
-                                    labelText: 'Search categories',
-                                    filled: true,
-                                    fillColor: colors.surface,
-                                    prefixIcon: const Icon(Icons.search),
-                                    suffixIcon: _query.isEmpty
-                                        ? null
-                                        : IconButton(
-                                            tooltip: 'Clear search',
-                                            onPressed: _clearSearch,
-                                            icon: const Icon(Icons.clear),
-                                          ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
+                child: Stack(
+                  children: [
+                    CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                          sliver: SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 12,
+                              children: [
+                                _CategoryHeader(
+                                  onRefresh: canRequest ? _refresh : null,
+                                  onAdd:
+                                      canRequest &&
+                                          !isPreparing &&
+                                          !_openingForm
+                                      ? _openCategoryForm
+                                      : null,
+                                  onSearch: showCollection
+                                      ? _toggleSearch
+                                      : null,
+                                  searchOpen: _showSearch,
                                 ),
-                              _buildControls(
-                                view: view,
-                                colors: colors,
-                                expenses: hasSnapshot
-                                    ? activeExpenses.length
-                                    : null,
-                                income: hasSnapshot
-                                    ? activeIncome.length
-                                    : null,
-                                matches: hasSnapshot ? matching.length : null,
-                                searching: term.isNotEmpty,
-                              ),
-                            ],
-                            if (showEmpty)
-                              if (term.isNotEmpty)
-                                const _CategoryNotice(
-                                  icon: Icons.search_off_outlined,
-                                  title: 'No matching categories',
-                                  detail:
-                                      'Try a different name or change the filters.',
-                                )
-                              else
-                                _buildEmpty(view),
-                          ],
+                                if (hasSnapshot && showCollection)
+                                  FinanceCategorySummary(
+                                    activeIncomeCount: activeIncome.length,
+                                    activeExpenseCount: activeExpenses.length,
+                                    archivedCount:
+                                        state.archivedCategories.length,
+                                  ),
+                                if (showCollection) ...[
+                                  if (_showSearch)
+                                    TextField(
+                                      controller: _search,
+                                      focusNode: _searchFocus,
+                                      onChanged: (value) =>
+                                          setState(() => _query = value),
+                                      textInputAction: TextInputAction.search,
+                                      decoration: InputDecoration(
+                                        labelText: 'Search categories',
+                                        filled: true,
+                                        fillColor: colors.surface,
+                                        prefixIcon: const Icon(Icons.search),
+                                        suffixIcon: _query.isEmpty
+                                            ? null
+                                            : IconButton(
+                                                tooltip: 'Clear search',
+                                                onPressed: _clearSearch,
+                                                icon: const Icon(Icons.clear),
+                                              ),
+                                        border: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  _buildControls(
+                                    view: view,
+                                    colors: colors,
+                                    expenses: hasSnapshot
+                                        ? activeExpenses.length
+                                        : null,
+                                    income: hasSnapshot
+                                        ? activeIncome.length
+                                        : null,
+                                    matches: hasSnapshot
+                                        ? matching.length
+                                        : null,
+                                    searching: term.isNotEmpty,
+                                  ),
+                                ],
+                                if (showEmpty)
+                                  if (term.isNotEmpty)
+                                    const _CategoryNotice(
+                                      icon: Icons.search_off_outlined,
+                                      title: 'No matching categories',
+                                      detail:
+                                          'Try a different name or change the filters.',
+                                    )
+                                  else
+                                    _buildEmpty(view),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          sliver: _CategoryCollection(
+                            categories: matching,
+                            layout: view.layout,
+                            onAction: _onCategoryAction,
+                            actionsEnabled:
+                                canRequest && !isPreparing && !_openingForm,
+                          ),
+                        ),
+                      ],
                     ),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      sliver: _CategoryCollection(
-                        categories: matching,
-                        layout: view.layout,
-                        onAction: _onCategoryAction,
-                        actionsEnabled:
-                            canRequest && !isPreparing && !_openingForm,
+                    if (statusNotice != null)
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        top: 12,
+                        child: statusNotice,
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -494,6 +461,94 @@ class _FinanceCategoriesScreenState
         ),
       ),
     );
+  }
+
+  /// PF-03: the single status notice shown in the overlay banner.
+  ///
+  /// Returns the one notice that should float above the scroll content, or
+  /// null when nothing needs reporting. Priority favours the most recent and
+  /// most actionable state: the user's last action outcome first, then load
+  /// failures (which carry a retry action), then transient progress, then
+  /// initialization states. Only one notice is shown at a time. The banner
+  /// overlays the header row only (the established AppToast position), so
+  /// the summary, search field, filters, cards and their action menus stay
+  /// reachable and tappable, and every recovery path (the banner action,
+  /// pull-to-refresh) remains available while a notice is shown.
+  Widget? _buildStatusNotice(
+    FinanceCategoryState state,
+    FinanceCategoryInitializationStatus status,
+    bool canRequest,
+    bool hasSnapshot,
+    bool showCollection,
+  ) {
+    if (_categoryActionError case final message?) {
+      return _CategoryNotice(
+        icon: Icons.error_outline_rounded,
+        title: message,
+        isError: true,
+        announce: true,
+      );
+    }
+    if (state.loadFailure != FinanceCategoryLoadFailure.none) {
+      return _CategoryNotice(
+        icon: Icons.error_outline_rounded,
+        title: state.loadFailure == FinanceCategoryLoadFailure.initialLoad
+            ? 'Unable to load categories.'
+            : 'Unable to refresh categories.',
+        detail: hasSnapshot
+            ? 'Showing the last available categories.'
+            : showCollection
+            ? 'Showing available categories. Totals will appear after a successful load.'
+            : null,
+        actionLabel: 'Retry loading categories',
+        onAction: canRequest ? _refresh : null,
+        isError: true,
+        announce: true,
+      );
+    }
+    if (state.isRefreshing) {
+      return const _CategoryNotice(
+        icon: Icons.sync_rounded,
+        title: 'Refreshing categories…',
+        announce: true,
+      );
+    }
+    if (status == FinanceCategoryInitializationStatus.idle ||
+        status == FinanceCategoryInitializationStatus.initializing) {
+      return const _CategoryNotice(
+        icon: Icons.category_outlined,
+        title: 'Preparing your categories…',
+        announce: true,
+      );
+    }
+    if (state.isInitialLoading) {
+      return const _CategoryNotice(
+        icon: Icons.sync_rounded,
+        title: 'Loading categories…',
+        announce: true,
+      );
+    }
+    if (status == FinanceCategoryInitializationStatus.failed) {
+      return _CategoryNotice(
+        icon: Icons.error_outline_rounded,
+        title: 'Unable to prepare default categories.',
+        actionLabel: 'Retry defaults',
+        onAction: canRequest ? _retryDefaults : null,
+        isError: true,
+        announce: true,
+      );
+    }
+    if (status == FinanceCategoryInitializationStatus.readyWithConflicts) {
+      return _CategoryNotice(
+        icon: Icons.info_outline_rounded,
+        title: 'Some defaults could not be added',
+        detail: 'Existing categories already use their names or identifiers.',
+        actionLabel: 'Recheck defaults',
+        onAction: canRequest ? _retryDefaults : null,
+        announce: true,
+      );
+    }
+    return null;
   }
 
   Widget _buildControls({
@@ -824,20 +879,17 @@ class _CategoryCollection extends StatelessWidget {
           itemBuilder: (_, row) {
             if (!twoColumns) return _card(row, FinanceCategoryLayout.list);
             final first = row * 2;
-            // Each visible pair shares a row height measured from its contents.
-            return IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 10,
-                children: [
-                  Expanded(child: _card(first, layout)),
-                  Expanded(
-                    child: first + 1 < categories.length
-                        ? _card(first + 1, layout)
-                        : const SizedBox.shrink(),
-                  ),
-                ],
-              ),
+            // PF-03: paired cards share the measured row height via _TwinRow —
+            // no per-row intrinsic traversals and no fixed heights.
+            return _TwinRow(
+              spacing: 10,
+              children: [
+                _card(first, layout),
+                if (first + 1 < categories.length)
+                  _card(first + 1, layout)
+                else
+                  const SizedBox.shrink(),
+              ],
             );
           },
         );
@@ -924,4 +976,123 @@ class _CategoryNotice extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Parent data for [_RenderTwinRow]'s children.
+class _TwinRowParentData extends ContainerBoxParentData<RenderBox> {}
+
+/// Lays out one or two cards side by side at a shared, measured height (PF-03).
+///
+/// Replaces the previous `IntrinsicHeight` + stretched `Row` pair: each card
+/// receives a single loose layout pass at half the available width, the row
+/// height is the tallest card, and only cards shorter than that measured
+/// height get a second tight pass. This preserves the equal-height appearance
+/// of paired cards without intrinsic-height traversals or fixed heights, so
+/// long names or scaled text can never overflow a tile.
+class _TwinRow extends MultiChildRenderObjectWidget {
+  const _TwinRow({required this.spacing, required super.children});
+
+  final double spacing;
+
+  @override
+  _RenderTwinRow createRenderObject(BuildContext context) =>
+      _RenderTwinRow(spacing: spacing);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTwinRow renderObject) =>
+      renderObject.spacing = spacing;
+}
+
+class _RenderTwinRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _TwinRowParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _TwinRowParentData> {
+  _RenderTwinRow({required double spacing}) : _spacing = spacing;
+
+  double _spacing;
+
+  double get spacing => _spacing;
+
+  set spacing(double value) {
+    if (value != _spacing) {
+      _spacing = value;
+      markNeedsLayout();
+    }
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _TwinRowParentData) {
+      child.parentData = _TwinRowParentData();
+    }
+  }
+
+  double get _columnWidth =>
+      math.max(0.0, (constraints.maxWidth - spacing) / 2);
+
+  @override
+  void performLayout() {
+    final columnWidth = _columnWidth;
+    var tallest = 0.0;
+    var offset = 0.0;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final childParentData = child.parentData! as _TwinRowParentData;
+      childParentData.offset = Offset(offset, 0);
+      child.layout(
+        BoxConstraints.tightFor(width: columnWidth),
+        parentUsesSize: true,
+      );
+      offset += columnWidth + spacing;
+      if (child.size.height > tallest) tallest = child.size.height;
+      child = childParentData.nextSibling;
+    }
+    size = Size(constraints.maxWidth, tallest);
+    // Stretch only the shorter cards; equal-height pairs skip this pass.
+    child = firstChild;
+    while (child != null) {
+      final childParentData = child.parentData! as _TwinRowParentData;
+      if (child.size.height < tallest) {
+        child.layout(
+          BoxConstraints.tightFor(width: columnWidth, height: tallest),
+          parentUsesSize: true,
+        );
+      }
+      child = childParentData.nextSibling;
+    }
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) {
+    final columnWidth = math.max(0.0, (width - spacing) / 2);
+    var tallest = 0.0;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final childParentData = child.parentData! as _TwinRowParentData;
+      tallest = math.max(tallest, child.getMinIntrinsicHeight(columnWidth));
+      child = childParentData.nextSibling;
+    }
+    return tallest;
+  }
+
+  @override
+  double computeMaxIntrinsicHeight(double width) {
+    final columnWidth = math.max(0.0, (width - spacing) / 2);
+    var tallest = 0.0;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final childParentData = child.parentData! as _TwinRowParentData;
+      tallest = math.max(tallest, child.getMaxIntrinsicHeight(columnWidth));
+      child = childParentData.nextSibling;
+    }
+    return tallest;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }

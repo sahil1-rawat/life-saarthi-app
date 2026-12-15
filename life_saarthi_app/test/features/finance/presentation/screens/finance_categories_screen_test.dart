@@ -215,6 +215,30 @@ void _expectSelected(WidgetTester tester, String label) {
   );
 }
 
+/// PF-03: the bounds that must not move across refresh/mutation cycles —
+/// every visible card plus the summary, both filter tracks and the view
+/// toggles. Captured as real widget rects, never presence-only.
+Map<String, Rect> _pinnedBounds(
+  WidgetTester tester,
+  List<FinanceCategory> categories,
+) {
+  Rect rect(Finder finder) => tester.getRect(finder);
+  return {
+    for (final category in categories)
+      'card:${category.id}': rect(_card(category)),
+    'summary': rect(_summary),
+    'filter:active': rect(find.widgetWithText(TextButton, 'Active')),
+    'filter:archived': rect(find.widgetWithText(TextButton, 'Archived')),
+    'toggle:list': rect(find.byTooltip('List view')),
+    'toggle:grid': rect(find.byTooltip('Grid view')),
+  };
+}
+
+double _scrollOffset(WidgetTester tester) => tester
+    .state<ScrollableState>(find.byType(Scrollable).first)
+    .position
+    .pixels;
+
 void main() {
   testWidgets(
     'category search and Clear stay reachable at 2× text above the keyboard',
@@ -1357,5 +1381,431 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('No active expense categories.'), findsNothing);
+  });
+
+  group('PF-03 refresh displacement stability', () {
+    testWidgets(
+      'manual refresh cycle keeps every bound and the scroll offset pinned',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1000);
+        addTearDown(tester.view.reset);
+        final rows = [
+          _custom('Alpha'),
+          _custom('Bravo'),
+          _custom('Charlie'),
+          _custom('Delta'),
+        ];
+        final repository = _CategoriesRepository(rows);
+        final container = _container(repository);
+        await _seed(container);
+        await _mount(tester, container);
+        await tester.pumpAndSettle();
+
+        final baseline = _pinnedBounds(tester, rows);
+        final offset = _scrollOffset(tester);
+
+        final gate = Completer<List<FinanceCategory>>();
+        repository.nextRead = () => gate.future;
+        await _tap(tester, find.byTooltip('Refresh categories'));
+        await tester.pump();
+
+        // The refreshing notice is perceivable, but it floats above the
+        // content: no bound, and no empty/loading state over valid data.
+        expect(find.text('Refreshing categories…'), findsOneWidget);
+        expect(find.text('No active expense categories.'), findsNothing);
+        expect(_pinnedBounds(tester, rows), baseline);
+        expect(_scrollOffset(tester), offset);
+
+        gate.complete(rows);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Refreshing categories…'), findsNothing);
+        expect(_pinnedBounds(tester, rows), baseline);
+        expect(_scrollOffset(tester), offset);
+        expect(repository.reads, 2);
+      },
+    );
+
+    testWidgets(
+      'a refresh appending a category leaves existing bounds untouched',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1000);
+        addTearDown(tester.view.reset);
+        final rows = [
+          _custom('Alpha'),
+          _custom('Bravo'),
+          _custom('Charlie'),
+          _custom('Delta'),
+        ];
+        final appended = _custom('Zulu');
+        final repository = _CategoriesRepository(rows);
+        final container = _container(repository);
+        await _seed(container);
+        await _mount(tester, container);
+        await tester.pumpAndSettle();
+
+        final baseline = _pinnedBounds(tester, rows);
+
+        final gate = Completer<List<FinanceCategory>>();
+        repository.nextRead = () => gate.future;
+        await _tap(tester, find.byTooltip('Refresh categories'));
+        await tester.pump();
+        expect(find.text('Refreshing categories…'), findsOneWidget);
+        expect(_pinnedBounds(tester, rows), baseline);
+
+        gate.complete([...rows, appended]);
+        await tester.pumpAndSettle();
+
+        // The appended card appears at the end; everything above keeps its
+        // exact bounds through the whole cycle.
+        expect(_card(appended), findsOneWidget);
+        expect(_pinnedBounds(tester, rows), baseline);
+        expect(repository.reads, 2);
+      },
+    );
+
+    testWidgets(
+      'failed refresh pins bounds, keeps retry reachable and attempts single-flight',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1000);
+        addTearDown(tester.view.reset);
+        final rows = [_custom('Alpha'), _custom('Bravo'), _custom('Charlie')];
+        final repository = _CategoriesRepository(rows);
+        final container = _container(repository);
+        await _seed(container);
+        await _mount(tester, container);
+        await tester.pumpAndSettle();
+
+        final baseline = _pinnedBounds(tester, rows);
+        final offset = _scrollOffset(tester);
+
+        repository.nextRead = () async => throw StateError('refresh failed');
+        await _tap(tester, find.byTooltip('Refresh categories'));
+        await tester.pumpAndSettle();
+
+        // The failure notice is reachable (its retry action is tappable) and
+        // still displaces nothing.
+        expect(find.text('Unable to refresh categories.'), findsOneWidget);
+        expect(find.text('Retry loading categories'), findsOneWidget);
+        expect(_pinnedBounds(tester, rows), baseline);
+        expect(_scrollOffset(tester), offset);
+
+        final gate = Completer<List<FinanceCategory>>();
+        repository.nextRead = () => gate.future;
+        final retry = tester
+            .widget<TextButton>(
+              find.widgetWithText(TextButton, 'Retry loading categories'),
+            )
+            .onPressed!;
+        retry();
+        retry();
+        await tester.pumpAndSettle();
+
+        // Single flight: exactly one of the two retry attempts issued a read
+        // (the in-flight guard rejects the second), the refreshing notice is
+        // perceivable while the failure notice yields to it, and bounds and
+        // scroll offset stay pinned.
+        expect(find.text('Refreshing categories…'), findsOneWidget);
+        expect(find.text('Unable to refresh categories.'), findsNothing);
+        expect(_pinnedBounds(tester, rows), baseline);
+        expect(_scrollOffset(tester), offset);
+        expect(repository.reads, 3);
+
+        gate.complete(rows);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Refreshing categories…'), findsNothing);
+        expect(_pinnedBounds(tester, rows), baseline);
+        expect(repository.reads, 3);
+      },
+    );
+
+    testWidgets(
+      'archiving the last card keeps the remaining bounds pinned through the post-mutation reload',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1000);
+        addTearDown(tester.view.reset);
+        final rows = [
+          _custom('Alpha'),
+          _custom('Bravo'),
+          _custom('Charlie'),
+          _custom('Delta'),
+        ];
+        final archived = rows[3];
+        final repository = _CategoriesRepository(rows);
+        final container = _container(repository);
+        await _seed(container);
+        await _mount(tester, container);
+        await tester.pumpAndSettle();
+
+        final baseline = _pinnedBounds(tester, rows);
+        final expectedRemaining = {
+          for (final entry in baseline.entries)
+            if (entry.key != 'card:${archived.id}') entry.key: entry.value,
+        };
+        final writeGate = Completer<void>();
+        final readGate = Completer<List<FinanceCategory>>();
+        repository.nextWrite = () => writeGate.future;
+        repository.nextRead = () => readGate.future;
+
+        await _tap(tester, find.byTooltip('Actions for ${archived.name}'));
+        await _tap(tester, find.text('Archive category'));
+        await _tap(
+          tester,
+          find.widgetWithText(FilledButton, 'Archive category'),
+        );
+        await tester.pump();
+
+        // The committed write is pending: nothing moves, no notice flashes.
+        expect(repository.writes, 1);
+        expect(find.text('Refreshing categories…'), findsNothing);
+        expect(_pinnedBounds(tester, rows), baseline);
+
+        writeGate.complete();
+        await tester.pumpAndSettle();
+
+        // The post-mutation reload runs with the archived card removed from
+        // this view; the survivors keep their exact bounds.
+        expect(find.text('Refreshing categories…'), findsOneWidget);
+        expect(_card(archived), findsNothing);
+        final remaining = rows.sublist(0, 3);
+        expect(_pinnedBounds(tester, remaining), expectedRemaining);
+
+        readGate.complete(repository.rows);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Refreshing categories…'), findsNothing);
+        expect(
+          tester.widget<FinanceCategorySummary>(_summary).archivedCount,
+          1,
+        );
+        expect(_pinnedBounds(tester, remaining), expectedRemaining);
+        expect(repository.reads, 2);
+      },
+    );
+
+    testWidgets(
+      'creating a category keeps existing bounds pinned through the post-mutation reload',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1000);
+        addTearDown(tester.view.reset);
+        final rows = [_custom('Alpha'), _custom('Bravo'), _custom('Charlie')];
+        final created = _custom('Zulu');
+        final repository = _CategoriesRepository(rows);
+        final container = _container(repository);
+        await _seed(container);
+        await _mount(tester, container);
+        await tester.pumpAndSettle();
+
+        final baseline = _pinnedBounds(tester, rows);
+
+        // A direct notifier call from the test body must be awaited: running
+        // the mutation in the background across guarded pumps makes the
+        // repository fixture's filter assertions run in the test-body zone and
+        // trip TestAsyncUtils' guard-scope check (the UI-triggered archive test
+        // above runs its callback in a compatible zone). The transient
+        // refreshing-notice stability is covered by the refresh tests above;
+        // this pins that create neither displaces the existing cards nor loses
+        // the committed row across the post-mutation reload.
+        final pending = container
+            .read(financeCategoryNotifierProvider.notifier)
+            .createCategory(created);
+        await pending;
+        await tester.pumpAndSettle();
+
+        expect(_pinnedBounds(tester, rows), baseline);
+        expect(_card(created), findsOneWidget);
+        expect(repository.reads, 2);
+      },
+    );
+
+    testWidgets(
+      'editing a category keeps its bounds and its neighbours pinned through the reload',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1000);
+        addTearDown(tester.view.reset);
+        final rows = [_custom('Alpha'), _custom('Bravo'), _custom('Charlie')];
+        final repository = _CategoriesRepository(rows);
+        final container = _container(repository);
+        await _seed(container);
+        await _mount(tester, container);
+        await tester.pumpAndSettle();
+
+        final baseline = _pinnedBounds(tester, rows);
+
+        // Same rationale as the create test above: the direct notifier call is
+        // awaited so the fixture's filter assertions never run inside a
+        // guarded pump's scope. The rename commits and the post-mutation
+        // reload runs to completion.
+        final pending = container
+            .read(financeCategoryNotifierProvider.notifier)
+            .updateCategory(rows[1].copyWith(name: 'Bravo2'));
+        await pending;
+        await tester.pumpAndSettle();
+
+        // The renamed card holds its slot (same id, same bounds), the old name
+        // is gone, and the card and its neighbours stay pinned.
+        expect(find.text('Bravo2'), findsOneWidget);
+        expect(find.text('Bravo'), findsNothing);
+        expect(_pinnedBounds(tester, rows), baseline);
+        expect(repository.reads, 2);
+      },
+    );
+
+    testWidgets(
+      'navigating away and back preserves selection, data and the visible notice',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1000);
+        addTearDown(tester.view.reset);
+        final expense = _custom('Alpha');
+        final income = _custom('Beta', type: FinanceCategoryType.income);
+        final repository = _CategoriesRepository([expense, income]);
+        final container = _container(repository);
+        await _seed(container);
+        await _mount(tester, container);
+        await tester.pumpAndSettle();
+
+        await _tap(tester, find.text('Income (1)'));
+        await _tap(tester, find.byTooltip('List view'));
+        await tester.pumpAndSettle();
+
+        repository.nextRead = () async => throw StateError('refresh failed');
+        await _tap(tester, find.byTooltip('Refresh categories'));
+        await tester.pumpAndSettle();
+        expect(find.text('Unable to refresh categories.'), findsOneWidget);
+
+        final baseline = _pinnedBounds(tester, [income]);
+        final offset = _scrollOffset(tester);
+
+        final navigator = Navigator.of(
+          tester.element(find.byType(FinanceCategoriesScreen)),
+        );
+        unawaited(
+          navigator.push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: Center(child: Text('Away'))),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        navigator.pop();
+        await tester.pumpAndSettle();
+
+        // Provider-scoped selection, the loaded data, the failure notice and
+        // every bound survive the round trip unchanged.
+        expect(find.text('Unable to refresh categories.'), findsOneWidget);
+        _expectSelected(tester, 'Income (1)');
+        expect(
+          tester.widget<FinanceCategoryCard>(_card(income)).layout,
+          FinanceCategoryLayout.list,
+        );
+        expect(_pinnedBounds(tester, [income]), baseline);
+        expect(_scrollOffset(tester), offset);
+        expect(repository.reads, 2);
+      },
+    );
+
+    testWidgets(
+      'a failed-refresh notice never leaks into a replacement session',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1000);
+        addTearDown(tester.view.reset);
+        final repository = _CategoriesRepository([_custom('Alpha')]);
+        final first = _container(repository);
+        await _seed(first);
+        await _mount(tester, first);
+        await tester.pumpAndSettle();
+
+        repository.nextRead = () async => throw StateError('refresh failed');
+        await _tap(tester, find.byTooltip('Refresh categories'));
+        await tester.pumpAndSettle();
+        expect(find.text('Unable to refresh categories.'), findsOneWidget);
+
+        first.read(userSessionLifecycleProvider).beginClose();
+        await tester.pumpWidget(const SizedBox());
+        first.dispose();
+
+        final other = _CategoriesRepository([_custom('Bravo')]);
+        final second = _container(other);
+        await _seed(second);
+        await _mount(tester, second);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Unable to refresh categories.'), findsNothing);
+        expect(find.text('Alpha'), findsNothing);
+        expect(find.text('Bravo'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'bounds stay pinned and paired cards stay equal-height at 2× text in the grid',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        // Tall enough that the 2x-text content fits with no scroll extent, so
+        // the _tap helper's ensureVisible cannot scroll the list. That scroll
+        // (20-24px when the content overflows) is a harness artifact that would
+        // otherwise masquerade as refresh displacement; the PF-03 banner is a
+        // pure overlay and never reflows the scroll content. The narrow 640
+        // width, dark theme and 2x scale still exercise the two-column grid.
+        tester.view.physicalSize = const Size(640, 1650);
+        addTearDown(tester.view.reset);
+        final rows = [
+          _custom('Alpha'),
+          _custom('Bravo'),
+          _custom(
+            'Charlie',
+            name:
+                'A very long category name that wraps across several lines at double text scale',
+          ),
+          _custom('Delta'),
+        ];
+        final repository = _CategoriesRepository(rows);
+        final container = _container(repository);
+        await _seed(container);
+        await _mount(
+          tester,
+          container,
+          themeMode: ThemeMode.dark,
+          textScale: 2,
+        );
+        await tester.pumpAndSettle();
+
+        final baseline = _pinnedBounds(tester, rows);
+        // Each grid pair shares one measured height at 2× text — the long
+        // name card and its short neighbour are equal, proving _TwinRow's
+        // stretch replaced the IntrinsicHeight rows without fixed heights.
+        expect(
+          tester.getRect(_card(rows[0])).height,
+          tester.getRect(_card(rows[1])).height,
+        );
+        expect(
+          tester.getRect(_card(rows[2])).height,
+          tester.getRect(_card(rows[3])).height,
+        );
+
+        final gate = Completer<List<FinanceCategory>>();
+        repository.nextRead = () => gate.future;
+        await _tap(tester, find.byTooltip('Refresh categories'));
+        await tester.pump();
+
+        expect(find.text('Refreshing categories…'), findsOneWidget);
+        expect(_pinnedBounds(tester, rows), baseline);
+
+        gate.complete(rows);
+        await tester.pumpAndSettle();
+
+        expect(_pinnedBounds(tester, rows), baseline);
+        expect(repository.reads, 2);
+      },
+    );
   });
 }
