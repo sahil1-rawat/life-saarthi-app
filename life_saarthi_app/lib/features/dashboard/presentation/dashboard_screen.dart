@@ -29,6 +29,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   late DateTime _currentTime;
   bool _listening = false;
 
+  // PF-02: in-flight guard for the error-state Retry button, mirroring
+  // InsightsErrorState (QA-C02): repeated taps must not launch duplicate
+  // read operations while a retry is running.
+  bool _retryInFlight = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -166,26 +171,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   // CHANGED:
   // Centralizes the task loading/error/success states.
+  //
+  // PF-02: the error branch is checked BEFORE the loading branch.
+  // riverpod 3.4.3 emits a failed build as a composite state that keeps
+  // isLoading true alongside hasError while its default auto-retry policy
+  // backs off (triggerRetry in element.dart; QA-C02 probe-verified), so
+  // checking loading first masked a persistent read failure behind
+  // skeletons for the whole retry window (~38.6 s) instead of showing the
+  // error state with its Retry action immediately. The shared retry policy
+  // is intentionally unchanged; the automatic vs manual retry interaction
+  // is characterized under PF-08.
   Widget _buildTaskContent(
     BuildContext context,
     WidgetRef ref,
     AsyncValue<List<Task>> taskState,
     DateTime currentTime,
   ) {
-    // Initial task loading.
-    if (taskState.isLoading && !taskState.hasValue) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildOverviewSkeleton(context),
-
-          const SizedBox(height: 28),
-
-          _buildTodayFocusSkeleton(context),
-        ],
-      );
-    }
-
     // Task loading failed and there is no previous data available.
     if (taskState.hasError && !taskState.hasValue) {
       return Column(
@@ -200,7 +201,24 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       );
     }
 
-    // Normal loaded state.
+    // Initial task loading: true first load only (no error, no data).
+    if (taskState.isLoading && !taskState.hasValue) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildOverviewSkeleton(context),
+
+          const SizedBox(height: 28),
+
+          _buildTodayFocusSkeleton(context),
+        ],
+      );
+    }
+
+    // Normal loaded state. A failed refresh or retry with valid data keeps
+    // this branch: TaskNotifier publishes AsyncError only when no value
+    // exists, so no loading, empty or error state can flash over loaded
+    // data.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -359,6 +377,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   // CHANGED:
   // Error state shown when task loading completely fails.
+  //
+  // PF-02: Retry performs one read-only refresh. The in-flight guard makes
+  // repeated taps launch no duplicate operations while a retry is running;
+  // a failure keeps this error card visible and re-enables the button.
   Widget _buildTaskError(BuildContext context, WidgetRef ref) {
     return Card(
       child: Padding(
@@ -388,28 +410,58 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(height: 16),
 
             FilledButton.icon(
-              onPressed: () async {
-                try {
-                  await ref.read(taskNotifierProvider.notifier).refreshTasks();
-                } catch (_) {
-                  if (!context.mounted) {
-                    return;
-                  }
-
-                  AppToast.error(
-                    context,
-                    'Unable to load tasks. Please try again.',
-                    title: 'Task Loading Failed',
-                  );
-                }
-              },
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
+              onPressed: _retryInFlight
+                  ? null
+                  : () => _handleRetry(context, ref),
+              icon: _retryInFlight
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+              label: Text(_retryInFlight ? 'Retrying\u2026' : 'Retry'),
             ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _handleRetry(BuildContext context, WidgetRef ref) async {
+    // Ignore taps while a retry is in flight so repeated taps cannot
+    // launch duplicate read operations.
+    if (_retryInFlight) {
+      return;
+    }
+
+    setState(() {
+      _retryInFlight = true;
+    });
+
+    try {
+      await ref.read(taskNotifierProvider.notifier).refreshTasks();
+    } catch (_) {
+      // The error card stays visible as the persistent feedback; the toast
+      // only confirms the failed attempt.
+      if (!context.mounted) {
+        return;
+      }
+
+      AppToast.error(
+        context,
+        'Unable to load tasks. Please try again.',
+        title: 'Task Loading Failed',
+      );
+    } finally {
+      // A successful retry may dispose this screen while the refresh is
+      // settling; only re-enable while still mounted.
+      if (mounted) {
+        setState(() {
+          _retryInFlight = false;
+        });
+      }
+    }
   }
 
   Widget _buildQuickActions(BuildContext context, WidgetRef ref) {

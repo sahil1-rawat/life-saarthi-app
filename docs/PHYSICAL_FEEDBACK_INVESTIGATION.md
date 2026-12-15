@@ -156,6 +156,7 @@ Every rendering-correction item below (PF-03, PF-04, PF-05, PF-06 and any improv
 
 ### PF-02 — Fix Dashboard loading-before-error masking
 
+- **Status:** implemented host-side 2026-12-15 (owner-authorized; D10 Level 2). The error branch is checked before the loading branch; the Retry button gained the InsightsErrorState-style in-flight guard (read-only); the shared Riverpod retry policy is unchanged. The regression test reproduces the composite-state defect under the production default retry policy (`triggerRetry` in element.dart verified at source: retry scheduled → composite `AsyncLoading` carrying the error; retry null → plain `AsyncError`). Focused 9/9; Level 2 dependent regression 228/228; analyzer and source-tree format clean. Physical re-check remains pending at the 9.24 gate. See the [development log](DEVELOPMENT_LOG.md#pf-02--dashboard-loading-before-error-masking-correction-2026-12-15).
 - **Root cause:** confirmed — `_buildTaskContent` checks loading before error; riverpod composite failed-build state keeps `isLoading` true, so skeletons mask the error for the whole ~38.6 s auto-retry window (`dashboard_screen.dart` lines 176/190).
 - **Affected files:** `lib/features/dashboard/presentation/dashboard_screen.dart`; new dashboard widget tests.
 - **Proposed correction:** check `hasError && !hasValue` **before** `isLoading && !hasValue` (the QA-C02 Insights pattern); skeletons remain for true first loads only.
