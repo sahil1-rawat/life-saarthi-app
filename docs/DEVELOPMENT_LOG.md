@@ -1040,6 +1040,16 @@ QA-C02 was owner-approved on 2026-12-15 and classified **Level 2 (medium risk)**
 - **Verification (host, Windows workstation):** focused run **10/10 passed**; Level 2 affected-module regression (`test/features/insights/**`, `task_notifier_test.dart`, `finance_navigation_test.dart`, `responsive_layout_test.dart`) **72/72 passed**; `flutter analyze --no-pub` — no issues; `dart format` scoped to the four changed Dart files (clean) and the whole-tree check flags only the two known QA-C03 debt files; `git diff --check` passed. Logs: `life_saarthi_app/build/qa_c02_insights_focused.log`, `build/qa_c02_level2_regression.log` (gitignored).
 - Scope boundaries: no shared infrastructure, session lifecycle, sync, schema or dependency changes; every existing test and assertion preserved. Physical Android verification is unaffected and remains pending at the 9.24 gate. QA-C03 and D09 remain unauthorized.
 
+## QA-C03 — Whole-tree Dart formatting correction (2026-12-15)
+
+QA-C03 was owner-approved on 2026-12-15 and classified **Level 1 (low risk)** per D10 before implementation: a formatting-only correction of the two Tasks test files flagged since the pre-redesign audit.
+
+- **Change:** `dart format` applied to `test/features/tasks/presentation/screens/task_conflicts_screen_test.dart` and `test/features/tasks/presentation/widgets/task_sync_retry_button_test.dart` only — argument rewrapping, single-line block expansion and `testWidgets` signature reflow (117 and 226 diff lines). No application functionality touched; the three generated plugin registrant files preserved uncommitted.
+- **Semantic equivalence verified mechanically before accepting the diff:** `expect(` counts 22→22 and 34→34, test-block counts 6→6 and 9→9, and every string literal identical to HEAD. `task_conflicts_screen_test.dart` had been LF in the working tree (dart format preserves the input's line endings); converted to the repo CRLF convention — both files now check out clean and format-clean.
+- **Verification (host, Windows workstation):** both affected test files **15/15 passed** (6 conflicts-screen + 9 retry-button; log: `life_saarthi_app/build/qa_c03_formatting_tests.log`). Whole-tree `dart format --output=none --set-exit-if-changed lib test` → **250 files, 0 changed, exit 0 — the first fully clean whole-tree run**; the formatting debt recorded in the audit and every subsequent QA log is now closed. `flutter analyze --no-pub` → no issues; `git diff --check` → passed.
+- **Findings kept documented for separate targeted verification (not this task):** the Dashboard `_buildTaskContent` loading-before-error masking hazard and riverpod 3.4.3's default failed-build auto-retry (both recorded in AI_HANDOFF Open risks and the QA-C02 entry above).
+- Scope boundaries: test-only formatting; no logic, assertions, dependencies, sync, schema or behavior changes. Physical Android verification is unaffected. QA-C04, D09 and any separate targeted verification await explicit owner authorization.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

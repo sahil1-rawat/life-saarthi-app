@@ -93,7 +93,7 @@ QA-C01 acceptance verification (2026-12-14). The audit's "exercise the complete 
 
 The 9.24.03 focused run above reports 16 integrations (15 SQLite Finance and one AuthGate). The later [audit](PRE_REDESIGN_QA_AUDIT.md) reports 15 combined within 725 Flutter tests. Keep both historical records. During the next full run record revision, commands, discovered test names per suite, skips and overlap with the regression suite. Compare focused and included counts without adding overlapping cases. Leave any unexplained historical difference open.
 
-Formatting of 52 changed Dart files passed at 9.24.03. The later whole-tree check failed on two Tasks tests out of 245 files. QA-C03 remains open until a successful whole-tree rerun with recorded scope.
+Formatting of 52 changed Dart files passed at 9.24.03. The later whole-tree check failed on two Tasks tests out of 245 files. QA-C03 closed the debt on 2026-12-15 (Level 1): both files formatted with semantic equivalence verified against HEAD (expect counts 22→22 and 34→34, test counts 6→6 and 9→9, string literals identical), the affected tests passed 15/15, and the whole-tree check (`lib` + `test`) is fully clean for the first time — 250 files, 0 changed. See the [development log](DEVELOPMENT_LOG.md#qa-c03--whole-tree-dart-formatting-correction-2026-12-15).
 
 ### Post-9.24.03 rendering stability
 
