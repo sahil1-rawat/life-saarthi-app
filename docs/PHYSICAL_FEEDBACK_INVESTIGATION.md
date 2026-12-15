@@ -6,20 +6,42 @@ Investigation-only record. No application source, test or schema was modified fo
 
 No physical device was connected at investigation time (`adb devices` returned an empty list), so the definitive on-device check is pending; it is recorded as plan item PF-01 with exact commands.
 
-Build artifacts and the Git timeline establish what the device feedback could and could not have contained:
+### 1.1 Host-side verification (completed 2026-12-15, PF-01)
 
-| Artifact | Size | Built | Nearest commit before build | Contains |
-|---|---:|---|---|---|
-| `app-release.apk` | 61,450,141 B | 2026-12-13 21:48 | `d8a2062` 21:26 "fix(app): stabilize refresh rendering and tab state" | Rendering-stability corrections. Excludes all QA-C01/C01.02/C02/C03 and D10 work (2026-12-14/15). |
-| `app-debug.apk` | 114,009,978 B | 2026-12-13 14:13 | `0ef0528` 13:39 "test(finance): verify premium finance release and combined Android QA" | Even older; predates the rendering-stability fix and the savings-goals commits. |
+Host artifacts verified with checksums, package identity and build-type evidence. **Timestamps alone are not treated as definitive identity proof** — the SHA-256 checksums below are the identity anchors for these artifacts, and an installed APK on a device is only proven by pulling it from the device and hashing it (section 1.3).
 
-Both build with pubspec `version: 1.0.0+1`, so `versionName`/`versionCode` cannot distinguish them on-device; `dumpsys package` `lastUpdateTime` against these timestamps is the available discriminator.
+| Artifact | SHA-256 | Size | Built | Nearest commit before build |
+|---|---|---:|---|---|
+| `app-release.apk` | `E4BE076FD396B58BAAAB5A424B3A4B0B74E72F624A585EAD7D44E8CD5E6407AF` | 61,450,141 B | 2026-12-13 21:48 | `d8a2062` 21:26 "fix(app): stabilize refresh rendering and tab state" |
+| `app-debug.apk` | `BE4C36CBA014F70B8E40314FBCF4A38ED39062085711D5997185A4ADD56D755A` | 114,009,978 B | 2026-12-13 14:13 | `0ef0528` 13:39 "test(finance): verify premium finance release and combined Android QA" |
 
-**Consequences for the feedback:**
+Package identity (aapt2 36.1.0 `dump badging`, release APK): `com.lifesaarthi.app`, versionCode `1`, versionName `1.0.0`, minSdk 24, targetSdk 36, compileSdk 36, label "Life Saarthi".
+
+Build-type evidence (zip inspection): the release APK contains AOT `libapp.so` for arm64-v8a / armeabi-v7a / x86_64 and no kernel blob — a genuine Flutter **release** build. The debug APK contains `kernel_blob.bin` + `isolate_snapshot_data` and no `libapp.so` — a genuine Flutter **debug** build. `android/local.properties` records `flutter.buildMode=release`, `flutter.versionName=1.0.0`, `flutter.versionCode=1`, consistent with the release artifact.
+
+**Caveats recorded per owner requirement:**
+
+- The commit mapping is timeline inference, not cryptographic proof: a rebuild from the same commit would produce different checksums, and both artifacts share `1.0.0+1`, so on-device `versionName`/`versionCode` cannot distinguish them.
+- The definitive installed-APK identity check requires the device (section 1.3) and remains **pending**.
+
+### 1.2 What the artifacts could and could not have contained
 
 - The release APK **includes** the `d8a2062` rendering-stability corrections, so the reported Categories flickering was observed **with those corrections in place** — the corrections did not remove the reported symptom.
 - The release APK **excludes** QA-C02 (Insights failed-read handling). Any Insights behavior observed on the device (including retry interaction) reflects the **pre-QA-C02** surface: errors rendered as the empty state with no Retry button. Current source already differs; re-testing on a fresh build is required before judging that surface.
 - The Categories screen source is unchanged since `82a1c04` (local category search) — well before the APK build — so the device observations map exactly to the current source analyzed below.
+
+### 1.3 Pending on-device verification (PF-01, device not connected)
+
+When a device is connected, in this order (no uninstall, no data clear — existing user data must be preserved):
+
+1. `adb devices` — confirm exactly one authorized device.
+2. `adb shell dumpsys package com.lifesaarthi.app | Select-String "versionName|versionCode|lastUpdateTime|firstInstallTime"` — record the installed package identity and timestamps.
+3. `adb shell pm path com.lifesaarthi.app` — obtain the installed APK path(s).
+4. `adb pull <installed apk path> <temp>` then `Get-FileHash -Algorithm SHA256` — compare against the section 1.1 checksums. A match proves the installed APK is one of these artifacts; a mismatch identifies it as a different build.
+5. Rebuild a current-release APK from the authorized checkpoint (`flutter build apk --release`), record its SHA-256, and install with `adb install -r` (replace, **preserving user data**; never `adb uninstall` or `pm clear`).
+6. Re-capture the six feedback observations on the fresh build and attach results here.
+
+This is targeted baseline verification, not final physical QA; the consolidated physical-device QA policy (D08) and the 9.24 gate are unchanged.
 
 ## 2. Investigation findings
 
@@ -100,8 +122,8 @@ Covered by the 2.2 inventory. Highest-impact after Categories: the Transactions 
 
 Recorded for separate approval; none authorized yet. All require owner design/spec approval before implementation.
 
-1. **Premium Finance dashboard** — visual refinement of the Finance accounts dashboard.
-2. **Account carousel with icon-only layout selector** — carousel presentation for accounts; list/grid selector reduced to icon-only controls (the existing `FinanceAccountLayout` enum and the Categories screen's icon `_CategoryChoice` pattern provide the foundation).
+1. **Premium Finance dashboard** — visual refinement of the Finance accounts dashboard. Aligns with the existing proposed decision **D09** (owner direction of 2026-12-14: balanced dashboard, quick account access, compact monthly summary), which remains proposed and awaits design review.
+2. **Account carousel with icon-only layout selector** — carousel presentation for accounts; list/grid selector reduced to icon-only controls (the existing `FinanceAccountLayout` enum and the Categories screen's icon `_CategoryChoice` pattern provide the foundation). Also covered by D09's proposed direction (manually moved carousel, no automatic rotation, accessible icon-only selector).
 3. **Improved Categories and Transaction screens** — should build on the PF-03/PF-04/PF-05 stability corrections, not compete with them.
 4. **Premium forms and filter bottom sheets** — unified form/bottom-sheet styling across Finance forms and filters.
 5. **Cash Denomination Tracker for notes and coins** — new capability; no denomination concept exists in the codebase today. Implies new tables (additive schema migration v9 → v10).
@@ -111,14 +133,26 @@ Recorded for separate approval; none authorized yet. All require owner design/sp
 
 IDs use a `PF-` prefix (Physical Feedback) to keep the existing QA-C04 through QA-C07 identifiers untouched. Each item states: root cause or hypothesis, affected files, proposed correction, acceptance criteria, D10 risk classification, required verification. **No item may start without explicit owner approval.**
 
+### Binding acceptance requirements for subsequent rendering corrections (owner, 2026-12-15)
+
+Every rendering-correction item below (PF-03, PF-04, PF-05, PF-06 and any improvement built on them, e.g. PF-11/PF-12) must satisfy ALL of the following, verified with widget tests that assert bounds/positions, not just widget presence:
+
+1. **Zero unintended content displacement during refresh.**
+2. **Stable scroll position** across refresh cycles and tab switches.
+3. **Preservation of valid loaded data** during refresh, invalidation and failure.
+4. **No loading, empty or error-state flashing** over already-valid content.
+5. **No stale filter results presented as current results** (a pending filter/page change must be distinguishable from loaded data for the active filter).
+6. **No cross-session data leakage** (real-session isolation coverage where the surface is session-scoped).
+
 ### PF-01 — Verify installed APK identity and capture a feedback baseline
 
+- **Status:** host-side verification **completed 2026-12-15** (checksums, package identity and build-type evidence recorded in section 1.1; Git checkpoint at the time: `8cdf193`). On-device verification **pending** — no device connected; exact data-preserving procedure recorded in section 1.3.
 - **Root cause / hypothesis:** prerequisite — device feedback may come from an older build (confirmed: release APK predates QA-C02/C03); every later fix must be re-tested on a current build before conclusions.
 - **Affected files:** none (device + artifact verification; record results in this document).
-- **Proposed correction:** connect the device; run `adb shell dumpsys package <appId> | Select-String "versionName|versionCode|lastUpdateTime"` and `adb shell pm path <appId>`; compare `lastUpdateTime` against the artifact timestamps in section 1; rebuild and install a current-release APK from `main`; re-capture the six feedback observations on the fresh build.
-- **Acceptance criteria:** device package identity recorded (version, lastUpdateTime, artifact match/mismatch); a clear statement of which build produced each feedback item; fresh-build re-observations attached.
+- **Proposed correction:** connect the device; run the section 1.3 procedure (dumpsys package identity, `pm path`, pull + SHA-256 compare against section 1.1); rebuild a current-release APK from the authorized checkpoint and record its SHA-256; install with `adb install -r` only — **never uninstall or clear application data; existing user data must be preserved**; re-capture the six feedback observations on the fresh build.
+- **Acceptance criteria:** device package identity recorded (version, lastUpdateTime, firstInstallTime, artifact hash match/mismatch); a clear statement of which build produced each feedback item; fresh-build re-observations attached. Timestamps alone are never treated as definitive identity proof.
 - **D10 classification:** verification-only (no application code); no application test runs applicable.
-- **Required verification:** adb output recorded in this document; rebuilt APK checksum/timestamp recorded.
+- **Required verification:** adb output recorded in this document; rebuilt APK checksum/timestamp recorded. Targeted baseline verification only — the consolidated physical QA policy (D08) and the 9.24 gate are unchanged.
 
 ### PF-02 — Fix Dashboard loading-before-error masking
 
@@ -165,14 +199,15 @@ IDs use a `PF-` prefix (Physical Feedback) to keep the existing QA-C04 through Q
 - **D10 classification:** Level 2.
 - **Required verification:** focused form tests; dependent regression; physical keyboard/inset check at 9.24.
 
-### PF-07 — Make date-filter future availability consistent (owner decision required)
+### PF-07 — Make date-filter future availability consistent (owner decision recorded)
 
+- **Owner decision (2026-12-15, decision D11):** **Option A.** Restrict completed transaction history, transaction reports and historical analytics date filters to **today or earlier**. Validate **both calendar selection and manual input** (the picker's typed date fields as well as the calendar grid). Preserve legitimate future dates for tasks, budgets, savings goals and other planning features (savings target dates, budgets and any planning horizon stay future-capable).
 - **Root cause:** confirmed — history filter and Reports/Analytics custom ranges allow year 9999 while creation clamps to today (`finance_transactions_screen.dart` 165–171; `finance_period_controls.dart` 66–71; `finance_completed_date_picker.dart` 25–29).
-- **Affected files:** `finance_transactions_screen.dart`, `finance_period_controls.dart`; related filter tests.
-- **Proposed correction (option A, recommended for the history filter):** clamp the filter picker's `lastDate` to today (consistent with creation); legacy future-dated rows remain reachable via "All dates". **Option B:** keep permissive ranges and show an informational notice when the selected range lies entirely in the future. Reports/Analytics may differ (planning use) — owner to decide per surface.
-- **Acceptance criteria:** picker cannot select future end dates (option A) or the notice appears (option B); "All dates" behavior unchanged; repository queries untouched; tests pin the chosen behavior.
+- **Affected files:** `finance_transactions_screen.dart`, `finance_period_controls.dart`, `finance_reports_screen.dart`, `finance_analytics_screen.dart`; related filter tests.
+- **Proposed correction:** clamp the affected pickers' `lastDate` to today via the existing clock source; add input validation for manually typed dates (reject or clamp future selections with the existing error-text pattern); leave planning-feature pickers untouched.
+- **Acceptance criteria:** the three completed/historical surfaces cannot accept future end dates through calendar or manual input; planning-feature date pickers still accept future dates; "All dates" behavior unchanged; repository queries untouched; tests pin the behavior on both input paths.
 - **D10 classification:** Level 2 — UI-level clamp; no repository/schema change.
-- **Required verification:** focused filter tests; dependent regression; owner decision recorded before implementation.
+- **Required verification:** focused filter tests (calendar + manual input paths); dependent regression; implementation requires explicit authorization (not yet granted — PF-01 is the only authorized item).
 
 ### PF-08 — Targeted verification of Insights auto-retry × manual retry, then policy decision
 

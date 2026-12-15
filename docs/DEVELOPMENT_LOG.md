@@ -1062,6 +1062,17 @@ The owner forwarded six physical-device feedback items plus six proposed improve
 - **Project memory:** ROADMAP gained a pointer paragraph (QA-C04–C07 rows untouched); AI_HANDOFF Open risks updated with the investigation reference; CURRENT_STATE recovery note closed; TEST_COVERAGE_MATRIX unchanged (no test coverage changed).
 - **Verification (investigation/documentation task):** no application code touched, so no application test runs were applicable; `git diff --check` passed; only documentation files changed.
 
+## PF-01 — APK identity verification and baseline preparation (2026-12-15)
+
+The owner accepted the physical-feedback investigation and PF roadmap for planning purposes, authorized **PF-01 only**, decided PF-07 (Option A), and set binding acceptance requirements for all subsequent rendering corrections.
+
+- **Owner decision D11 (PF-07 Option A):** completed transaction history, transaction reports and historical analytics date filters are restricted to today or earlier; both calendar selection and manual input are validated; legitimate future dates are preserved for tasks, budgets, savings goals and other planning features. Recorded in DECISIONS.md and the investigation document; implementation remains unauthorized (Level 2 when authorized).
+- **Binding rendering-correction requirements (owner, 2026-12-15):** every rendering-correction item (PF-03/04/05/06 and downstream) must verify, with bounds/position assertions: zero unintended content displacement during refresh; stable scroll position; preservation of valid loaded data; no loading/empty/error-state flashing; no stale filter results presented as current results; no cross-session data leakage. Recorded in PHYSICAL_FEEDBACK_INVESTIGATION section 5.
+- **PF-01 host-side verification (completed):** no device connected (`adb devices` empty), so host-side identity was recorded and the on-device procedure recorded as pending. Release APK SHA-256 `E4BE076FD396B58BAAAB5A424B3A4B0B74E72F624A585EAD7D44E8CD5E6407AF` (61,450,141 B, built 2026-12-13 21:48, timeline-maps to `d8a2062`); debug APK SHA-256 `BE4C36CBA014F70B8E40314FBCF4A38ED39062085711D5997185A4ADD56D755A` (114,009,978 B, built 14:13, timeline-maps to `0ef0528`); package `com.lifesaarthi.app` 1.0.0+1, minSdk 24, targetSdk 36 (aapt2 36.1.0 badging); build-type evidence: release = AOT `libapp.so` for three ABIs, debug = `kernel_blob.bin` + isolate snapshot. Timestamps were explicitly not treated as definitive proof; checksums are the identity anchors and the on-device proof requires pulling and hashing the installed APK.
+- **Data-preservation constraint:** any future installation uses `adb install -r` only — never uninstall or clear application data. PF-01 is targeted baseline verification; the consolidated physical QA policy (D08) and the 9.24 gate are unchanged.
+- **Improvement cross-reference:** owner improvements 1–2 (premium Finance dashboard; account carousel with icon-only layout selector) align with the existing proposed decision D09 and are cross-referenced in the investigation document.
+- **Verification (PF-01, verification-only task):** no application code touched — no application test runs applicable; `git diff --check` passed; no schema change (owner constraint); only documentation files changed.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.
