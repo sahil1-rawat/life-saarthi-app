@@ -16,7 +16,7 @@ Assume no conversational memory, regardless of assistant, account or workstation
 
 ## Mandatory checkpoints and session end
 
-Plan complex changes first. Divide implementation into numbered sub-steps within approved roadmap numbering. For each, follow sections 10–15, preserve meaningful assertions and run applicable SQLite, Firestore and Python checks alongside focused and full Flutter regression. Run heavy jobs serially. Avoid redundant network calls and database work.
+Plan complex changes first. Divide implementation into numbered sub-steps within approved roadmap numbering. For each, follow sections 10–15, preserve meaningful assertions and run the test scope required by the task's classified risk level under the risk-based testing policy (section 10), together with applicable SQLite, Firestore and Python checks. Run heavy jobs serially. Avoid redundant network calls and database work.
 
 After each completed sub-step or material change, update CURRENT_STATE.md with scope, files, actual evidence by environment (host, emulator, physical), blockers, approvals and exact next action. Update DECISIONS.md for decision changes and AI_HANDOFF.md for architecture or understanding changes. Reconcile roadmap, development log and coverage matrix where applicable. Review scope and create separate appropriate local checkpoints under sections 10–11. Never claim a check without evidence. Use Git history to resolve a document's own commit ID.
 
@@ -143,10 +143,39 @@ Maintain the [app-wide test coverage matrix](docs/TEST_COVERAGE_MATRIX.md). Revi
 
 Use unit, widget, integration, provider, and SQLite-backed tests where appropriate. Cover authentication and session management, CRUD and persistence, migrations, offline behavior, navigation and duplicate actions, validation and recovery, security and cross-account isolation, responsive layouts and accessibility, light and dark themes, resource disposal and unnecessary rebuilds, concurrency and stale operations, and existing APIs and Firebase contracts where applicable. Use isolated fixtures and host-supported mocks or emulators.
 
+### Risk-based testing policy
+
+Owner-approved 2026-12-15 (decision D10). Classify every task before implementation and document the testing level and justification in the recovery note and the completion report. Escalate the testing level when risks increase during implementation. This policy replaces the previous requirement to run focused and full regression for every sub-step; all other testing rules in this section still apply.
+
+- **Level 1 — Low risk:** isolated UI, text, styling, formatting and minor changes. Run focused tests for the affected area. The complete application regression is not required.
+- **Level 2 — Medium risk:** ordinary feature changes. Run affected-module and dependent-module regression tests.
+- **Level 3 — High risk:** full application regression is mandatory for:
+  - Authentication and session lifecycle.
+  - Database migrations and financial integrity.
+  - Security and synchronization.
+  - Shared infrastructure.
+  - Changes with uncertain cross-module impact.
+  - Major milestone completion.
+  - Release candidate verification.
+
+Documentation-only changes carry no application test run; applicable analysis, formatting and Git whitespace checks still apply wherever code is touched.
+
+Mandatory rules:
+
+- Classify every task before implementation.
+- Document the testing level and justification.
+- Escalate the testing level when risks increase.
+- Preserve all existing meaningful tests.
+- Never report unexecuted tests as passed.
+- Continue applicable analysis, formatting and Git whitespace checks.
+- Maintain project memory and local checkpoints.
+- Preserve the consolidated physical QA policy.
+- Preserve unrelated working-tree changes.
+
 ### Individual roadmap sub-steps
 
 1. Implement the approved scope and add meaningful automated coverage for its applicable acceptance criteria.
-2. From `life_saarthi_app/`, run focused tests and the complete `flutter test --no-pub` regression suite. Run relevant host-supported integration suites, including Firestore security tests when rules or sync contracts are affected.
+2. From `life_saarthi_app/`, run tests at the task's classified risk level per the risk-based testing policy above: focused tests at Level 1, affected-module and dependent-module regression at Level 2, and the complete `flutter test --no-pub` regression suite at Level 3. Run relevant host-supported integration suites at any level, including Firestore security tests when rules or sync contracts are affected.
 3. Run `dart format` on changed Dart files, `flutter analyze --no-pub`, and `git diff --check`.
    Record formatting scope separately for changed files and the whole tree. Include command, paths, outcome and outstanding failures. A scoped pass cannot clear a whole-tree failure.
 4. Review security, performance, data integrity, session isolation, and disposal of resources.
@@ -157,7 +186,7 @@ Pause for a blocking regression, an unsafe architectural change, or a decision t
 
 ### Major roadmap completion gate
 
-For the approved core Finance roadmap, defer physical Android QA for Steps 9.17 through 9.23 to the combined Step 9.24 gate. Host and emulator verification still apply at the approved checkpoints. Keep all deferred physical cases pending until device evidence is recorded.
+For the approved core Finance roadmap, defer physical Android QA for Steps 9.17 through 9.23 to the combined Step 9.24 gate. Host and emulator verification still apply at the approved checkpoints. Keep all deferred physical cases pending until device evidence is recorded. Completion of a major roadmap step is Level 3 under the risk-based testing policy: full application regression is mandatory and the consolidated physical QA approach is unchanged.
 
 After the approved implementation sub-steps of a major roadmap step such as 9.15, 9.16, or 9.17 are complete:
 

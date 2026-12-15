@@ -1,8 +1,18 @@
-# Life Saarthi working state · 2026-12-14
+# Life Saarthi working state · 2026-12-15
 
 **Step 9.24.04 remains open.** [Roadmap](ROADMAP.md) implementation through 9.24.03 passed the host gate. Post-gate rendering fixes are host-verified. No stable closure or redesign approval. Only continuity documentation was authorized.
 
-**Next action** — **QA-C01.02 is COMPLETE** (approved 2026-12-14, all three sub-steps verified, documented and checkpointed: `e066292`, `b9f3e5a`, final checkpoint in this commit). Sub-step .1 wrapped `TaskRepository` under `DatabaseService.runOperation()` with lifecycle gating (full 734/734); sub-step .2 added twelve lifecycle/drain/atomicity/complete sign-out tests (focused 37/37, full **746/746**); sub-step .3 closed with the Python backend suite (2/2 OK), the Finance performance benchmark rerun (3/3, all within recorded ceilings), the Firestore disposition (rules/sync untouched — emulator rerun not applicable), and final documentation reconciliation. Nothing is pending inside QA-C01. QA-C02, QA-C03 and D09 remain unauthorized; physical Android and actual-Firebase sign-out stay pending at the 9.24 gate. No push or publish without separate approval.
+**Next action** — **Risk-based testing policy: COMPLETE** (owner-approved 2026-12-15; documentation-only; classified Level 1 under the new policy — no application functionality changed). AGENTS.md §10 now carries the leveled policy and D10 is recorded; DECISIONS, ROADMAP, AI_HANDOFF and DEVELOPMENT_LOG are reconciled; the documentation-only checkpoint is the commit carrying this note. Session-start verification: local main matched origin/main at `9a9111b` (the developer pushed the QA-C01/QA-C01.02 commits between sessions; the agent did not push); working tree held only the three known generated plugin files. QA-C02 was not started per owner instruction; QA-C02, QA-C03 and D09 remain unauthorized; physical Android and actual-Firebase sign-out stay pending at the 9.24 gate. No push or publish without separate approval.
+
+## Recovery note — Risk-based testing policy (2026-12-15)
+
+- **Active task:** Risk-based testing policy — owner-approved 2026-12-15 as a documentation-only change. Scope: update AGENTS.md with the leveled testing policy, replace the conflicting testing instructions, reconcile project memory documents, and create a documentation-only local checkpoint. Do not modify application functionality. Do not start QA-C02. Do not push or publish.
+- **Risk classification:** Level 1 (low risk) — documentation only; no application code, tests or schema touched. Application test runs not applicable; `git diff --check` and scope review are the applicable checks.
+- **Starting point:** `9a9111b7940cb7f7f06a438d4542bcddb86f639a`. Local main matched origin/main — the developer pushed the six QA-C01/QA-C01.02 commits between sessions; the agent did not push. Working tree: only the three known generated plugin registrant files (preserved untouched).
+- **Changed:** AGENTS.md (checkpoint paragraph, new §10 "Risk-based testing policy" subsection, sub-step rule 2 rewritten, major-gate Level 3 cross-reference); docs/DECISIONS.md (D10 Approved); docs/ROADMAP.md (workflow paragraph); docs/AI_HANDOFF.md (verification note); docs/DEVELOPMENT_LOG.md (policy entry); docs/CURRENT_STATE.md (this note). TEST_COVERAGE_MATRIX.md reviewed — no conflicting instruction; unchanged.
+- **Checks:** `git diff --check` passed; the commit contains only the intended documentation files. No application tests run — not applicable for a documentation-only change. Every existing test and assertion preserved; nothing weakened or removed.
+- **Blockers:** none.
+- **Next action:** the documentation-only checkpoint is this commit. QA-C02 not started per owner instruction; QA-C02, QA-C03 and D09 await explicit owner authorization. Physical Android and actual-Firebase sign-out remain pending at the 9.24 gate. No push or publish.
 
 ## Recovery note — QA-C01.02 TaskRepository draining (complete)
 

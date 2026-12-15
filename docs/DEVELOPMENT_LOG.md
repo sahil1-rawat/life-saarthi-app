@@ -1021,6 +1021,15 @@ Sub-step 3 closes QA-C01.02 with the remaining host checks, honest dispositions 
 - Final documentation reconciliation: CURRENT_STATE recovery note closed; DEVELOPMENT_LOG QA-C01.02.1/.02.2/.02.3 entries; TEST_COVERAGE_MATRIX session/Tasks/More-profile rows; ROADMAP QA-C01 row marks QA-C01.02 complete; AI_HANDOFF finding status; performance-record rerun note.
 - Local final checkpoint: this commit. QA-C02, QA-C03 and D09 remain unauthorized. No push or publish.
 
+## Risk-based testing policy (2026-12-15)
+
+The owner authorized the risk-based testing policy as a documentation-only change. No application functionality, source, test or schema was modified, and QA-C02 was not started.
+
+- AGENTS.md §10 gained the **Risk-based testing policy** subsection: classify every task before implementation and document the testing level and justification in the recovery note and completion report; escalate when risks increase. **Level 1 (low risk)** — isolated UI, text, styling, formatting and minor changes — runs focused tests for the affected area; the complete regression is not required. **Level 2 (medium risk)** — ordinary feature changes — runs affected-module and dependent-module regression tests. **Level 3 (high risk)** requires full application regression for authentication and session lifecycle, database migrations and financial integrity, security and synchronization, shared infrastructure, changes with uncertain cross-module impact, major milestone completion and release candidate verification. The nine mandatory rules are recorded verbatim, including preserving all existing meaningful tests, never reporting unexecuted tests as passed, maintaining project memory and local checkpoints, preserving the consolidated physical QA policy and preserving unrelated working-tree changes. Documentation-only changes carry no application test run; applicable analysis, formatting and Git whitespace checks still apply wherever code is touched.
+- Conflicting instructions replaced: the mandatory checkpoint paragraph no longer demands "focused and full Flutter regression" for every sub-step but the test scope required by the classified risk level; sub-step rule 2 now maps each level to its concrete run (integration suites still apply at any level when rules or sync contracts are affected); the major roadmap completion gate is explicitly Level 3 with the consolidated physical QA approach unchanged.
+- Project memory reconciled: DECISIONS.md records **D10** (Approved 2026-12-15); the ROADMAP workflow paragraph and the AI_HANDOFF verification note reference the policy; DEVELOPMENT_LOG carries this entry; CURRENT_STATE carries the recovery note. TEST_COVERAGE_MATRIX.md was reviewed and contains no conflicting instruction — unchanged.
+- Verification (task classified Level 1 — documentation only): `git diff --check` passed; only the intended documentation files changed; application test runs not applicable because no code was touched; every existing test and assertion preserved.
+
 ## Before implementation
 
 1. Read `AGENTS.md`, `docs/ROADMAP.md` and this log.

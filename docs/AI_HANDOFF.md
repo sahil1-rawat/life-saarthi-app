@@ -83,7 +83,7 @@ git diff --check
 git diff --cached --check
 ```
 
-Adapt the focused test to the change. Format only intended Dart paths with `dart format`. Firestore needs Node dependencies, Firebase CLI and Java, with loopback port 8080 free. Python needs FastAPI. Verify APK signature and manifest separately. QA signing does not establish distribution readiness.
+Classify each task under the risk-based testing policy (decision D10, owner-approved 2026-12-15) before choosing test scope: Level 1 focused tests for isolated UI, text, styling, formatting and minor changes; Level 2 affected- and dependent-module regression for ordinary feature changes; Level 3 mandatory full application regression for authentication and session lifecycle, migrations and financial integrity, security and synchronization, shared infrastructure, uncertain cross-module impact, major milestone completion and release candidate verification. Adapt the focused test to the change. Format only intended Dart paths with `dart format`. Firestore needs Node dependencies, Firebase CLI and Java, with loopback port 8080 free. Python needs FastAPI. Verify APK signature and manifest separately. QA signing does not establish distribution readiness.
 
 ## Open risks
 

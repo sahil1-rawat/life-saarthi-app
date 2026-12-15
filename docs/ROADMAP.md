@@ -2,7 +2,7 @@
 
 ## Development and QA workflow
 
-Each approved sub-step closes with host verification and a local implementation checkpoint. Physical Android QA happens once per major roadmap step, after implementation and automated integration checks. See the [QA workflow](../AGENTS.md#10-testing-standards) and [app-wide coverage matrix](TEST_COVERAGE_MATRIX.md).
+Each approved sub-step closes with host verification and a local implementation checkpoint. Host verification follows the risk-based testing policy (owner-approved 2026-12-15, decision D10): classify every task before implementation and run Level 1 focused tests, Level 2 affected/dependent-module regression, or Level 3 full application regression according to risk. Physical Android QA happens once per major roadmap step, after implementation and automated integration checks. See the [QA workflow](../AGENTS.md#10-testing-standards) and [app-wide coverage matrix](TEST_COVERAGE_MATRIX.md).
 
 ## Corrective tasks
 
