@@ -8,6 +8,7 @@ import 'package:life_saarthi_app/features/insights/data/models/productivity_summ
 import 'package:life_saarthi_app/features/insights/data/utils/insights_task_filter.dart';
 import 'package:life_saarthi_app/features/insights/presentation/widgets/completion_trend_card.dart';
 import 'package:life_saarthi_app/features/insights/presentation/widgets/insights_empty_state.dart';
+import 'package:life_saarthi_app/features/insights/presentation/widgets/insights_error_state.dart';
 import 'package:life_saarthi_app/features/insights/presentation/widgets/overdue_analysis_card.dart';
 import 'package:life_saarthi_app/features/insights/presentation/widgets/priority_breakdown_card.dart';
 import 'package:life_saarthi_app/features/insights/presentation/widgets/productivity_consistency_card.dart';
@@ -51,7 +52,19 @@ class InsightsScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Insights')),
       body: SafeArea(
         top: false,
-        child: taskState.isLoading && !taskState.hasValue
+        // QA-C02: four distinct states. The error branch is checked FIRST:
+        // riverpod 3.4.3 emits a build failure as a composite state that
+        // keeps isLoading true alongside the error, so checking isLoading
+        // first would mask the error with the spinner forever. The branch
+        // renders only when the read failed and no previously loaded data
+        // exists; a refresh failure with valid data keeps the populated
+        // view because TaskNotifier preserves the last valid snapshot.
+        child: taskState.hasError && !taskState.hasValue
+            ? InsightsErrorState(
+                onRetry: () =>
+                    ref.read(taskNotifierProvider.notifier).refreshTasks(),
+              )
+            : taskState.isLoading && !taskState.hasValue
             ? const Center(
                 child: CircularProgressIndicator(
                   semanticsLabel: 'Loading insights',

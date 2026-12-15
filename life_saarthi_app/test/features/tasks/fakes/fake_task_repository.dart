@@ -12,6 +12,13 @@ class FakeTaskRepository implements TaskRepository {
   bool shouldFailGetTasks = false;
   bool shouldFailUpdate = false;
 
+  // QA-C02: per-method call counters so tests can assert that a retry is
+  // read-only and that repeated taps do not launch duplicate operations.
+  int getTasksCalls = 0;
+  int insertTaskCalls = 0;
+  int updateTaskCalls = 0;
+  int deleteTaskCalls = 0;
+
   // When true, a write paused at one of the gates below throws after the
   // gate completes. Used to simulate a genuine repository failure (for
   // example a database error at commit time) while the write is in flight.
@@ -30,6 +37,8 @@ class FakeTaskRepository implements TaskRepository {
 
   @override
   Future<List<Task>> getTasks() async {
+    getTasksCalls++;
+
     if (shouldFailGetTasks) {
       throw Exception('Database read failed');
     }
@@ -47,6 +56,8 @@ class FakeTaskRepository implements TaskRepository {
 
   @override
   Future<void> insertTask(Task task) async {
+    insertTaskCalls++;
+
     if (shouldFailInsert) {
       throw Exception('Database insert failed');
     }
@@ -68,6 +79,8 @@ class FakeTaskRepository implements TaskRepository {
 
   @override
   Future<void> updateTask(Task task) async {
+    updateTaskCalls++;
+
     if (shouldFailUpdate) {
       throw Exception('Database update failed');
     }
@@ -87,6 +100,8 @@ class FakeTaskRepository implements TaskRepository {
 
   @override
   Future<void> deleteTask(String id) async {
+    deleteTaskCalls++;
+
     final deleteGate = deleteTaskGate;
     if (deleteGate != null) {
       await deleteGate.future;
