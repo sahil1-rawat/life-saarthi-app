@@ -208,6 +208,16 @@ void main() {
     expect(repo.reads, reads + 1);
     expect(find.text('Overspent'), findsOneWidget);
     expect(find.text('Over by ₹0.01'), findsOneWidget);
+    final card = find.text('Over by ₹0.01');
+    final before = tester.getRect(card);
+    repo.failRead = true;
+    revision.recordChange(FinanceTransactionType.expense);
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsOneWidget);
+    expect(tester.getRect(card), before);
+    repo.failRead = false;
+    await _tap(tester, find.text('Retry'));
+    expect(find.text('Retry'), findsNothing);
   });
 
   testWidgets(

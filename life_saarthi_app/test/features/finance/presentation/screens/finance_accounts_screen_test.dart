@@ -387,7 +387,16 @@ void main() {
     await tester.tap(_refreshButton);
     await tester.pumpAndSettle();
     expect(find.text('Unable to refresh accounts.'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('SBI Bank'), 80);
+    await tester.scrollUntilVisible(
+      find.text('SBI Bank'),
+      80,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('SBI Bank'), findsOneWidget);
     expect(find.text('Active (1)'), findsOneWidget);
 

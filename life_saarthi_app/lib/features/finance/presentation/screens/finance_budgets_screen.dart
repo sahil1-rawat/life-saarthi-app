@@ -147,14 +147,13 @@ class _FinanceBudgetsScreenState extends ConsumerState<FinanceBudgetsScreen> {
     final theme = Theme.of(context);
     final current = _currentMonth;
     final editable = _month == current && !_busy && !result.isLoading;
-    final items =
-        <FinanceBudgetProgress>[if (!result.hasError) ...?result.value]
-          ..sort((first, second) {
-            if (first.budget.isOverall != second.budget.isOverall) {
-              return first.budget.isOverall ? -1 : 1;
-            }
-            return scope(first.budget).compareTo(scope(second.budget));
-          });
+    final items = <FinanceBudgetProgress>[...?result.value]
+      ..sort((first, second) {
+        if (first.budget.isOverall != second.budget.isOverall) {
+          return first.budget.isOverall ? -1 : 1;
+        }
+        return scope(first.budget).compareTo(scope(second.budget));
+      });
     final monthText = MaterialLocalizations.of(context).formatMonthYear(_month);
     final active = items.where((entry) => !entry.budget.isArchived);
     final archived = items.where((entry) => entry.budget.isArchived);
@@ -243,7 +242,7 @@ class _FinanceBudgetsScreenState extends ConsumerState<FinanceBudgetsScreen> {
                   const LinearProgressIndicator(
                     semanticsLabel: 'Loading budgets',
                   )
-                else if (result.hasError)
+                else if (result.hasError && items.isEmpty)
                   FinanceFeedback(
                     message: 'Could not load budgets for this month.',
                     actionLabel: 'Retry',
@@ -271,6 +270,12 @@ class _FinanceBudgetsScreenState extends ConsumerState<FinanceBudgetsScreen> {
                       child: card(item),
                     ),
                 ],
+                if (result.hasError && items.isNotEmpty)
+                  FinanceFeedback(
+                    message: 'Could not load budgets for this month.',
+                    actionLabel: 'Retry',
+                    onAction: () => ref.invalidate(provider),
+                  ),
               ],
             ),
           ),

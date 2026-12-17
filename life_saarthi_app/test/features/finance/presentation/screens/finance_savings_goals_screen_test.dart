@@ -14,6 +14,28 @@ final _today = DateTime(2026, 12, 13, 12);
 
 class _Savings extends Fake implements FinanceSavingsRepository {
   FinanceSavingsGoal? goal;
+  final older = Completer<FinanceSavingsPage>();
+  @override
+  Future<FinanceSavingsPage> getEvents(
+    String goalId, {
+    FinanceSavingsCursor? after,
+    int limit = 50,
+  }) async {
+    if (after != null) return older.future;
+    return (
+      entries: [
+        FinanceSavingsEvent(
+          id: 'first',
+          goalId: goalId,
+          type: FinanceSavingsEventType.contribution,
+          deltaPaise: 200,
+          recordedAt: _today,
+        ),
+      ],
+      next: (recordedAtMs: _today.millisecondsSinceEpoch, id: 'first'),
+    );
+  }
+
   int reads = 0;
   final createIds = <String>[];
   Completer<void>? commit;
@@ -103,6 +125,24 @@ Future<void> _enter(WidgetTester tester, String label, String value) async {
 }
 
 void main() {
+  testWidgets('loading older allocations keeps existing event bounds', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(700, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _Savings();
+    await repo.createGoal(id: 'a', name: 'Trip', targetPaise: 500);
+    await _mount(tester, repo);
+    await _tap(tester, find.text('Trip'));
+    final event = find.textContaining('+₹2.00');
+    final before = tester.getRect(event);
+    await tester.tap(find.text('Load older events'));
+    await tester.pump();
+    expect(tester.getRect(event), before);
+    repo.older.complete((entries: <FinanceSavingsEvent>[], next: null));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(event), before);
+  });
   testWidgets(
     'discard, save errors, and committed read failures keep writes and reads separate',
     (tester) async {

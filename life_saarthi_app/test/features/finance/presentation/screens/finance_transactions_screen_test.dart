@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:life_saarthi_app/features/finance/presentation/providers/finance_transaction_figures_provider.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -139,6 +140,7 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
   List<FinanceTransaction> entries = [];
   bool failHistory = false;
   final balanceReads = <String>[];
+  Completer<void>? balanceGate;
   int balance = -722;
   FinanceTransactionError? balanceError;
   int summaryReads = 0;
@@ -207,6 +209,7 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
   @override
   Future<int> getAccountBalancePaise(String accountId) async {
     balanceReads.add(accountId);
+    if (balanceGate != null) await balanceGate!.future;
     if (balanceError case final error?) throw error;
     return balance;
   }
@@ -412,9 +415,12 @@ void main() {
       expect(find.text('All accounts'), findsOneWidget);
       expect(find.text('Keep this original note'), findsOneWidget);
       final deletedVersion = repo.trashed.single.updatedAt;
+      final heading = find.text('All accounts');
+      final beforeRestore = tester.getRect(heading);
       await tester.tap(find.text('Restore'));
       await tester.pumpAndSettle();
       expect(find.text('Transaction restored.'), findsOneWidget);
+      expect(tester.getRect(heading), beforeRestore);
       expect(find.text('Could not load Recently Deleted.'), findsOneWidget);
       repo.failTrash = false;
       await tester.tap(find.text('Retry'));
@@ -781,6 +787,8 @@ void main() {
       const FinanceTransactionsScreen(accountId: 'cash'),
     );
     await tester.pumpAndSettle();
+    final search = find.widgetWithText(TextField, 'Search transactions');
+    final beforeSave = tester.getRect(search);
     await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Transfer money'));
@@ -802,6 +810,19 @@ void main() {
     await tester.enterText(amount, '1.29');
     await tester.pumpAndSettle();
     expect(find.text('From · -₹8.51'), findsOneWidget);
+    final estimate = find.text('From · -₹8.51');
+    final beforeRefresh = tester.getRect(estimate);
+    final gate = repo.balanceGate = Completer<void>();
+    ProviderScope.containerOf(
+      tester.element(estimate),
+      listen: false,
+    ).invalidate(financeCurrentBalanceProvider('cash'));
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getRect(estimate), beforeRefresh);
+    expect(find.bySemanticsLabel('Loading transfer balances'), findsNothing);
+    gate.complete();
+    await tester.pumpAndSettle();
     expect(find.text('To · -₹5.93'), findsOneWidget);
     await tester.ensureVisible(save);
     await tester.tap(save);
@@ -821,6 +842,7 @@ void main() {
     ]);
     expect(repo.entries.single.amountPaise, 129);
     expect(find.text('Transfer saved.'), findsOneWidget);
+    expect(tester.getRect(search), beforeSave);
     expect(find.text('Unable to load transactions.'), findsOneWidget);
     repo.failHistory = false;
     final retry = find.text('Retry');

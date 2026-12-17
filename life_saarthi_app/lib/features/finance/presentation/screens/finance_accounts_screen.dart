@@ -309,126 +309,153 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: RefreshIndicator.noSpinner(
-              onRefresh: _refresh,
-              notificationPredicate: (notification) =>
-                  canRefresh &&
-                  defaultScrollNotificationPredicate(notification),
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-                    sliver: SliverToBoxAdapter(
-                      child: _buildHeader(
-                        colors,
-                        canRefresh: canRefresh && !_changingArchiveStatus,
-                        isRefreshing:
-                            state.isRefreshing && state.hasLoadedAccounts,
-                      ),
-                    ),
-                  ),
-                  if (state.hasLoadedAccounts)
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      sliver: SliverToBoxAdapter(
-                        child: FinanceOpeningBalanceSummary(
-                          activeAccounts: active,
-                          archivedCount: archived.length,
-                        ),
-                      ),
-                    ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    sliver: SliverList.list(
-                      children: [
-                        if (state.isInitialLoading)
-                          Center(
-                            child: CircularProgressIndicator(
-                              color: colors.accent,
-                              semanticsLabel: 'Loading accounts',
-                            ),
-                          )
-                        else if (initialFailure)
-                          _AccountNotice(
-                            message: 'Unable to load accounts.',
-                            isError: true,
-                            onRetry: canRefresh ? _refresh : null,
-                          )
-                        else ...[
-                          _buildAccountControls(
+            child: Stack(
+              children: [
+                RefreshIndicator.noSpinner(
+                  onRefresh: _refresh,
+                  notificationPredicate: (notification) =>
+                      canRefresh &&
+                      defaultScrollNotificationPredicate(notification),
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+                        sliver: SliverToBoxAdapter(
+                          child: _buildHeader(
                             colors,
-                            active.length,
-                            archived.length,
+                            canRefresh: canRefresh && !_changingArchiveStatus,
+                            isRefreshing:
+                                state.isRefreshing && state.hasLoadedAccounts,
                           ),
-                          if (progress != null) ...[
-                            const SizedBox(height: 10),
-                            LinearProgressIndicator(color: colors.accent),
-                            const SizedBox(height: 6),
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                progress,
-                                style: TextStyle(color: colors.detail),
+                        ),
+                      ),
+                      if (state.hasLoadedAccounts)
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          sliver: SliverToBoxAdapter(
+                            child: FinanceOpeningBalanceSummary(
+                              activeAccounts: active,
+                              archivedCount: archived.length,
+                            ),
+                          ),
+                        ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        sliver: SliverList.list(
+                          children: [
+                            if (state.isInitialLoading)
+                              Center(
+                                child: CircularProgressIndicator(
+                                  color: colors.accent,
+                                  semanticsLabel: 'Loading accounts',
+                                ),
+                              )
+                            else if (initialFailure)
+                              _AccountNotice(
+                                message: 'Unable to load accounts.',
+                                isError: true,
+                                onRetry: canRefresh ? _refresh : null,
+                              )
+                            else ...[
+                              _buildAccountControls(
+                                colors,
+                                active.length,
+                                archived.length,
                               ),
-                            ),
+                              if (showEmpty) ...[
+                                const SizedBox(height: 10),
+                                _AccountNotice(
+                                  message: _showArchived
+                                      ? 'No archived accounts'
+                                      : 'No active accounts',
+                                  icon: _showArchived
+                                      ? Icons.inventory_2_outlined
+                                      : Icons.account_balance_wallet_outlined,
+                                ),
+                              ],
+                            ],
                           ],
-                          if (refreshFailure) ...[
-                            const SizedBox(height: 10),
-                            _AccountNotice(
-                              message: 'Unable to refresh accounts.',
-                              isError: true,
-                              onRetry: canRefresh ? _refresh : null,
+                        ),
+                      ),
+                      if (accounts.isNotEmpty && !initialFailure)
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                          sliver: TweenAnimationBuilder<double>(
+                            key: ValueKey(_layout),
+                            tween: Tween(begin: reduceMotion ? 1 : 0.8, end: 1),
+                            duration: reduceMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 150),
+                            builder: (_, opacity, child) =>
+                                SliverOpacity(opacity: opacity, sliver: child),
+                            child: _AccountCollection(
+                              accounts: accounts,
+                              layout: _layout,
+                              onAction: _onAccountAction,
+                              onHistory: (account) =>
+                                  _openTransactions(accountId: account.id),
+                              actionsEnabled: actionsEnabled,
                             ),
-                          ],
-                          if (state.mutationFailed ||
-                              _accountActionError != null) ...[
-                            const SizedBox(height: 10),
-                            _AccountNotice(
-                              message:
-                                  _accountActionError ??
-                                  'Unable to save account changes.',
-                              isError: true,
-                            ),
-                          ],
-                          if (showEmpty) ...[
-                            const SizedBox(height: 10),
-                            _AccountNotice(
-                              message: _showArchived
-                                  ? 'No archived accounts'
-                                  : 'No active accounts',
-                              icon: _showArchived
-                                  ? Icons.inventory_2_outlined
-                                  : Icons.account_balance_wallet_outlined,
-                            ),
-                          ],
-                        ],
-                      ],
-                    ),
+                          ),
+                        ),
+                    ],
                   ),
-                  if (accounts.isNotEmpty && !initialFailure)
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      sliver: TweenAnimationBuilder<double>(
-                        key: ValueKey(_layout),
-                        tween: Tween(begin: reduceMotion ? 1 : 0.8, end: 1),
-                        duration: reduceMotion
-                            ? Duration.zero
-                            : const Duration(milliseconds: 150),
-                        builder: (_, opacity, child) =>
-                            SliverOpacity(opacity: opacity, sliver: child),
-                        child: _AccountCollection(
-                          accounts: accounts,
-                          layout: _layout,
-                          onAction: _onAccountAction,
-                          onHistory: (account) =>
-                              _openTransactions(accountId: account.id),
-                          actionsEnabled: actionsEnabled,
+                ),
+                if (!initialFailure &&
+                    (progress != null ||
+                        refreshFailure ||
+                        state.mutationFailed ||
+                        _accountActionError != null))
+                  Positioned.fill(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: SingleChildScrollView(
+                        child: IgnorePointer(
+                          ignoring: !refreshFailure,
+                          child: Material(
+                            color: colors.page,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (progress != null) ...[
+                                  const SizedBox(height: 10),
+                                  LinearProgressIndicator(color: colors.accent),
+                                  const SizedBox(height: 6),
+                                  Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      progress,
+                                      style: TextStyle(color: colors.detail),
+                                    ),
+                                  ),
+                                ],
+                                if (refreshFailure) ...[
+                                  const SizedBox(height: 10),
+                                  _AccountNotice(
+                                    message: 'Unable to refresh accounts.',
+                                    isError: true,
+                                    onRetry: canRefresh ? _refresh : null,
+                                  ),
+                                ],
+                                if (state.mutationFailed ||
+                                    _accountActionError != null) ...[
+                                  const SizedBox(height: 10),
+                                  _AccountNotice(
+                                    message:
+                                        _accountActionError ??
+                                        'Unable to save account changes.',
+                                    isError: true,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),

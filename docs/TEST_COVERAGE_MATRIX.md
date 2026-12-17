@@ -121,3 +121,5 @@ The [rendering stability audit](RENDERING_STABILITY_AUDIT.md) records the before
 | Time and Python integration | Exercise malformed and delayed API responses through the startup fallback sequence using injected API, NTP and device clocks. Assert retry cancellation and the elected time source without network access. |
 
 - PF-04 (D10 L2, host) retain transaction rows and totals during query changes. 511 passed in 04b.log including gated row geometry and session tests. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-05.
+
+- PF-05 (D10 L2, host) stabilize notices, budget cards, balances and bulk actions. Finance and Tasks presentation + navigation/session 297 passed, 2 fixture failures corrected. Four-file retry 59 passed, 1 scroll finder corrected. Accounts retry 25/25. All affected cases passed across runs. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-06.

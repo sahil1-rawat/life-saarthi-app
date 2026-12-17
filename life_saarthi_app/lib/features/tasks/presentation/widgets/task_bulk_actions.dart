@@ -485,8 +485,12 @@ class _BulkTaskSelectionScreenState
                       ),
                     ),
                   ),
-                  if (_busy)
-                    const SliverToBoxAdapter(child: LinearProgressIndicator()),
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: 4,
+                      child: _busy ? const LinearProgressIndicator() : null,
+                    ),
+                  ),
                   if (state.isLoading)
                     const SliverToBoxAdapter(
                       child: Center(child: CircularProgressIndicator()),

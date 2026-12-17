@@ -24,13 +24,14 @@ class FinanceTransferBalances extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final fromBalance = ref.watch(financeCurrentBalanceProvider(fromId));
     final toBalance = ref.watch(financeCurrentBalanceProvider(toId));
-    if (fromBalance.isLoading || toBalance.isLoading) {
+    if ((fromBalance.isLoading && !fromBalance.hasValue) ||
+        (toBalance.isLoading && !toBalance.hasValue)) {
       return const LinearProgressIndicator(
         semanticsLabel: 'Loading transfer balances',
       );
     }
-    final from = fromBalance.asData?.value;
-    final to = toBalance.asData?.value;
+    final from = fromBalance.hasError ? null : fromBalance.value;
+    final to = toBalance.hasError ? null : toBalance.value;
     if (from == null || to == null) {
       return const FinanceFeedback(
         message: 'Transfer balance estimate unavailable.',

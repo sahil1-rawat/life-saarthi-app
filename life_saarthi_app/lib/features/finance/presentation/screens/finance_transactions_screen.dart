@@ -594,8 +594,6 @@ class _FinanceTransactionsScreenState
                 ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    if (_saveMessage case final message?)
-                      Semantics(liveRegion: true, child: Text(message)),
                     if (widget.accountId != null)
                       Text(
                         accountNames[widget.accountId] ?? 'Selected account',
@@ -718,6 +716,20 @@ class _FinanceTransactionsScreenState
                     ),
                   ],
                 ),
+                if ((pending ? null : _saveMessage) case final message?)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: Material(
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(message),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (pending)
                   Positioned(
                     top: 0,

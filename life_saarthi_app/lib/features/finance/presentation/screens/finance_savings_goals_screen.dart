@@ -333,18 +333,7 @@ class _SavingsGoalDetailsState extends ConsumerState<_SavingsGoalDetails> {
                 style: theme.textTheme.titleMedium,
               ),
             ),
-            if (_historyError)
-              FinanceFeedback(
-                message: 'Could not load allocation history.',
-                actionLabel: 'Retry history',
-                onAction: () => _loadHistory(append: _retryAppend),
-              )
-            else if (_loading)
-              const LinearProgressIndicator(
-                semanticsLabel: 'Loading allocation history',
-              )
-            else if (_events.isEmpty)
-              const Text('No allocation events yet.'),
+
             for (final event in _events)
               FinanceSurface(
                 compact: true,
@@ -364,6 +353,18 @@ class _SavingsGoalDetailsState extends ConsumerState<_SavingsGoalDetails> {
                   ],
                 ),
               ),
+            if (_historyError)
+              FinanceFeedback(
+                message: 'Could not load allocation history.',
+                actionLabel: 'Retry history',
+                onAction: () => _loadHistory(append: _retryAppend),
+              )
+            else if (_loading)
+              const LinearProgressIndicator(
+                semanticsLabel: 'Loading allocation history',
+              )
+            else if (_events.isEmpty)
+              const Text('No allocation events yet.'),
             if (_cursor != null && !_historyError)
               Align(
                 alignment: Alignment.centerLeft,

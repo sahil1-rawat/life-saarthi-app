@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:life_saarthi_app/features/tasks/presentation/providers/task_noti
 import 'package:life_saarthi_app/features/tasks/presentation/widgets/task_bulk_actions.dart';
 
 class _FakeNotifier extends TaskNotifier {
+  Completer<void>? gate;
   int calls = 0;
   @override
   Future<List<Task>> build() async => [
@@ -24,6 +26,7 @@ class _FakeNotifier extends TaskNotifier {
     Future<TaskBulkResult> Function(TaskBulkRepository) action,
   ) async {
     calls++;
+    await gate?.future;
     return const TaskBulkResult();
   }
 }
@@ -43,6 +46,30 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets('bulk progress preserves the selected task position', (
+    tester,
+  ) async {
+    final notifier = _FakeNotifier()..gate = Completer<void>();
+    await _mount(
+      tester,
+      notifier,
+      const BulkTaskSelectionScreen(initialId: 'Alpha'),
+    );
+    final task = find.text('Alpha');
+    final before = tester.getRect(task);
+    await tester.tap(find.text('Update selected'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('High priority'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(tester.getRect(task), before);
+    notifier.gate!.complete();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+  });
   testWidgets('bulk add shows parsed count and enables valid input', (
     tester,
   ) async {

@@ -106,97 +106,115 @@ class _FinanceTrashedTransactionsScreenState
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
-              child: ListView(
-                padding: const EdgeInsets.all(FinanceSpacing.large),
+              child: Stack(
                 children: [
-                  Text('All accounts', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: FinanceSpacing.small),
-                  if (_message case final message?)
-                    FinanceFeedback(message: message),
-                  if (result.isLoading && page == null)
-                    const LinearProgressIndicator(
-                      semanticsLabel: 'Loading deleted entries',
-                    )
-                  else if (result.hasError)
-                    FinanceFeedback(
-                      message: 'Could not load Recently Deleted.',
-                      actionLabel: 'Retry',
-                      onAction: () => ref.invalidate(provider),
-                    )
-                  else if (page != null && page.entries.isEmpty)
-                    const Text('No deleted transactions.'),
-                  if (!result.hasError && page != null)
-                    for (final entry in page.entries)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          top: FinanceSpacing.small,
-                        ),
-                        child: FinanceSurface(
-                          key: ValueKey(entry.id),
-                          compact: true,
-                          child: Column(
-                            spacing: 4,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                entry.isTransfer
-                                    ? 'Account transfer'
-                                    : categoryNames[entry.categoryId] ??
-                                          'Category unavailable',
-                                style: theme.textTheme.titleMedium,
+                  ListView(
+                    padding: const EdgeInsets.all(FinanceSpacing.large),
+                    children: [
+                      Text('All accounts', style: theme.textTheme.titleMedium),
+                      const SizedBox(height: FinanceSpacing.small),
+
+                      if (result.isLoading && page == null)
+                        const LinearProgressIndicator(
+                          semanticsLabel: 'Loading deleted entries',
+                        )
+                      else if (result.hasError)
+                        FinanceFeedback(
+                          message: 'Could not load Recently Deleted.',
+                          actionLabel: 'Retry',
+                          onAction: () => ref.invalidate(provider),
+                        )
+                      else if (page != null && page.entries.isEmpty)
+                        const Text('No deleted transactions.'),
+                      if (!result.hasError && page != null)
+                        for (final entry in page.entries)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: FinanceSpacing.small,
+                            ),
+                            child: FinanceSurface(
+                              key: ValueKey(entry.id),
+                              compact: true,
+                              child: Column(
+                                spacing: 4,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    entry.isTransfer
+                                        ? 'Account transfer'
+                                        : categoryNames[entry.categoryId] ??
+                                              'Category unavailable',
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  FinanceAmount(_entryAmount(entry)),
+                                  Text(
+                                    names[entry.accountId] ??
+                                        'Account unavailable',
+                                  ),
+                                  if (entry.destinationAccountId
+                                      case final destination?)
+                                    Text(
+                                      'To ${names[destination] ?? 'Account unavailable'}',
+                                    ),
+                                  Text(
+                                    'Recorded ${date(entry.transactionDate.toLocal())}',
+                                  ),
+                                  Text(
+                                    'Deleted ${date(entry.deletedAt!.toLocal())}',
+                                  ),
+                                  if (entry.note case final note?
+                                      when note.isNotEmpty)
+                                    Text(note),
+                                  TextButton.icon(
+                                    icon: const Icon(Icons.restore),
+                                    onPressed: canAct
+                                        ? () => _restore(entry)
+                                        : null,
+                                    label: Text(
+                                      _restoring == entry.id
+                                          ? 'Restoring…'
+                                          : 'Restore',
+                                    ),
+                                  ),
+                                ],
                               ),
-                              FinanceAmount(_entryAmount(entry)),
-                              Text(
-                                names[entry.accountId] ?? 'Account unavailable',
-                              ),
-                              if (entry.destinationAccountId
-                                  case final destination?)
-                                Text(
-                                  'To ${names[destination] ?? 'Account unavailable'}',
-                                ),
-                              Text(
-                                'Recorded ${date(entry.transactionDate.toLocal())}',
-                              ),
-                              Text(
-                                'Deleted ${date(entry.deletedAt!.toLocal())}',
-                              ),
-                              if (entry.note case final note?
-                                  when note.isNotEmpty)
-                                Text(note),
-                              TextButton.icon(
-                                icon: const Icon(Icons.restore),
+                            ),
+                          ),
+                      if (page != null)
+                        Wrap(
+                          spacing: FinanceSpacing.small,
+                          children: [
+                            if (_cursor != null)
+                              TextButton(
                                 onPressed: canAct
-                                    ? () => _restore(entry)
+                                    ? () => setState(() => _cursor = null)
                                     : null,
-                                label: Text(
-                                  _restoring == entry.id
-                                      ? 'Restoring…'
-                                      : 'Restore',
-                                ),
+                                child: const Text('First page'),
                               ),
-                            ],
+                            if (page.next case final next?)
+                              TextButton(
+                                onPressed: canAct
+                                    ? () => setState(() => _cursor = next)
+                                    : null,
+                                child: const Text('Next page'),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                  if (_message case final message?)
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: Material(
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(message),
                           ),
                         ),
                       ),
-                  if (page != null)
-                    Wrap(
-                      spacing: FinanceSpacing.small,
-                      children: [
-                        if (_cursor != null)
-                          TextButton(
-                            onPressed: canAct
-                                ? () => setState(() => _cursor = null)
-                                : null,
-                            child: const Text('First page'),
-                          ),
-                        if (page.next case final next?)
-                          TextButton(
-                            onPressed: canAct
-                                ? () => setState(() => _cursor = next)
-                                : null,
-                            child: const Text('Next page'),
-                          ),
-                      ],
                     ),
                 ],
               ),

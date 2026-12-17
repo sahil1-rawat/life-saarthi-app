@@ -203,3 +203,17 @@ PF-04 screen-local previous page and totals plus gated bounds test written. Runn
 04.log initial compile failure (non-const Semantics). Corrected overlay and caption braces. Recheck pending.
 
 PF-04 (D10 L2, host) retain transaction rows and totals during query changes. 511 passed in 04b.log including gated row geometry and session tests. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-05.
+
+PF-05 from d28c8b6. L2 Finance and Tasks presentation. Updating seven surfaces, then focused regression.
+
+PF-05 seven surfaces changed, bounds checks in transactions, savings, budgets, task bulk plus existing account position checks. Running Finance/Tasks presentation and navigation/session checks.
+
+PF-05 corrected missing Stack parenthesis found by formatter. Retrying scoped checks.
+
+05.log savings paging fixture required explicit event list type. Corrected. Rerun failures after module run.
+
+05.log 297 passed, 2 failures in new tests. Typed event fixture and pumped through pending 3s timer. Constrained account overlay for short viewports and exclude failed transfer reads from projections. Rerun four suites.
+
+05b.log 59 pass, one ambiguous scrollable after introducing scrollable account overlay. Target the account list in scrollUntilVisible; rerun accounts.
+
+PF-05 (D10 L2, host) stabilize notices, budget cards, balances and bulk actions. Finance and Tasks presentation + navigation/session 297 passed, 2 fixture failures corrected. Four-file retry 59 passed, 1 scroll finder corrected. Accounts retry 25/25. All affected cases passed across runs. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-06.
