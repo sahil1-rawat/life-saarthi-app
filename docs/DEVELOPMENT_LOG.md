@@ -1102,3 +1102,5 @@ Owner-authorized after PF-02 host-side acceptance. D10 classification: **Level 2
 5. Reuse existing components and preserve backward compatibility and user data.
 6. Preserve unrelated uncommitted changes and existing development records.
 7. Implement only the approved milestone. After verification, update the roadmap, this log and the corresponding Life Saarthi task entries with actual results.
+
+- PF-04 (D10 L2, host) retain transaction rows and totals during query changes. 511 passed in 04b.log including gated row geometry and session tests. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-05.

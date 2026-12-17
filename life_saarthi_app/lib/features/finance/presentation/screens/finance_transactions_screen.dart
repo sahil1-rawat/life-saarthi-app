@@ -56,6 +56,9 @@ class _FinanceTransactionsScreenState
   final _search = TextEditingController();
   Timer? _searchDebounce;
   String _term = '';
+  ProviderContainer? _scope;
+  FinanceTransactionPage? _previous;
+  FinanceTransactionHistoryRequest? _previousRequest;
   String? _filterAccount;
   String? _filterCategory;
   FinanceTransactionType? _filterType;
@@ -514,7 +517,20 @@ class _FinanceTransactionsScreenState
   Widget build(BuildContext context) {
     final request = (filters: _filters, cursor: _cursor);
     final provider = financeTransactionHistoryProvider(request);
-    final result = ref.watch(provider);
+    final scope = ProviderScope.containerOf(context);
+    if (!identical(_scope, scope)) {
+      _scope = scope;
+      _previous = null;
+      _previousRequest = null;
+    }
+    final current = ref.watch(provider);
+    if (current.hasValue) {
+      _previous = current.requireValue;
+      _previousRequest = request;
+    }
+    final pending = current.isLoading && _previous != null;
+    final result = pending ? AsyncData(_previous!) : current;
+    final shown = pending ? _previousRequest! : request;
     final accounts = ref.watch(
       financeAccountNotifierProvider.select((s) => s.accounts),
     );
@@ -573,123 +589,152 @@ class _FinanceTransactionsScreenState
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
+            child: Stack(
               children: [
-                if (_saveMessage case final message?)
-                  Semantics(liveRegion: true, child: Text(message)),
-                if (widget.accountId != null)
-                  Text(
-                    accountNames[widget.accountId] ?? 'Selected account',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ..._buildFilters(context, accountNames, categoryNames),
-                FinanceTransactionFigures(
-                  filters: request.filters,
-                  account: accounts
-                      .where(
-                        (account) => account.id == request.filters.accountId,
-                      )
-                      .firstOrNull,
-                ),
-                ...result.when(
-                  loading: () => [
-                    const LinearProgressIndicator(
-                      semanticsLabel: 'Loading transactions',
-                    ),
-                  ],
-                  error: (_, _) => [
-                    FinanceSurface(
-                      compact: true,
-                      child: FinanceFeedback(
-                        message: 'Unable to load transactions.',
-                        actionLabel: 'Retry',
-                        onAction: () => ref.invalidate(provider),
+                ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (_saveMessage case final message?)
+                      Semantics(liveRegion: true, child: Text(message)),
+                    if (widget.accountId != null)
+                      Text(
+                        accountNames[widget.accountId] ?? 'Selected account',
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
+                    ..._buildFilters(context, accountNames, categoryNames),
+                    FinanceTransactionFigures(
+                      key: ObjectKey(scope),
+                      filters: request.filters,
+                      account: accounts
+                          .where(
+                            (account) =>
+                                account.id == request.filters.accountId,
+                          )
+                          .firstOrNull,
                     ),
-                  ],
-                  data: (page) => [
-                    if (page.entries.isEmpty)
-                      FinanceSurface(
-                        compact: true,
-                        child: FinanceFeedback(
-                          message: 'No transactions found',
-                          actionLabel: _term.isNotEmpty
-                              ? 'Clear search'
-                              : 'Add entry',
-                          onAction: _term.isNotEmpty
-                              ? () {
-                                  _searchDebounce?.cancel();
-                                  _search.clear();
-                                  _changeFilter(() => _term = '');
-                                }
-                              : _openForm,
+                    ...result.when(
+                      loading: () => [
+                        const LinearProgressIndicator(
+                          semanticsLabel: 'Loading transactions',
                         ),
-                      ),
-                    for (final (index, entry) in page.entries.indexed) ...[
-                      if (index == 0 ||
-                          !DateUtils.isSameDay(
-                            page.entries[index - 1].transactionDate.toLocal(),
-                            entry.transactionDate.toLocal(),
-                          ))
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 12, 0, 4),
-                          child: Semantics(
-                            header: true,
-                            child: Text(
-                              MaterialLocalizations.of(context).formatShortDate(
-                                entry.transactionDate.toLocal(),
-                              ),
+                      ],
+                      error: (_, _) => [
+                        FinanceSurface(
+                          compact: true,
+                          child: FinanceFeedback(
+                            message: 'Unable to load transactions.',
+                            actionLabel: 'Retry',
+                            onAction: () => ref.invalidate(provider),
+                          ),
+                        ),
+                      ],
+                      data: (page) => [
+                        if (page.entries.isEmpty)
+                          FinanceSurface(
+                            compact: true,
+                            child: FinanceFeedback(
+                              message: 'No transactions found',
+                              actionLabel: _term.isNotEmpty
+                                  ? 'Clear search'
+                                  : 'Add entry',
+                              onAction: _term.isNotEmpty
+                                  ? () {
+                                      _searchDebounce?.cancel();
+                                      _search.clear();
+                                      _changeFilter(() => _term = '');
+                                    }
+                                  : _openForm,
                             ),
                           ),
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _TransactionRow(
-                          key: ValueKey(entry.id),
-                          transaction: entry,
-                          categoryIcon: categoryIcons[entry.categoryId],
-                          onEdit: result.isLoading
-                              ? null
-                              : () => _openForm(
-                                  original: entry,
-                                  isTransfer: entry.isTransfer,
+                        for (final (index, entry) in page.entries.indexed) ...[
+                          if (index == 0 ||
+                              !DateUtils.isSameDay(
+                                page.entries[index - 1].transactionDate
+                                    .toLocal(),
+                                entry.transactionDate.toLocal(),
+                              ))
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 12, 0, 4),
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  MaterialLocalizations.of(
+                                    context,
+                                  ).formatShortDate(
+                                    entry.transactionDate.toLocal(),
+                                  ),
                                 ),
-                          onDelete: _deleting || result.isLoading
-                              ? null
-                              : () => _delete(entry),
-                          destination: entry.isTransfer
-                              ? accountNames[entry.destinationAccountId] ??
-                                    'Account unavailable'
-                              : null,
-                          scopedAccountId: request.filters.accountId,
-                          account:
-                              accountNames[entry.accountId] ??
-                              'Account unavailable',
-                          category:
-                              categoryNames[entry.categoryId] ??
-                              'Category unavailable',
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _TransactionRow(
+                              key: ValueKey(entry.id),
+                              transaction: entry,
+                              categoryIcon: categoryIcons[entry.categoryId],
+                              onEdit: current.isLoading
+                                  ? null
+                                  : () => _openForm(
+                                      original: entry,
+                                      isTransfer: entry.isTransfer,
+                                    ),
+                              onDelete: _deleting || current.isLoading
+                                  ? null
+                                  : () => _delete(entry),
+                              destination: entry.isTransfer
+                                  ? accountNames[entry.destinationAccountId] ??
+                                        'Account unavailable'
+                                  : null,
+                              scopedAccountId: shown.filters.accountId,
+                              account:
+                                  accountNames[entry.accountId] ??
+                                  'Account unavailable',
+                              category:
+                                  categoryNames[entry.categoryId] ??
+                                  'Category unavailable',
+                            ),
+                          ),
+                        ],
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            if (shown.cursor != null)
+                              TextButton(
+                                onPressed: pending
+                                    ? null
+                                    : () => setState(() => _cursor = null),
+                                child: const Text('First page'),
+                              ),
+                            if (page.next != null)
+                              TextButton(
+                                onPressed: pending
+                                    ? null
+                                    : () => setState(() => _cursor = page.next),
+                                child: const Text('Next page'),
+                              ),
+                          ],
                         ),
-                      ),
-                    ],
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        if (_cursor != null)
-                          TextButton(
-                            onPressed: () => setState(() => _cursor = null),
-                            child: const Text('First page'),
-                          ),
-                        if (page.next != null)
-                          TextButton(
-                            onPressed: () =>
-                                setState(() => _cursor = page.next),
-                            child: const Text('Next page'),
-                          ),
                       ],
                     ),
                   ],
                 ),
+                if (pending)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: Material(
+                        child: Semantics(
+                          liveRegion: true,
+                          child: const Text(
+                            'Updating transactions – showing previous results',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

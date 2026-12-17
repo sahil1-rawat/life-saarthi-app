@@ -306,3 +306,5 @@ Do not begin either milestone until explicitly approved.
 - Record implementation results separately in docs/DEVELOPMENT_LOG.md.
 
 See [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) for completed work, implementation status, and verification evidence.
+
+- PF-04 (D10 L2, host) retain transaction rows and totals during query changes. 511 passed in 04b.log including gated row geometry and session tests. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-05.

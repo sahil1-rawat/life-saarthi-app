@@ -221,9 +221,11 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
     String? search,
   }) async {
     summaryReads++;
+    if (totalsGate != null) await totalsGate!.future;
     return (incomePaise: null, expensePaise: 275);
   }
 
+  Completer<void>? totalsGate;
   final searches = <String>[];
   final searchRequests = <String, Completer<FinanceTransactionPage>>{};
 
@@ -979,6 +981,47 @@ void main() {
     },
   );
 
+  testWidgets('PF04 pending history and totals preserve row bounds', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(700, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _Transactions()
+      ..entries = [
+        FinanceTransaction(
+          id: 'recent',
+          accountId: 'cash',
+          categoryId: 'Groceries',
+          type: FinanceTransactionType.expense,
+          amountPaise: 122,
+          note: 'Latest result',
+          transactionDate: _date,
+          createdAt: _date,
+          updatedAt: _date,
+        ),
+      ];
+    await _mount(tester, repo, const FinanceTransactionsScreen());
+    await tester.pumpAndSettle();
+    final row = find.text('Latest result');
+    final before = tester.getRect(row);
+    final page = repo.searchRequests['first'] =
+        Completer<FinanceTransactionPage>();
+    final totals = repo.totalsGate = Completer<void>();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search transactions'),
+      'first',
+    );
+    await tester.pump(const Duration(milliseconds: 310));
+    await tester.pump();
+    expect(find.text('Previous totals'), findsOneWidget);
+    expect(find.textContaining('showing previous results'), findsOneWidget);
+    expect(tester.getRect(row), before);
+    totals.complete();
+    page.complete(_Page(repo.entries));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(row), before);
+    expect(find.text('Previous totals'), findsNothing);
+  });
   testWidgets(
     'search debounces and an out-of-order request cannot replace newer results',
     (tester) async {

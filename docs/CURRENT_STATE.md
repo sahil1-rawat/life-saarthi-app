@@ -194,3 +194,12 @@ Then finalize [D09](DECISIONS.md#d09) with the owner, obtain separate implementa
 Continuity Steps 1 through 8 cover `README.md`, `AGENTS.md` and the state, handoff, decisions, roadmap, coverage, development log and 9.24 checklist in `docs/`. The documentation audit passed (see DEVELOPMENT_LOG.md). No application edits, interrupted tests, fresh product runs or new APK. Preserve unrelated changes. Check [workstation settings](AI_HANDOFF.md#workstation-preflight) before development.
 
 After interruption inspect HEAD, status and both diffs before editing. Match unfinished paths to the approved task, check for running jobs and rerun any unconfirmed checks serially. Never reset unfamiliar edits or infer success from a partial run.
+
+## PF batch recovery 2026-12-17 (supersedes earlier next actions)
+From c061834, remote matched. Owner approved PF-04 through 08 sequentially, one final gate. D10 Level 2 for screen-only rendering (04–06), D11 UI validation (07), provider characterization only (08). No schema, financial logic or shared retry changes. PF-09–14 lack signed-off designs/milestones. Physical pending. Next PF-04 history and figures + screen tests. Logs build/agent_reports.
+
+PF-04 screen-local previous page and totals plus gated bounds test written. Running scoped format and Finance regression including navigation/session.
+
+04.log initial compile failure (non-const Semantics). Corrected overlay and caption braces. Recheck pending.
+
+PF-04 (D10 L2, host) retain transaction rows and totals during query changes. 511 passed in 04b.log including gated row geometry and session tests. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-05.

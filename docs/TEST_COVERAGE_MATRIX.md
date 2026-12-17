@@ -119,3 +119,5 @@ The [rendering stability audit](RENDERING_STABILITY_AUDIT.md) records the before
 | Tasks and Firestore | Run two same-user clients against an isolated emulator, replay an offline conflict, and assert both final SQLite rows and outbox drain. Track listener ownership over resume and sign-out. |
 | SQLite and Finance | Stage a legacy v5 fixture with task/outbox data and reopen through the real v6 path before invoking Finance repositories. Extend the representative ledger fixture to check latency and planning with skewed account sizes. |
 | Time and Python integration | Exercise malformed and delayed API responses through the startup fallback sequence using injected API, NTP and device clocks. Assert retry cancellation and the elected time source without network access. |
+
+- PF-04 (D10 L2, host) retain transaction rows and totals during query changes. 511 passed in 04b.log including gated row geometry and session tests. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-05.

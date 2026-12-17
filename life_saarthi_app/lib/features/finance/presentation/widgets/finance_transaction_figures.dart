@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/finance_account.dart';
+import '../../data/repositories/finance_transaction_repository.dart';
 import '../../data/models/finance_enums.dart';
 import '../../data/models/finance_transaction_error.dart';
 import '../../utils/money_utils.dart';
@@ -9,7 +10,7 @@ import '../providers/finance_transaction_history_provider.dart';
 import '../providers/finance_transaction_figures_provider.dart';
 import 'finance_ui.dart';
 
-class FinanceTransactionFigures extends ConsumerWidget {
+class FinanceTransactionFigures extends ConsumerStatefulWidget {
   const FinanceTransactionFigures({
     super.key,
     required this.filters,
@@ -20,11 +21,32 @@ class FinanceTransactionFigures extends ConsumerWidget {
   final FinanceAccount? account;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FinanceTransactionFigures> createState() => _FiguresState();
+}
+
+class _FiguresState extends ConsumerState<FinanceTransactionFigures> {
+  FinanceTransactionTotals? _last;
+  String _caption = "";
+  @override
+  Widget build(BuildContext context) {
+    final filters = widget.filters;
+    final account = widget.account;
     final summaryProvider = financeTransactionSummaryProvider(filters);
-    final totals = filters.type == FinanceTransactionType.transfer
+    final current = filters.type == FinanceTransactionType.transfer
         ? null
         : ref.watch(summaryProvider);
+    if (current == null || current.hasValue) _last = current?.value;
+    final pending = current?.isLoading == true && _last != null;
+    final totals = pending ? AsyncData(_last!) : current;
+    if (!pending) {
+      _caption = [
+        filters.accountId == null
+            ? 'All accounts'
+            : account?.name ?? 'Selected account',
+        filters.fromInclusive == null ? 'All dates' : 'Selected dates',
+        'Income and expenses',
+      ].join(' · ');
+    }
     final selected = account;
     final balanceProvider = selected == null
         ? null
@@ -70,21 +92,14 @@ class FinanceTransactionFigures extends ConsumerWidget {
             if (totals != null) const Divider(),
           ],
           if (totals != null) ...[
-            Text('Filtered totals', style: style),
-            Text(
-              [
-                if (filters.accountId == null)
-                  'All accounts'
-                else
-                  selected?.name ?? 'Selected account',
-                if (filters.fromInclusive == null)
-                  'All dates'
-                else
-                  'Selected dates',
-                'Income and expenses',
-              ].join(' · '),
-              style: Theme.of(context).textTheme.bodySmall,
+            Semantics(
+              liveRegion: pending,
+              child: Text(
+                pending ? 'Previous totals' : 'Filtered totals',
+                style: style,
+              ),
             ),
+            Text(_caption, style: Theme.of(context).textTheme.bodySmall),
             totals.when(
               data: (summary) => Wrap(
                 spacing: 16,
