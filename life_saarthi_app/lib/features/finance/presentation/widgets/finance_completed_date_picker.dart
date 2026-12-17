@@ -65,6 +65,23 @@ Future<DateTimeRange?> pickCompletedRange(
     lastDate: today,
     currentDate: today,
     errorInvalidText: 'Choose today or earlier.',
+    builder: (context, child) {
+      final theme = Theme.of(context);
+      return Theme(
+        data: theme.copyWith(
+          inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+            errorMaxLines: 3,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 8,
+            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+        child: child!,
+      );
+    },
     initialDateRange: range == null
         ? null
         : DateTimeRange(start: cap(range.start), end: cap(range.end)),

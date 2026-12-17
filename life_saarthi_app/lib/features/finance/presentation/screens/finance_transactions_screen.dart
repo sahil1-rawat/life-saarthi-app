@@ -133,11 +133,19 @@ class _FinanceTransactionsScreenState
         useSafeArea: true,
         isScrollControlled: true,
         showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
         builder: (_) => StatefulBuilder(
           builder: (sheetContext, update) => SafeArea(
             top: false,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                0,
+                20,
+                20 + MediaQuery.viewInsetsOf(sheetContext).bottom,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 12,
@@ -326,26 +334,35 @@ class _FinanceTransactionsScreenState
     required Map<String, String> options,
     required ValueChanged<String?> onChanged,
   }) {
-    return DropdownButton<String?>(
-      isExpanded: true,
-      value: selected,
-      hint: Text(label),
-      items: [
-        DropdownMenuItem<String?>(value: null, child: Text(label)),
-        if (selected != null && !options.containsKey(selected))
-          DropdownMenuItem<String?>(
-            value: selected,
-            child: const Text('Selection unavailable'),
-          ),
-        for (final entry in options.entries)
-          DropdownMenuItem(
-            value: entry.key,
-            child: Text(entry.value, overflow: TextOverflow.ellipsis),
-          ),
-      ],
-      onChanged: (value) {
-        if (value != selected) onChanged(value);
-      },
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String?>(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          isExpanded: true,
+          value: selected,
+          hint: Text(label),
+          items: [
+            DropdownMenuItem<String?>(value: null, child: Text(label)),
+            if (selected != null && !options.containsKey(selected))
+              DropdownMenuItem<String?>(
+                value: selected,
+                child: const Text('Selection unavailable'),
+              ),
+            for (final entry in options.entries)
+              DropdownMenuItem(
+                value: entry.key,
+                child: Text(entry.value, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (value) {
+            if (value != selected) onChanged(value);
+          },
+        ),
+      ),
     );
   }
 

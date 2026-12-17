@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/finance_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -336,9 +337,13 @@ class _FinanceCategoryFormScreenState
                           labelText: 'Category name',
                           filled: true,
                           fillColor: colors.surface,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
+                          border: financeInputBorder(
+                            BorderSide(color: colors.selected),
                           ),
+                          focusedBorder: financeInputBorder(
+                            BorderSide(color: colors.accent, width: 2),
+                          ),
+                          errorMaxLines: 4,
                         ),
                       ),
                       if (_editing)

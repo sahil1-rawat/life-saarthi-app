@@ -623,6 +623,10 @@ void main() {
     final picker = find.byType(DateRangePickerDialog);
     final dialog = tester.widget<DateRangePickerDialog>(picker);
     expect(dialog.lastDate, DateTime(2026, 12, 12));
+    expect(
+      Theme.of(tester.element(picker)).inputDecorationTheme.errorMaxLines,
+      3,
+    );
     expect(dialog.currentDate, dialog.lastDate);
     await tester.tap(find.text('5').hitTestable().first);
     await tester.pumpAndSettle();

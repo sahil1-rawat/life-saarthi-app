@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/finance_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -465,10 +466,7 @@ class _FinanceAccountFormScreenState
     Widget? suffixIcon,
   }) {
     final colors = FinanceAccountFormColors.of(context);
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide.none,
-    );
+    final border = financeInputBorder(BorderSide.none);
     return InputDecoration(
       labelText: label,
       labelStyle: TextStyle(color: colors.detail),
@@ -477,7 +475,7 @@ class _FinanceAccountFormScreenState
       border: border,
       enabledBorder: border,
       focusedBorder: border.copyWith(
-        borderSide: BorderSide(color: colors.accent),
+        borderSide: BorderSide(color: colors.accent, width: 2),
       ),
       errorMaxLines: 4,
       prefixIcon: prefixIcon,

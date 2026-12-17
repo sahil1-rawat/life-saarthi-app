@@ -58,6 +58,11 @@ ButtonStyle financeOutlineStyle(BuildContext context) =>
       foregroundColor: Theme.of(context).colorScheme.onSurface,
     );
 
+OutlineInputBorder financeInputBorder(BorderSide side) => OutlineInputBorder(
+  borderRadius: BorderRadius.circular(14),
+  borderSide: side,
+);
+
 InputDecoration financeFieldDecoration(
   BuildContext context,
   String label,
@@ -72,15 +77,11 @@ InputDecoration financeFieldDecoration(
     prefixIcon: Icon(icon, size: amount ? 26 : 20, color: accent),
     floatingLabelStyle: TextStyle(color: accent),
     errorMaxLines: 3,
-    border: UnderlineInputBorder(
-      borderSide: BorderSide(color: colors.outlineVariant),
-    ),
-    enabledBorder: UnderlineInputBorder(
-      borderSide: BorderSide(color: colors.outlineVariant),
-    ),
-    focusedBorder: UnderlineInputBorder(
-      borderSide: BorderSide(color: accent, width: 2),
-    ),
+    filled: true,
+    fillColor: colors.surface,
+    border: financeInputBorder(BorderSide(color: colors.outlineVariant)),
+    enabledBorder: financeInputBorder(BorderSide(color: colors.outlineVariant)),
+    focusedBorder: financeInputBorder(BorderSide(color: accent, width: 2)),
   );
 }
 

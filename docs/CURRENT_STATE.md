@@ -257,3 +257,9 @@ PF-10 (D10 L2, host) add accessible swipeable account carousel. 52 passed with o
 PF-11 L2 compact category and transaction rows. Tone-coded category identity, date grouping and monetary emphasis. Run categories, transactions and navigation.
 
 PF-11 (D10 L2, host) compact category cards and emphasize transaction date and amount. 89/89 categories, transactions and navigation with stable geometry and accessible actions. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-12.
+
+PF-12 L2 Finance-only forms, filter and date dialogs. Verify insets and keyboard across existing responsive tests.
+
+PF12 first run showed a 10px Material range dialog overflow on typed errors. Reduce input decoration padding without changing text scaling. Rerun date suites.
+
+PF-12 (D10 L2, host) unify Finance form fields and inset-aware filters. 193 passed then corrected two typed range error overflows. 36/36 transaction and report rerun, keyboard and responsive coverage retained. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-13 L3.
