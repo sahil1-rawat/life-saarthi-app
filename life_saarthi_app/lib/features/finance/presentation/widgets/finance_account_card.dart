@@ -10,7 +10,7 @@ import 'finance_account_type_tile.dart';
 import 'finance_dashboard_colors.dart';
 import 'finance_ui.dart';
 
-enum FinanceAccountLayout { list, grid }
+enum FinanceAccountLayout { list, grid, carousel }
 
 enum FinanceAccountAction {
   edit('Edit account', Icons.edit_outlined),
@@ -169,7 +169,7 @@ class FinanceAccountCard extends ConsumerWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final horizontal =
-                layout == FinanceAccountLayout.list &&
+                layout != FinanceAccountLayout.grid &&
                 constraints.maxWidth >= (actionMenu == null ? 248 : 296) &&
                 MediaQuery.textScalerOf(context).scale(16) <= 20;
             final balance = Column(
@@ -225,7 +225,7 @@ class FinanceAccountCard extends ConsumerWidget {
                     ],
                   )
                 else ...[
-                  if (layout == FinanceAccountLayout.list && actionMenu != null)
+                  if (layout != FinanceAccountLayout.grid && actionMenu != null)
                     Row(
                       children: [
                         Expanded(child: identity),

@@ -247,3 +247,9 @@ Owner expanded scope after interim baseline from 26680a4 (782 passed, benchmark 
 PF09 first run 48 passed, 4 failures. Preserved borderless card contract and original header footprint for navigation. Recheck same suites.
 
 PF-09 (D10 L2, host) emphasize current totals above opening balances. 52/52 account, archive and navigation tests after preserving borderless cards and header height. Includes light/dark hierarchy checks. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-10.
+
+PF-10 L2 account carousel. Session screen holds separate active/archived IDs, natural card height, gestures and labelled navigation. Running account and navigation checks.
+
+10.log 52 passed, new carousel switch test scrolled in wrong direction after successful swipe. Scroll back to selector before changing modes.
+
+PF-10 (D10 L2, host) add accessible swipeable account carousel. 52 passed with one new test scroll failure then accounts 26/26. Narrow 2x gestures, 48px targets, per-tab state via mounted shell and per-filter selection. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-11.

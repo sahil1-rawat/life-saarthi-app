@@ -649,6 +649,48 @@ void main() {
     expect(opening.bottom, lessThan(first.bottom));
   });
 
+  testWidgets(
+    'carousel swipes, labels and selection survive layout switches at 2x',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 650);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _mount(
+        tester,
+        _AccountsRepository([
+          makeAccount('first'),
+          makeAccount('second', name: 'Second'),
+        ]),
+        textScale: 2,
+      );
+      await tester.pumpAndSettle();
+      await _selectLayout(tester, 'Carousel');
+      expect(
+        tester.getSize(find.byTooltip('Carousel view')).width,
+        greaterThanOrEqualTo(48),
+      );
+      final first = find.byKey(const ValueKey('first'));
+      await tester.ensureVisible(first);
+      await tester.pumpAndSettle();
+      await tester.fling(first, const Offset(-200, 0), 900);
+      await tester.pumpAndSettle();
+      expect(find.text('Account 2 of 2'), findsOneWidget);
+      expect(find.byKey(const ValueKey('second')), findsOneWidget);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
+      await tester.pumpAndSettle();
+      await _selectLayout(tester, 'List');
+      await _selectLayout(tester, 'Carousel');
+      expect(find.text('Account 2 of 2'), findsOneWidget);
+      final prev = find.byTooltip('Previous account');
+      await tester.ensureVisible(prev);
+      await tester.pumpAndSettle();
+      await tester.tap(prev);
+      await tester.pumpAndSettle();
+      expect(find.text('Account 1 of 2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('switches to two-column grid and filters without a new read', (
     tester,
   ) async {

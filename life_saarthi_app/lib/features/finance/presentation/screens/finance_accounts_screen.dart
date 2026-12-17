@@ -45,6 +45,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
   bool _openingTransactions = false;
   bool _changingArchiveStatus = false;
   String? _accountActionError;
+  final _carouselIds = <bool, String>{};
   FinanceAccountLayout _layout = FinanceAccountLayout.list;
 
   Future<void> _openTransactions({String? accountId}) async {
@@ -390,6 +391,10 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
                             builder: (_, opacity, child) =>
                                 SliverOpacity(opacity: opacity, sliver: child),
                             child: _AccountCollection(
+                              selectedId: _carouselIds[_showArchived],
+                              onSelected: (id) => setState(
+                                () => _carouselIds[_showArchived] = id,
+                              ),
                               accounts: accounts,
                               layout: _layout,
                               onAction: _onAccountAction,
@@ -639,6 +644,13 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
                       setState(() => _layout = FinanceAccountLayout.list),
                 ),
                 _DashboardChoice(
+                  label: 'Carousel view',
+                  icon: Icons.view_carousel_outlined,
+                  selected: _layout == FinanceAccountLayout.carousel,
+                  onTap: () =>
+                      setState(() => _layout = FinanceAccountLayout.carousel),
+                ),
+                _DashboardChoice(
                   label: 'Grid view',
                   icon: Icons.grid_view_rounded,
                   selected: _layout == FinanceAccountLayout.grid,
@@ -733,7 +745,7 @@ class _DashboardChoice extends StatelessWidget {
             onTap: onTap,
             borderRadius: radius,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               // Avoid expanding the icon-only group to the full screen width.
               child: Center(
                 widthFactor: 1,
@@ -773,7 +785,11 @@ class _DashboardChoice extends StatelessWidget {
 }
 
 class _AccountCollection extends StatelessWidget {
+  final String? selectedId;
+  final ValueChanged<String> onSelected;
   const _AccountCollection({
+    required this.selectedId,
+    required this.onSelected,
     required this.accounts,
     required this.layout,
     required this.onAction,
@@ -801,6 +817,61 @@ class _AccountCollection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (layout == FinanceAccountLayout.carousel && accounts.isNotEmpty) {
+      final found = accounts.indexWhere((a) => a.id == selectedId);
+      final index = found < 0 ? 0 : found;
+      void move(int step) {
+        final target = index + step;
+        if (target >= 0 && target < accounts.length) {
+          onSelected(accounts[target].id);
+        }
+      }
+
+      double distance = 0;
+      return SliverToBoxAdapter(
+        child: GestureDetector(
+          onHorizontalDragStart: (_) => distance = 0,
+          onHorizontalDragUpdate: (details) => distance += details.delta.dx,
+          onHorizontalDragEnd: (details) {
+            final speed = details.primaryVelocity ?? 0;
+            if (distance.abs() > 40 || speed.abs() > 100) {
+              move((speed.abs() > 100 ? speed : distance) < 0 ? 1 : -1);
+            }
+          },
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: 'Previous account',
+                    onPressed: index == 0 ? null : () => move(-1),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Flexible(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        'Account ${index + 1} of ${accounts.length}',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Next account',
+                    onPressed: index + 1 >= accounts.length
+                        ? null
+                        : () => move(1),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+              _card(index),
+            ],
+          ),
+        ),
+      );
+    }
     return SliverLayoutBuilder(
       builder: (context, constraints) {
         final twoColumns =
