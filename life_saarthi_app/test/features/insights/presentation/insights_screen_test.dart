@@ -108,11 +108,12 @@ Duration? _noAutoRetry(int retryCount, Object error) => null;
 
 Future<ProviderContainer> _pumpInsights(
   WidgetTester tester,
-  FakeTaskRepository repository,
-) async {
+  FakeTaskRepository repository, {
+  bool automatic = false,
+}) async {
   final container = ProviderContainer(
     overrides: [taskRepositoryProvider.overrideWithValue(repository)],
-    retry: _noAutoRetry,
+    retry: automatic ? null : _noAutoRetry,
   );
   addTearDown(container.dispose);
 
@@ -169,6 +170,38 @@ void main() {
   });
 
   group('InsightsScreen read states (QA-C02)', () {
+    for (final holdManual in [false, true]) {
+      testWidgets(
+        'PF08 scheduled read after manual retry (manual pending = $holdManual)',
+        (tester) async {
+          final repository = FakeTaskRepository(initialTasks: [_task('A')])
+            ..shouldFailGetTasks = true;
+          await _pumpInsights(tester, repository, automatic: true);
+          await _pumpFrames(tester, 5);
+          expect(repository.getTasksCalls, 1);
+          expect(find.byType(InsightsErrorState), findsOneWidget);
+          repository.shouldFailGetTasks = false;
+          final gate = Completer<void>();
+          if (holdManual) repository.getTasksGate = gate;
+          await tester.tap(_retryButton());
+          await _pumpFrames(tester, 3);
+          expect(repository.getTasksCalls, 2);
+          if (!holdManual) {
+            expect(find.byType(InsightsErrorState), findsNothing);
+          }
+          await tester.pump(const Duration(milliseconds: 300));
+          await _pumpFrames(tester, 3);
+          final afterDeadline = repository.getTasksCalls;
+          gate.complete();
+          await _pumpFrames(tester);
+          expect(afterDeadline, 3);
+          expect(find.byType(InsightsErrorState), findsNothing);
+          await tester.pump(const Duration(seconds: 45));
+          await _pumpFrames(tester);
+          expect(repository.getTasksCalls, 3);
+        },
+      );
+    }
     testWidgets('loading state is distinct while the first read is in flight', (
       tester,
     ) async {

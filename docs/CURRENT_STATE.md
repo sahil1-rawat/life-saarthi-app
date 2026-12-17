@@ -229,3 +229,9 @@ PF-07 two picker callers share completed-range helper. Added typed future end an
 07.log new Next period assertion matched RawTooltip. Targeted IconButton instead. Rerun reports and analytics.
 
 PF-07 (D10 L2, host) limit completed date selection to today. 59 passed with two new tooltip finder failures, fixed. Transactions and reports rerun 36/36 including calendar tap and manual rejection on all three surfaces. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-08.1.
+
+PF-08.1 L2 default Riverpod retry characterization with controlled manual read and virtual time. No production policy changes. Running Insights + Tasks notifier + Dashboard.
+
+08.log 54/54. Default retry produced 3 reads (failed build, manual retry, timer) with pending or completed manual read. Braces lint fixed. Rechecking Insights and analysis. Await consolidated policy/design/schema reply, no new approvals assumed.
+
+PF-08 (D10 L2, host) characterize scheduled reads during and after manual retry. 54/54 Insights, notifier and Dashboard plus 12/12 Insights after lint fix. PF-08.1 only, three reads in both cases, policy pending. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next consolidated verification.

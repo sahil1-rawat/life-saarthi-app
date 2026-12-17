@@ -281,3 +281,7 @@ Every rendering-correction item below (PF-03, PF-04, PF-05, PF-06 and any improv
 - On-device APK identity check (PF-01 commands above) — device not connected at investigation time.
 - All 19 combined Finance Android QA cases remain pending at the 9.24 gate; physical scroll jank and rendering stability remain unverified on hardware (RENDERING_STABILITY_AUDIT).
 - QA-C04 through QA-C07 remain authorized-pending as recorded; this investigation does not start or supersede them.
+
+## Host evidence 2026-12-17
+
+PF-04–07 implemented, see development log. PF-08.1 default policy confirmed in Insights widget tests. A failed build, manual Retry, and scheduled retry yield three repository reads whether manual success precedes the timer or the manual read remains gated. No further read after 45 seconds of fake time. PF-08.2 policy and PF-09–14 remain separate owner decisions.
