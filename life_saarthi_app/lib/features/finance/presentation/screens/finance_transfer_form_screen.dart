@@ -457,15 +457,7 @@ class _FinanceTransferFormScreenState
                 },
               ),
             ),
-            if (state.isInitialLoading)
-              const LinearProgressIndicator(semanticsLabel: 'Loading accounts')
-            else if (!noteOnly && accounts.length < 2)
-              const Text('Two active accounts are required to transfer money.'),
-            if (noteOnly) ...[
-              Text('From: ${originalFrom?.name ?? 'Account unavailable'}'),
-              Text('To: ${originalTo?.name ?? 'Account unavailable'}'),
-              const Text('Only the note can be changed for this transfer.'),
-            ] else ...[
+            if (!archived) ...[
               FinanceSurface(
                 compact: true,
                 child: Column(
@@ -504,13 +496,6 @@ class _FinanceTransferFormScreenState
                   ],
                 ),
               ),
-              if (!checking && !readFailed && from != null && to != null)
-                FinanceTransferBalances(
-                  fromId: from.id,
-                  toId: to.id,
-                  amount: _amount,
-                  original: original,
-                ),
             ],
             FinanceSurface(
               compact: true,
@@ -541,9 +526,34 @@ class _FinanceTransferFormScreenState
                 ],
               ),
             ),
-            if (checking)
-              const LinearProgressIndicator(
-                semanticsLabel: 'Checking transfer references',
+            if (state.isInitialLoading)
+              const LinearProgressIndicator(semanticsLabel: 'Loading accounts')
+            else if (!noteOnly && accounts.length < 2)
+              const Text('Two active accounts are required to transfer money.'),
+            if (noteOnly) ...[
+              Text('From: ${originalFrom?.name ?? 'Account unavailable'}'),
+              Text('To: ${originalTo?.name ?? 'Account unavailable'}'),
+              const Text('Only the note can be changed for this transfer.'),
+            ],
+            if (!noteOnly &&
+                !checking &&
+                !readFailed &&
+                from != null &&
+                to != null)
+              FinanceTransferBalances(
+                fromId: from.id,
+                toId: to.id,
+                amount: _amount,
+                original: original,
+              ),
+            if (original != null)
+              SizedBox(
+                height: 4,
+                child: checking
+                    ? const LinearProgressIndicator(
+                        semanticsLabel: 'Checking transfer references',
+                      )
+                    : null,
               ),
             if (readFailed)
               TextButton(

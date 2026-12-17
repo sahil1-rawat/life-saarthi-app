@@ -217,3 +217,7 @@ PF-05 corrected missing Stack parenthesis found by formatter. Retrying scoped ch
 05b.log 59 pass, one ambiguous scrollable after introducing scrollable account overlay. Target the account list in scrollUntilVisible; rerun accounts.
 
 PF-05 (D10 L2, host) stabilize notices, budget cards, balances and bulk actions. Finance and Tasks presentation + navigation/session 297 passed, 2 fixture failures corrected. Four-file retry 59 passed, 1 scroll finder corrected. Accounts retry 25/25. All affected cases passed across runs. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-06.
+
+PF-06 L2 form-only. Preserve note/date fields while references load; regression transactions, navigation, responsive.
+
+PF-06 (D10 L2, host) keep transaction and transfer fields stable during reference checks. 70/70 transactions, SQLite account integration, navigation and responsive tests including gated note bounds. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-07.

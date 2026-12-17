@@ -237,7 +237,12 @@ class _Transactions extends Fake implements FinanceTransactionRepository {
   bool staleEdit = false;
 
   @override
-  Future<bool> hasHistoricalDependents(String id) async => referenced;
+  Future<bool> hasHistoricalDependents(String id) async {
+    await referenceGate?.future;
+    return referenced;
+  }
+
+  Completer<void>? referenceGate;
 
   @override
   Future<FinanceTransaction?> getTransactionById(String id) async =>
@@ -697,7 +702,18 @@ void main() {
       await tester.pumpAndSettle();
       final edit = find.byTooltip('Edit transfer');
       await tester.ensureVisible(edit);
+      final referenceGate = repo.referenceGate = Completer<void>();
       await tester.tap(edit);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      final noteField = find.widgetWithText(TextFormField, 'Note (optional)');
+      final beforeCheck = tester.getRect(noteField);
+      expect(find.byType(LinearProgressIndicator), findsWidgets);
+      referenceGate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(noteField), beforeCheck);
+
       await tester.pumpAndSettle();
       final amount = find.widgetWithText(TextFormField, 'Amount (₹)');
       await tester.enterText(amount, '4.25');
@@ -1207,7 +1223,18 @@ void main() {
         ..referenced = true;
       await _mount(tester, repo, const FinanceTransactionsScreen());
       await tester.pumpAndSettle();
+      final referenceGate = repo.referenceGate = Completer<void>();
       await tester.tap(find.byTooltip('Edit transaction'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      final noteField = find.widgetWithText(TextFormField, 'Note (optional)');
+      final beforeCheck = tester.getRect(noteField);
+      expect(find.byType(LinearProgressIndicator), findsWidgets);
+      referenceGate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(noteField), beforeCheck);
+
       await tester.pumpAndSettle();
       final field = find.widgetWithText(TextFormField, 'Amount (₹)');
       expect(tester.widget<TextFormField>(field).enabled, isFalse);

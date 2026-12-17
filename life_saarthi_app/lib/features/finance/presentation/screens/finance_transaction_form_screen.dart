@@ -599,11 +599,7 @@ class _FinanceTransactionFormScreenState
                       'Transaction date · ${MaterialLocalizations.of(context).formatShortDate(_date)}',
                     ),
                   ),
-                  if (selectedAccount != null &&
-                      FinanceDateUtils.dateOnly(
-                        _date,
-                      ).isBefore(selectedAccount.openingBalanceDate))
-                    const Text('Date is before the account opening date.'),
+
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _note,
@@ -620,14 +616,24 @@ class _FinanceTransactionFormScreenState
                 ],
               ),
             ),
+            if (selectedAccount != null &&
+                FinanceDateUtils.dateOnly(
+                  _date,
+                ).isBefore(selectedAccount.openingBalanceDate))
+              const Text('Date is before the account opening date.'),
             if (noteOnly) ...[
               Text('Account: ${historicalAccount?.name ?? 'Unavailable'}'),
               Text('Category: ${historicalCategory?.name ?? 'Unavailable'}'),
               const Text('Only the note can be changed for this transaction.'),
             ],
-            if (checking)
-              const LinearProgressIndicator(
-                semanticsLabel: 'Checking transaction references',
+            if (original != null)
+              SizedBox(
+                height: 4,
+                child: checking
+                    ? const LinearProgressIndicator(
+                        semanticsLabel: 'Checking transaction references',
+                      )
+                    : null,
               ),
             if (cannotCheck)
               TextButton(
