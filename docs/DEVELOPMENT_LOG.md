@@ -1112,3 +1112,5 @@ Owner-authorized after PF-02 host-side acceptance. D10 classification: **Level 2
 - PF-07 (D10 L2, host) limit completed date selection to today. 59 passed with two new tooltip finder failures, fixed. Transactions and reports rerun 36/36 including calendar tap and manual rejection on all three surfaces. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-08.1.
 
 - PF-08 (D10 L2, host) characterize scheduled reads during and after manual retry. 54/54 Insights, notifier and Dashboard plus 12/12 Insights after lint fix. PF-08.1 only, three reads in both cases, policy pending. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next consolidated verification.
+
+- PF-09 (D10 L2, host) emphasize current totals above opening balances. 52/52 account, archive and navigation tests after preserving borderless cards and header height. Includes light/dark hierarchy checks. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-10.

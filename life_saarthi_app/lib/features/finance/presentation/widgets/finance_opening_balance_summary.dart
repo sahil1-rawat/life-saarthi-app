@@ -76,7 +76,14 @@ class _FinanceOpeningBalanceSummaryState
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.summary,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colors.summary,
+            Color.lerp(colors.summary, colors.accent, 0.28)!,
+          ],
+        ),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Padding(
@@ -87,7 +94,13 @@ class _FinanceOpeningBalanceSummaryState
             Row(
               children: [
                 Expanded(
-                  child: Text('Total current balance', style: detailStyle),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Total current balance',
+                      style: detailStyle?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
                 ),
                 if (failed.isNotEmpty)
                   IconButton(
@@ -112,12 +125,18 @@ class _FinanceOpeningBalanceSummaryState
               },
               key: const ValueKey('finance-current-total'),
               style: theme.textTheme.headlineSmall?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
                 color: FinanceDashboardColors.summaryText,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
               ),
             ),
             Text('Active accounts · All recorded activity', style: detailStyle),
-            const SizedBox(height: 8),
+            Divider(
+              height: 8,
+              color: FinanceDashboardColors.summaryDetail.withValues(
+                alpha: 0.28,
+              ),
+            ),
             Wrap(
               spacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -140,7 +159,7 @@ class _FinanceOpeningBalanceSummaryState
             ],
             const SizedBox(height: 10),
             Wrap(
-              spacing: 16,
+              spacing: 12,
               runSpacing: 4,
               children: [
                 Text(

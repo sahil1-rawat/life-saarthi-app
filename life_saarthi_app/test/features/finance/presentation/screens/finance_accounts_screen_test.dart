@@ -559,6 +559,16 @@ void main() {
       final theme = mode == ThemeMode.dark
           ? AppTheme.darkTheme
           : AppTheme.lightTheme;
+      final current = find.byKey(const ValueKey('finance-current-total'));
+      final opening = find.text('Total opening balance');
+      expect(
+        tester.getBottomLeft(current).dy,
+        lessThan(tester.getTopLeft(opening).dy),
+      );
+      expect(
+        tester.widget<Text>(current).style!.fontSize,
+        greaterThan(tester.widget<Text>(opening).style!.fontSize!),
+      );
       final cardContext = tester.element(find.byType(FinanceAccountCard));
       expect(Theme.of(cardContext).brightness, theme.brightness);
       final colors = FinanceDashboardColors.of(cardContext);

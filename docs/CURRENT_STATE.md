@@ -235,3 +235,15 @@ PF-08.1 L2 default Riverpod retry characterization with controlled manual read a
 08.log 54/54. Default retry produced 3 reads (failed build, manual retry, timer) with pending or completed manual read. Braces lint fixed. Rechecking Insights and analysis. Await consolidated policy/design/schema reply, no new approvals assumed.
 
 PF-08 (D10 L2, host) characterize scheduled reads during and after manual retry. 54/54 Insights, notifier and Dashboard plus 12/12 Insights after lint fix. PF-08.1 only, three reads in both cases, policy pending. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next consolidated verification.
+
+PF final gate from 26680a4, D10 full verification. Running full Flutter including SQLite integration, benchmark, Python, analysis, format and whitespace serially. See build/agent_reports/gate.txt as jobs finish. Then Firestore emulator, one APK and consolidated checklist. Physical pending. No further approvals assumed.
+
+Consolidated PF-01–08 cases added alongside all 19 Android cases in QA_ANDROID_9_24.md. Await full host outcomes and APK identity.
+
+Full flutter test --no-pub --reporter expanded passed 782/782 (full.log, 06:02), including SQLite integration. Benchmark running, then backend and static checks. Firestore and release pending.
+
+Owner expanded scope after interim baseline from 26680a4 (782 passed, benchmark 3/3 all six thresholds met, Python 2/2, analysis/format/whitespace passed). PF-08.2 default retry accepted, PF-09–12 L2 presentation approved, PF-13 and 14 separate L3 additive migrations approved. No physical checks until end. PF-09 summary and account styling, test both themes and responsive viewport.
+
+PF09 first run 48 passed, 4 failures. Preserved borderless card contract and original header footprint for navigation. Recheck same suites.
+
+PF-09 (D10 L2, host) emphasize current totals above opening balances. 52/52 account, archive and navigation tests after preserving borderless cards and header height. Includes light/dark hierarchy checks. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-10.

@@ -36,3 +36,9 @@ The owner wants a balanced dashboard with quick account access and a compact mon
 Keep the selected account ID and scroll position stable. Use compact cards, an account details bottom sheet and direct Income, Expense, Transfer and History actions. Include monthly cash flow, budget overview and the latest three transactions. Preserve flicker-free rendering, responsive accessible controls and consistent light and dark themes.
 
 This direction awaits owner design review and explicit implementation approval. See the [existing accounts screen](../life_saarthi_app/lib/features/finance/presentation/screens/finance_accounts_screen.dart), [rendering constraints](RENDERING_STABILITY_AUDIT.md) and [work order](CURRENT_STATE.md).
+
+## Owner decisions 2026-12-17
+
+- PF-08.2 approved, keep Riverpod default retry including the observed extra local read. Manual retries retain the in-flight guard.
+- PF-09–12 approved for Finance-only hierarchy, accessible account carousel and icon selectors, compact stable cards, inset-safe forms and sheets with existing theme colors.
+- PF-13–14 approved for separate Level 3 gates. Add local integer-paise denomination records in v10 and independent dated cash counts with ledger snapshots in v11. No ledger writes from counts, cloud sync or destructive migration. These schema versions supersede the earlier v9 baseline as each gate lands.
