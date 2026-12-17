@@ -125,3 +125,5 @@ The [rendering stability audit](RENDERING_STABILITY_AUDIT.md) records the before
 - PF-05 (D10 L2, host) stabilize notices, budget cards, balances and bulk actions. Finance and Tasks presentation + navigation/session 297 passed, 2 fixture failures corrected. Four-file retry 59 passed, 1 scroll finder corrected. Accounts retry 25/25. All affected cases passed across runs. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-06.
 
 - PF-06 (D10 L2, host) keep transaction and transfer fields stable during reference checks. 70/70 transactions, SQLite account integration, navigation and responsive tests including gated note bounds. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-07.
+
+- PF-07 (D10 L2, host) limit completed date selection to today. 59 passed with two new tooltip finder failures, fixed. Transactions and reports rerun 36/36 including calendar tap and manual rejection on all three surfaces. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-08.1.

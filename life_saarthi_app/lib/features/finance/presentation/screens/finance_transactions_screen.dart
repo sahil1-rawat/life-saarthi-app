@@ -17,6 +17,7 @@ import '../providers/finance_ledger_revision_provider.dart';
 import '../providers/finance_transaction_figures_provider.dart';
 import '../providers/finance_transaction_history_provider.dart';
 import '../providers/finance_transaction_repository_provider.dart';
+import '../widgets/finance_completed_date_picker.dart';
 import '../widgets/finance_dashboard_colors.dart';
 import '../widgets/finance_category_icons.dart';
 import '../widgets/finance_transaction_figures.dart';
@@ -165,12 +166,10 @@ class _FinanceTransactionsScreenState
                       if (selectingDates || lifecycle.isClosing) return;
                       selectingDates = true;
                       try {
-                        final selected = await showDateRangePicker(
-                          context: sheetContext,
-                          useRootNavigator: false,
-                          firstDate: DateTime(1),
-                          lastDate: DateTime(9999, 12, 31),
-                          initialDateRange: range,
+                        final selected = await pickCompletedRange(
+                          sheetContext,
+                          ref.read(financeTransactionClockProvider)(),
+                          range,
                         );
                         if (sheetContext.mounted &&
                             !lifecycle.isClosing &&

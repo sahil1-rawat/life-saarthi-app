@@ -5,6 +5,7 @@ import '../../../../core/session/user_session_lifecycle.dart';
 import '../../data/models/finance_report_period.dart';
 import '../../utils/finance_date_utils.dart';
 import '../providers/finance_transaction_repository_provider.dart';
+import 'finance_completed_date_picker.dart';
 import 'finance_ui.dart';
 
 DateTimeRange financePeriodRange(FinanceReportPeriod period) => DateTimeRange(
@@ -63,12 +64,10 @@ class _FinancePeriodControlsState extends ConsumerState<FinancePeriodControls> {
     }
     setState(() => _picking = true);
     try {
-      final range = await showDateRangePicker(
-        context: context,
-        useRootNavigator: false,
-        firstDate: DateTime(1),
-        lastDate: DateTime(9999, 12, 31),
-        initialDateRange: financePeriodRange(period),
+      final range = await pickCompletedRange(
+        context,
+        ref.read(financeTransactionClockProvider)(),
+        financePeriodRange(period),
       );
       if (range != null && mounted && !lifecycle.isClosing) {
         widget.onChanged(FinanceReportPeriod.custom(range.start, range.end));
@@ -85,6 +84,15 @@ class _FinancePeriodControlsState extends ConsumerState<FinancePeriodControls> {
     final period = widget.period;
     final previous = period.previous;
     final next = period.next;
+    final today = FinanceDateUtils.localDate(
+      ref.watch(financeTransactionClockProvider)(),
+    );
+    final canAdvance =
+        next != null &&
+        !(next.kind == FinancePeriodKind.custom
+                ? next.lastDate
+                : next.firstDate)
+            .isAfter(today);
     final enabled = widget.enabled && !_picking;
     return Column(
       spacing: FinanceSpacing.small,
@@ -129,7 +137,7 @@ class _FinancePeriodControlsState extends ConsumerState<FinancePeriodControls> {
             ),
             IconButton(
               tooltip: 'Next period',
-              onPressed: enabled && next != null
+              onPressed: enabled && canAdvance
                   ? () => widget.onChanged(next)
                   : null,
               icon: const Icon(Icons.chevron_right),

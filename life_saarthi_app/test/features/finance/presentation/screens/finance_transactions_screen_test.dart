@@ -609,6 +609,44 @@ void main() {
     expect(repo.edits.single.transactionDate, future.toUtc());
   });
 
+  testWidgets('history range uses today for calendar and manual input', (
+    tester,
+  ) async {
+    final repo = _Transactions();
+    await _mount(tester, repo, const FinanceTransactionsScreen());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filters'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('All dates').last);
+    await tester.tap(find.text('All dates').last);
+    await tester.pumpAndSettle();
+    final picker = find.byType(DateRangePickerDialog);
+    final dialog = tester.widget<DateRangePickerDialog>(picker);
+    expect(dialog.lastDate, DateTime(2026, 12, 12));
+    expect(dialog.currentDate, dialog.lastDate);
+    await tester.tap(find.text('5').hitTestable().first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('15').first, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(TextButton, 'Save');
+    expect(tester.widget<TextButton>(save).onPressed, isNull);
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    final fields = find.descendant(
+      of: picker,
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(fields.first, '12/01/2026');
+    await tester.enterText(fields.last, '12/31/2026');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose today or earlier.'), findsOneWidget);
+    expect(picker, findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('All dates'), findsWidgets);
+    expect(repo.searches, ['']);
+  });
   testWidgets('advanced filters stage changes and apply or clear them once', (
     tester,
   ) async {

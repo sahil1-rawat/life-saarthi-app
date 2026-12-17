@@ -48,3 +48,25 @@ Future<DateTime?> showFinanceCompletedDatePicker({
     },
   );
 }
+
+/// The Material picker applies lastDate to calendar taps and typed input.
+/// A current month/year preset can extend beyond today's calendar day.
+Future<DateTimeRange?> pickCompletedRange(
+  BuildContext context,
+  DateTime now,
+  DateTimeRange? range,
+) {
+  final today = DateUtils.dateOnly(now.toLocal());
+  DateTime cap(DateTime day) => day.isAfter(today) ? today : day;
+  return showDateRangePicker(
+    context: context,
+    useRootNavigator: false,
+    firstDate: DateTime(1),
+    lastDate: today,
+    currentDate: today,
+    errorInvalidText: 'Choose today or earlier.',
+    initialDateRange: range == null
+        ? null
+        : DateTimeRange(start: cap(range.start), end: cap(range.end)),
+  );
+}

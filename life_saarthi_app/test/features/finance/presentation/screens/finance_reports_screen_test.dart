@@ -374,6 +374,56 @@ void main() {
     },
   );
 
+  for (final analytics in [false, true]) {
+    testWidgets(
+      'historical period blocks future navigation and typed end (analytics = $analytics)',
+      (tester) async {
+        await _mount(
+          tester,
+          _Reports(),
+          _Ledger(),
+          analytics: analytics ? _Analytics() : null,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is IconButton && widget.tooltip == 'Next period',
+                ),
+              )
+              .onPressed,
+          isNull,
+        );
+        await _tap(tester, find.widgetWithText(ChoiceChip, 'Custom'));
+        final picker = find.byType(DateRangePickerDialog);
+        final dialog = tester.widget<DateRangePickerDialog>(picker);
+        expect(dialog.lastDate, DateTime(2026, 12, 13));
+        expect(dialog.currentDate, dialog.lastDate);
+        await tester.tap(find.text('5').hitTestable().first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('15').first, warnIfMissed: false);
+        await tester.pumpAndSettle();
+        final save = find.widgetWithText(TextButton, 'Save');
+        expect(tester.widget<TextButton>(save).onPressed, isNull);
+        await tester.tap(find.byIcon(Icons.edit_outlined));
+        await tester.pumpAndSettle();
+        final fields = find.descendant(
+          of: picker,
+          matching: find.byType(EditableText),
+        );
+        await tester.enterText(fields.first, '12/01/2026');
+        await tester.enterText(fields.last, '12/31/2026');
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        expect(find.text('Choose today or earlier.'), findsOneWidget);
+        expect(picker, findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(dialog.initialDateRange!.end, dialog.lastDate);
+      },
+    );
+  }
   testWidgets('custom dates update the report with an inclusive selection', (
     tester,
   ) async {
