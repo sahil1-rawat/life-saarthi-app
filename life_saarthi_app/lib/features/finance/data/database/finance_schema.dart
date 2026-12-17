@@ -132,6 +132,23 @@ abstract final class FinanceSchema {
   }) =>
       _addObjects(db, _savingsSchema, upgrading: upgrading, subject: 'savings');
 
+  static Future<void> addDenominations(
+    DatabaseExecutor db, {
+    bool upgrading = false,
+  }) => _addObjects(
+    db,
+    {
+      'finance_denominations':
+          '''CREATE TABLE finance_denominations (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ kind TEXT NOT NULL CHECK(kind IN ('note','coin')),
+ value_paise INTEGER NOT NULL CHECK(typeof(value_paise) = 'integer' AND value_paise BETWEEN 1 AND ${MoneyUtils.maxAbsPaise}),
+ UNIQUE(kind,value_paise)
+ )''',
+    },
+    upgrading: upgrading,
+    subject: 'addDenominations',
+  );
   static Future<void> _addObjects(
     DatabaseExecutor db,
     Map<String, String> definitions, {

@@ -22,12 +22,13 @@ import 'finance_transfer_form_screen.dart';
 import 'add_finance_account_screen.dart';
 import 'edit_finance_account_screen.dart';
 import 'finance_categories_screen.dart';
+import 'finance_cash_screen.dart';
 import 'finance_budgets_screen.dart';
 import 'finance_reports_screen.dart';
 import 'finance_analytics_screen.dart';
 import 'finance_savings_goals_screen.dart';
 
-enum _FinanceTool { budgets, reports, analytics, savingsGoals }
+enum _FinanceTool { budgets, reports, analytics, savingsGoals, cash }
 
 class FinanceAccountsScreen extends ConsumerStatefulWidget {
   const FinanceAccountsScreen({super.key});
@@ -88,6 +89,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => switch (tool) {
+            _FinanceTool.cash => const FinanceCashScreen(),
             _FinanceTool.budgets => const FinanceBudgetsScreen(),
             _FinanceTool.reports => const FinanceReportsScreen(),
             _FinanceTool.analytics => const FinanceAnalyticsScreen(),
@@ -511,6 +513,10 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
             PopupMenuItem(
               value: _FinanceTool.savingsGoals,
               child: Text('Savings goals'),
+            ),
+            PopupMenuItem(
+              value: _FinanceTool.cash,
+              child: Text('Cash tracker'),
             ),
           ],
         ),

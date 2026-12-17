@@ -915,7 +915,7 @@ void main() {
       held.release();
       await held.done;
       await rejected;
-      expect(await runnableTaskDatabase, 9);
+      expect(await runnableTaskDatabase, 10);
       expect((await write).id, 'saved');
       await closing;
       expect(session.taskSyncSession.engine.isStopped, isTrue);

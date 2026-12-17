@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:life_saarthi_app/features/finance/data/models/finance_cash.dart';
+import 'package:life_saarthi_app/features/finance/data/repositories/finance_cash_repository.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_saarthi_app/core/services/database_service.dart';
@@ -170,10 +172,71 @@ void main() {
   // FRESH INSTALLATION
   // ==========================================
 
+  test(
+    'v9 cash migration preserves existing rows and isolates exact denomination CRUD',
+    () async {
+      final path = '${directory.path}/life_saarthi_pf13.db';
+      final old = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 9,
+          onCreate: (db, _) async {
+            await FinanceSchema.createTables(db);
+            await FinanceSchema.addTransactionTrash(db);
+            await FinanceSchema.addBudgets(db);
+            await FinanceSchema.addSavingsGoals(db);
+            await db.insert(
+              _accounts,
+              createAccount('cash', type: 'cash', balance: 567),
+            );
+          },
+        ),
+      );
+      await old.close();
+      final service = openUser('pf13');
+      final repo = FinanceCashRepository(service, () => false);
+      expect(
+        (await (await service.database).query(
+          _accounts,
+        )).single['opening_balance_paise'],
+        567,
+      );
+      await repo.save(CashKind.note, 100);
+      await repo.save(CashKind.coin, 100);
+      await expectLater(
+        repo.save(CashKind.note, 100),
+        throwsA(isA<DatabaseException>()),
+      );
+      await expectLater(repo.save(CashKind.note, 0), throwsFormatException);
+      await expectLater(
+        repo.save(CashKind.coin, MoneyUtils.maxAbsPaise + 1),
+        throwsRangeError,
+      );
+      final note = (await repo.denominations()).first;
+      await repo.save(CashKind.note, 200, original: note);
+      await expectLater(repo.remove(note), throwsStateError);
+      expect(
+        await FinanceCashRepository(
+          openUser('pf13other'),
+          () => false,
+        ).denominations(),
+        isEmpty,
+      );
+      await service.close();
+      await expectLater(repo.denominations(), throwsStateError);
+      final reopened = FinanceCashRepository(openUser('pf13'), () => false);
+      expect((await reopened.denominations()).map((d) => d.valuePaise), [
+        200,
+        100,
+      ]);
+      await reopened.remove((await reopened.denominations()).first);
+      expect((await reopened.denominations()).single.kind, CashKind.coin);
+    },
+  );
   test('fresh database contains task and finance tables', () async {
     final db = await openUser('finance-a').database;
 
-    expect(await db.getVersion(), 9);
+    expect(await db.getVersion(), 10);
 
     expect(
       await tableNames(db),
@@ -586,7 +649,7 @@ void main() {
     // Opening the same user's database triggers migration.
     final migrated = await openUser('migration-user').database;
 
-    expect(await migrated.getVersion(), 9);
+    expect(await migrated.getVersion(), 10);
 
     for (final table in existingTables) {
       expect(
@@ -672,7 +735,7 @@ void main() {
     }
 
     final retried = await failedService.database;
-    expect(await retried.getVersion(), 9);
+    expect(await retried.getVersion(), 10);
     expect(await retried.query('tasks'), taskRows);
     expect(await retried.query('task_sync_outbox'), queuedRows);
     expect(await retried.query(_categories), isEmpty);
@@ -741,7 +804,7 @@ void main() {
       await inspection.close();
 
       final migrated = await upgrade.database;
-      expect(await migrated.getVersion(), 9);
+      expect(await migrated.getVersion(), 10);
       expect(await migrated.query(_transactions, orderBy: 'id'), [
         for (final row in oldRows) {...row, 'deleted_at_ms': null},
       ]);
@@ -786,7 +849,7 @@ void main() {
       await legacy.close();
 
       final reopened = await openUser('older-version-recovery').database;
-      expect(await reopened.getVersion(), 9);
+      expect(await reopened.getVersion(), 10);
       expect(await reopened.query(_transactions), original);
       expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
     },
@@ -834,7 +897,7 @@ void main() {
       await rollback.close();
 
       final migrated = await migration.database;
-      expect(await migrated.getVersion(), 9);
+      expect(await migrated.getVersion(), 10);
       expect(await migrated.query(FinanceSchema.budgetsTable), isEmpty);
       expect(await migrated.query(_transactions), expectedRows);
       expect(await migrated.query(_accounts), expectedAccounts);
@@ -859,7 +922,7 @@ void main() {
       expect(await older.getVersion(), 7);
       await older.close();
       final reopened = await openUser('budget-upgrade').database;
-      expect(await reopened.getVersion(), 9);
+      expect(await reopened.getVersion(), 10);
       expect(
         (await reopened.query(FinanceSchema.budgetsTable)).single['id'],
         'dec-budget',
@@ -938,7 +1001,7 @@ void main() {
       await stillOld.close();
 
       final migrated = await upgrade.database;
-      expect(await migrated.getVersion(), 9);
+      expect(await migrated.getVersion(), 10);
       expect(await migrated.rawQuery('PRAGMA foreign_key_check'), isEmpty);
       for (final entry in tracked.entries) {
         expect(await migrated.query(entry.key), entry.value);
@@ -999,7 +1062,7 @@ void main() {
       expect(await older.getVersion(), 8);
       await older.close();
       final reopened = await openUser('goals-upgrade').database;
-      expect(await reopened.getVersion(), 9);
+      expect(await reopened.getVersion(), 10);
       expect(await reopened.query(FinanceSchema.savingsEventsTable), [event]);
       expect(await reopened.query(_transactions), tracked[_transactions]);
       expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
@@ -1039,7 +1102,7 @@ void main() {
 
       final service = openUser('direct-v1');
       final upgraded = await service.database;
-      expect(await upgraded.getVersion(), 9);
+      expect(await upgraded.getVersion(), 10);
       expect(
         (await upgraded.query('tasks')).single,
         containsPair('created_at', createdAt),
@@ -1062,7 +1125,7 @@ void main() {
       expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
       await service.close();
       final reopened = await openUser('direct-v1').database;
-      expect(await reopened.getVersion(), 9);
+      expect(await reopened.getVersion(), 10);
       expect(await reopened.query('task_sync_outbox'), [outbox]);
     },
   );

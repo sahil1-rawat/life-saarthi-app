@@ -263,3 +263,14 @@ PF-12 L2 Finance-only forms, filter and date dialogs. Verify insets and keyboard
 PF12 first run showed a 10px Material range dialog overflow on typed errors. Reduce input decoration padding without changing text scaling. Rerun date suites.
 
 PF-12 (D10 L2, host) unify Finance form fields and inset-aware filters. 193 passed then corrected two typed range error overflows. 36/36 transaction and report rerun, keyboard and responsive coverage retained. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-13 L3.
+
+PF-13 L3 from PF-12. Additive v10 denomination catalog with per-session CRUD. Check migration, duplicates, stale updates, persistence, isolation, widget and full suite.
+
+PF-13 implemented DatabaseService/FinanceSchema, cash model, repository, providers, screen and menu. Updated current-version expectations, added isolated v9 preservation, CRUD, session and narrow input tests. Running scoped format, schema, cash and navigation.
+
+PF-13 focused 36 passed, 1 narrow widget failed looking for offscreen form. Scroll until built. Rechecking.
+PF-13 focused 36 passed then widget rerun 1/1 passed. Analysis clean. Starting mandatory complete PF-13 regression including SQLite. See 13-full.log. No emulator or physical claims.
+
+PF-13 full run in progress. Four failures expected v9 from getVersion through lifecycle operations. Changed only five literal version assertions in test/core/services/database_operation_lifecycle_test.dart and test/core/session/finance_session_lifecycle_test.dart to 10. Rerun affected tests and verify complete gate.
+
+PF-13 (D10 L3, host) persist note and coin denominations in schema v10. Focused 36 passed plus corrected widget 1/1. Full Flutter 781 passed and 4 stale version assertions failed. Only version expectations changed, both lifecycle files 23/23 on rerun. All cases passed across runs. Source format 256 clean. No ledger writes or sync. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-14 L3 and full consolidated verification.
