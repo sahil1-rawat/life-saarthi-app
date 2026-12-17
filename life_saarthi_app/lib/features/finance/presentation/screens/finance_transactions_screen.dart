@@ -660,11 +660,16 @@ class _FinanceTransactionsScreenState
                                   ).formatShortDate(
                                     entry.transactionDate.toLocal(),
                                   ),
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        color: colors.accent,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                 ),
                               ),
                             ),
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.only(bottom: 6),
                             child: _TransactionRow(
                               key: ValueKey(entry.id),
                               transaction: entry,
@@ -813,7 +818,7 @@ class _TransactionRow extends StatelessWidget {
       '$type · $sign${MoneyUtils.formatPaise(paise)}',
       style: theme.textTheme.titleSmall?.copyWith(
         color: financeToneColor(context, tone),
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w800,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );

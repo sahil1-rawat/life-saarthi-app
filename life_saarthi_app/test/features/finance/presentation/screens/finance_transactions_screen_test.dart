@@ -1080,6 +1080,9 @@ void main() {
     await tester.pumpAndSettle();
     final row = find.text('Latest result');
     final before = tester.getRect(row);
+    final amount = find.textContaining('Expense · -₹1.22');
+    expect(tester.getBottomRight(amount).dy, lessThanOrEqualTo(before.top));
+    expect(tester.widget<Text>(amount).style!.fontWeight, FontWeight.w800);
     final page = repo.searchRequests['first'] =
         Completer<FinanceTransactionPage>();
     final totals = repo.totalsGate = Completer<void>();

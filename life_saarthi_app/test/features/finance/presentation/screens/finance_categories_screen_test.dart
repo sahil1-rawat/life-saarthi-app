@@ -292,6 +292,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('1 match'), findsOneWidget);
       expect(_card(active), findsOneWidget);
+      final tile = tester.getRect(_card(active));
+      expect(tile.contains(tester.getCenter(find.text(active.name))), isTrue);
+      expect(
+        tile.contains(
+          tester.getCenter(find.byTooltip('Actions for ${active.name}')),
+        ),
+        isTrue,
+      );
       expect(_card(unrelated), findsNothing);
       expect(
         tester.widget<FinanceCategorySummary>(_summary).activeExpenseCount,

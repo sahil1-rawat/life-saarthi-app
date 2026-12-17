@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../data/models/finance_category.dart';
+import '../../data/models/finance_enums.dart';
+import 'finance_ui.dart';
 import 'finance_category_icons.dart';
 import 'finance_dashboard_colors.dart';
 
@@ -81,7 +83,16 @@ class FinanceCategoryCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = FinanceDashboardColors.of(context);
     final icon = FinanceCategoryIcons.forKey(category.iconKey);
-    final details = theme.textTheme.bodySmall?.copyWith(color: colors.detail);
+    final tone = category.type == FinanceCategoryType.income
+        ? FinanceTone.income
+        : FinanceTone.expense;
+    final ink = category.isArchived
+        ? colors.detail
+        : financeToneColor(context, tone);
+    final details = theme.textTheme.bodySmall?.copyWith(
+      color: ink,
+      fontWeight: FontWeight.w600,
+    );
     final tile = Container(
       width: 40,
       height: 40,
@@ -125,14 +136,15 @@ class FinanceCategoryCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(FinanceSpacing.large),
+        border: Border.all(color: ink.withValues(alpha: 0.18)),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: layout == FinanceCategoryLayout.grid
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 9,
+                spacing: 6,
                 children: [
                   if (action == null)
                     tile
@@ -142,7 +154,7 @@ class FinanceCategoryCard extends StatelessWidget {
                 ],
               )
             : Row(
-                spacing: 11,
+                spacing: 8,
                 children: [
                   tile,
                   Expanded(child: identity),

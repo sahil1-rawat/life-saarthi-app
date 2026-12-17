@@ -253,3 +253,7 @@ PF-10 L2 account carousel. Session screen holds separate active/archived IDs, na
 10.log 52 passed, new carousel switch test scrolled in wrong direction after successful swipe. Scroll back to selector before changing modes.
 
 PF-10 (D10 L2, host) add accessible swipeable account carousel. 52 passed with one new test scroll failure then accounts 26/26. Narrow 2x gestures, 48px targets, per-tab state via mounted shell and per-filter selection. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-11.
+
+PF-11 L2 compact category and transaction rows. Tone-coded category identity, date grouping and monetary emphasis. Run categories, transactions and navigation.
+
+PF-11 (D10 L2, host) compact category cards and emphasize transaction date and amount. 89/89 categories, transactions and navigation with stable geometry and accessible actions. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-12.
