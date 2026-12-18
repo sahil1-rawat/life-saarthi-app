@@ -46,6 +46,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
   bool _openingTransactions = false;
   bool _changingArchiveStatus = false;
   String? _accountActionError;
+  bool _dismissedRefreshFailure = false;
   final _carouselIds = <bool, String>{};
   FinanceAccountLayout _layout = FinanceAccountLayout.list;
 
@@ -257,11 +258,6 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
 
   void _reportAccountActionError(String message) {
     setState(() => _accountActionError = message);
-    AppToast.error(
-      context,
-      'See the message above the account list.',
-      title: 'Account change failed',
-    );
   }
 
   Future<void> _refresh() async {
@@ -270,6 +266,10 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
     if (lifecycle.isClosing) return;
     final state = ref.read(financeAccountNotifierProvider);
     if (_isBusy(state) || _changingArchiveStatus) return;
+    setState(() {
+      _accountActionError = null;
+      _dismissedRefreshFailure = false;
+    });
     await ref.read(financeAccountNotifierProvider.notifier).refresh();
     if (mounted &&
         !lifecycle.isClosing &&
@@ -285,6 +285,11 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(financeAccountNotifierProvider);
+    ref.listen(financeAccountNotifierProvider, (before, after) {
+      if (after.loadFailure != FinanceAccountLoadFailure.refresh) {
+        _dismissedRefreshFailure = false;
+      }
+    });
     final active = state.activeAccounts;
     final archived = state.archivedAccounts;
     final accounts = _showArchived ? archived : active;
@@ -300,7 +305,14 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
         (state.accounts.isNotEmpty || (canRefresh && !refreshFailure));
     final colors = FinanceDashboardColors.of(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final progress = state.isMutating
+    // Record the implicit first choice too, before a refresh can reorder rows.
+    if (state.hasLoadedAccounts &&
+        accounts.isNotEmpty &&
+        !accounts.any((a) => a.id == _carouselIds[_showArchived])) {
+      _carouselIds[_showArchived] = accounts.first.id;
+    }
+    final showRefreshError = refreshFailure && !_dismissedRefreshFailure;
+    final progress = state.isMutating && !_openingForm
         ? 'Saving account changes…'
         : state.isRefreshing && !state.hasLoadedAccounts
         ? 'Refreshing accounts…'
@@ -312,157 +324,172 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: Stack(
-              children: [
-                RefreshIndicator.noSpinner(
-                  onRefresh: _refresh,
-                  notificationPredicate: (notification) =>
-                      canRefresh &&
-                      defaultScrollNotificationPredicate(notification),
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-                        sliver: SliverToBoxAdapter(
-                          child: _buildHeader(
-                            colors,
-                            canRefresh: canRefresh && !_changingArchiveStatus,
-                            isRefreshing:
-                                state.isRefreshing && state.hasLoadedAccounts,
-                          ),
-                        ),
-                      ),
-                      if (state.hasLoadedAccounts)
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          sliver: SliverToBoxAdapter(
-                            child: FinanceOpeningBalanceSummary(
-                              activeAccounts: active,
-                              archivedCount: archived.length,
-                            ),
-                          ),
-                        ),
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        sliver: SliverList.list(
-                          children: [
-                            if (state.isInitialLoading)
-                              Center(
-                                child: CircularProgressIndicator(
-                                  color: colors.accent,
-                                  semanticsLabel: 'Loading accounts',
-                                ),
-                              )
-                            else if (initialFailure)
-                              _AccountNotice(
-                                message: 'Unable to load accounts.',
-                                isError: true,
-                                onRetry: canRefresh ? _refresh : null,
-                              )
-                            else ...[
-                              _buildAccountControls(
+            child: LayoutBuilder(
+              builder: (context, bounds) => Column(
+                children: [
+                  Expanded(
+                    child: RefreshIndicator.noSpinner(
+                      onRefresh: _refresh,
+                      notificationPredicate: (notification) =>
+                          canRefresh &&
+                          defaultScrollNotificationPredicate(notification),
+                      child: CustomScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+                            sliver: SliverToBoxAdapter(
+                              child: _buildHeader(
                                 colors,
-                                active.length,
-                                archived.length,
+                                canRefresh:
+                                    canRefresh && !_changingArchiveStatus,
+                                isRefreshing:
+                                    state.isRefreshing &&
+                                    state.hasLoadedAccounts,
                               ),
-                              if (showEmpty) ...[
-                                const SizedBox(height: 10),
-                                _AccountNotice(
-                                  message: _showArchived
-                                      ? 'No archived accounts'
-                                      : 'No active accounts',
-                                  icon: _showArchived
-                                      ? Icons.inventory_2_outlined
-                                      : Icons.account_balance_wallet_outlined,
-                                ),
-                              ],
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (accounts.isNotEmpty && !initialFailure)
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                          sliver: TweenAnimationBuilder<double>(
-                            key: ValueKey(_layout),
-                            tween: Tween(begin: reduceMotion ? 1 : 0.8, end: 1),
-                            duration: reduceMotion
-                                ? Duration.zero
-                                : const Duration(milliseconds: 150),
-                            builder: (_, opacity, child) =>
-                                SliverOpacity(opacity: opacity, sliver: child),
-                            child: _AccountCollection(
-                              selectedId: _carouselIds[_showArchived],
-                              onSelected: (id) => setState(
-                                () => _carouselIds[_showArchived] = id,
-                              ),
-                              accounts: accounts,
-                              layout: _layout,
-                              onAction: _onAccountAction,
-                              onHistory: (account) =>
-                                  _openTransactions(accountId: account.id),
-                              actionsEnabled: actionsEnabled,
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (!initialFailure &&
-                    (progress != null ||
-                        refreshFailure ||
-                        state.mutationFailed ||
-                        _accountActionError != null))
-                  Positioned.fill(
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: SingleChildScrollView(
-                        child: IgnorePointer(
-                          ignoring: !refreshFailure,
-                          child: Material(
-                            color: colors.page,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
+                          if (state.hasLoadedAccounts)
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                              sliver: SliverToBoxAdapter(
+                                child: FinanceOpeningBalanceSummary(
+                                  activeAccounts: active,
+                                  archivedCount: archived.length,
+                                ),
+                              ),
+                            ),
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                            sliver: SliverList.list(
                               children: [
-                                if (progress != null) ...[
-                                  const SizedBox(height: 10),
-                                  LinearProgressIndicator(color: colors.accent),
-                                  const SizedBox(height: 6),
-                                  Semantics(
-                                    liveRegion: true,
-                                    child: Text(
-                                      progress,
-                                      style: TextStyle(color: colors.detail),
+                                if (state.isInitialLoading)
+                                  Center(
+                                    child: CircularProgressIndicator(
+                                      color: colors.accent,
+                                      semanticsLabel: 'Loading accounts',
                                     ),
-                                  ),
-                                ],
-                                if (refreshFailure) ...[
-                                  const SizedBox(height: 10),
+                                  )
+                                else if (initialFailure)
                                   _AccountNotice(
-                                    message: 'Unable to refresh accounts.',
+                                    message: 'Unable to load accounts.',
                                     isError: true,
                                     onRetry: canRefresh ? _refresh : null,
+                                  )
+                                else ...[
+                                  _buildAccountControls(
+                                    colors,
+                                    active.length,
+                                    archived.length,
                                   ),
-                                ],
-                                if (state.mutationFailed ||
-                                    _accountActionError != null) ...[
-                                  const SizedBox(height: 10),
-                                  _AccountNotice(
-                                    message:
-                                        _accountActionError ??
-                                        'Unable to save account changes.',
-                                    isError: true,
-                                  ),
+                                  if (showEmpty) ...[
+                                    const SizedBox(height: 10),
+                                    _AccountNotice(
+                                      message: _showArchived
+                                          ? 'No archived accounts'
+                                          : 'No active accounts',
+                                      icon: _showArchived
+                                          ? Icons.inventory_2_outlined
+                                          : Icons
+                                                .account_balance_wallet_outlined,
+                                    ),
+                                  ],
                                 ],
                               ],
                             ),
                           ),
-                        ),
+                          if (accounts.isNotEmpty && !initialFailure)
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                              sliver: TweenAnimationBuilder<double>(
+                                key: ValueKey(_layout),
+                                tween: Tween(
+                                  begin: reduceMotion ? 1 : 0.8,
+                                  end: 1,
+                                ),
+                                duration: reduceMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 150),
+                                builder: (_, opacity, child) => SliverOpacity(
+                                  opacity: opacity,
+                                  sliver: child,
+                                ),
+                                child: _AccountCollection(
+                                  selectedId: _carouselIds[_showArchived],
+                                  onSelected: (id) => setState(
+                                    () => _carouselIds[_showArchived] = id,
+                                  ),
+                                  accounts: accounts,
+                                  layout: _layout,
+                                  onAction: _onAccountAction,
+                                  onHistory: (account) =>
+                                      _openTransactions(accountId: account.id),
+                                  actionsEnabled: actionsEnabled,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
-              ],
+                  if (!initialFailure &&
+                      (progress != null ||
+                          showRefreshError ||
+                          _accountActionError != null))
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: bounds.maxHeight * .36,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: SingleChildScrollView(
+                              primary: false,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (progress != null) ...[
+                                    LinearProgressIndicator(
+                                      color: colors.accent,
+                                    ),
+                                    Semantics(
+                                      liveRegion: true,
+                                      child: Text(
+                                        progress,
+                                        style: TextStyle(color: colors.detail),
+                                      ),
+                                    ),
+                                  ],
+                                  if (showRefreshError)
+                                    _AccountNotice(
+                                      message: 'Unable to refresh accounts.',
+                                      isError: true,
+                                      onRetry: canRefresh ? _refresh : null,
+                                    ),
+                                  if (_accountActionError case final message?)
+                                    _AccountNotice(
+                                      message: message,
+                                      isError: true,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (showRefreshError || _accountActionError != null)
+                            IconButton(
+                              tooltip: 'Dismiss account notice',
+                              icon: const Icon(Icons.close),
+                              onPressed: () => setState(() {
+                                _dismissedRefreshFailure = refreshFailure;
+                                _accountActionError = null;
+                              }),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

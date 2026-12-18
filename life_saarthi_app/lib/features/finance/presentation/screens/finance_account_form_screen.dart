@@ -346,6 +346,7 @@ class _FinanceAccountFormScreenState
     if (!mounted) return;
     final lifecycle = ref.read(userSessionLifecycleProvider);
     if (_isSaving ||
+        _duplicateError != null ||
         _loadingAccount ||
         (_isEditing && !_canCommitDraft) ||
         lifecycle.isClosing ||
@@ -952,7 +953,8 @@ class _FinanceAccountFormScreenState
         _updateIssue != FinanceAccountUpdateIssue.archived &&
         _updateIssue != FinanceAccountUpdateIssue.missing;
     final hasForm = !_isEditing || _original != null;
-    final canSave = canEdit && (!_isEditing || _canSaveEdit);
+    final canSave =
+        canEdit && _duplicateError == null && (!_isEditing || _canSaveEdit);
 
     return PopScope<bool>(
       canPop: !_isSaving && !_hasChanges,

@@ -62,8 +62,14 @@ class _FiguresState extends ConsumerState<FinanceTransactionFigures> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (selected != null && balance != null) ...[
-            Text('Current balance', style: style),
+            FinanceBalanceLabel(
+              'Current balance',
+              style: style,
+              pending: balance.isLoading && balance.hasValue,
+              pendingLabel: 'Updating balance. Showing previous value.',
+            ),
             balance.when(
+              skipLoadingOnReload: true,
               data: (paise) =>
                   FinanceAmount(MoneyUtils.formatPaise(paise), prominent: true),
               loading: () => const LinearProgressIndicator(

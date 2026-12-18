@@ -112,6 +112,36 @@ class FinanceSurface extends StatelessWidget {
   }
 }
 
+/// Reserve the sync indicator's width so pending reads never reflow amounts.
+class FinanceBalanceLabel extends StatelessWidget {
+  const FinanceBalanceLabel(
+    this.label, {
+    super.key,
+    required this.style,
+    required this.pending,
+    required this.pendingLabel,
+  });
+  final String label, pendingLabel;
+  final TextStyle? style;
+  final bool pending;
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Flexible(child: Text(label, style: style)),
+      SizedBox(
+        width: 18,
+        child: pending
+            ? Tooltip(
+                message: pendingLabel,
+                child: Icon(Icons.sync, size: 16, color: style?.color),
+              )
+            : null,
+      ),
+    ],
+  );
+}
+
 class FinanceAmount extends StatelessWidget {
   const FinanceAmount(this.amount, {super.key, this.prominent = false});
 

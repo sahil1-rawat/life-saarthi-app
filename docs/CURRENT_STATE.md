@@ -329,3 +329,11 @@ B from d9716cd. Added frame, validation and normalized duplicate regressions for
 B reproduced all three failures. Scoped controller listeners for preview text, immediate amount replacement, revalidate failed fields and compare duplicate identity. Running add/edit/navigation.
 
 9.24.04 B · L2 account form. Local preview listeners, no amount fade, revalidate corrected fields and retain normalized duplicate errors. Three red cases now green, qa-b2 add/edit/navigation 62 passed, analysis clean and changed Dart formatted. Device pending. Next C dashboard feedback and balances.
+
+C from f2e96b9. L2 dashboard. Reproduce failed save/back, reorder, refresh notice obstruction. Existing same-scope aggregate can still mark retained data loading when a dependency has no value.
+
+C red: second fast tap issued a second rejected write before rebuild, notice intercepted Add, first ID lost on reorder. Guard rejected identity, bound dock below scroll area and scope errors to initiating route. Retain prior total only for same ID set. Running account and navigation regressions.
+
+C first pass: duplicate flow green, two test viewport errors (refresh control scrolled out, total outside shortened viewport). Scroll to header and compare geometry including clipped slivers. Use fixed sync icon with accessible tooltip also for transaction balance. Rerunning.
+
+9.24.04 C · L2 dashboard. A rejected duplicate could be retried before rebuild and the notifier failure followed Back. Guard unchanged rejected names and keep feedback on its route. Bound notices below scrolling content. Pin even implicit carousel choices by ID. Preserve same-scope totals during missing-value reloads, signal pending balances. Host qa-c2 132 passed, analysis clean, changed Dart formatted. Exact physical flash and reset still need device confirmation. Next D related form/notice audit.

@@ -232,6 +232,53 @@ void main() {
       }
     },
   );
+  testWidgets(
+    'duplicate Cash In Hand stays on form and Back preserves carousel without leaking failure',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(700, 1450));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final repo = _Repository()
+        ..validationError = FinanceAccountValidationError.duplicateNameAndType;
+      for (final name in ['Other', 'Cash In Hand']) {
+        repo.accounts.add(
+          FinanceAccount(
+            id: name,
+            name: name,
+            type: FinanceAccountType.cash,
+            openingBalancePaise: 100,
+            openingBalanceDate: _date,
+            createdAt: _time,
+            updatedAt: _time,
+          ),
+        );
+      }
+      await _mount(tester, _container(repository: repo));
+      await tester.tap(find.byTooltip('Carousel view'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Next account'));
+      await tester.pumpAndSettle();
+      final selected = find.byKey(const ValueKey('Cash In Hand'));
+      final bounds = tester.getRect(selected);
+      await _openForm(tester);
+      await _fill(tester, 'Account name', 'Cash In Hand');
+      await _selectType(tester, 'Cash');
+      await _tapSave(tester);
+      await tester.tap(_saveButton);
+      await tester.pumpAndSettle();
+      expect(repo.writes, 1);
+      expect(
+        find.text('An account with this name and type already exists.'),
+        findsOneWidget,
+      );
+      expect(_fieldValue(tester, 'Account name'), 'Cash In Hand');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(AddFinanceAccountScreen), findsNothing);
+      expect(tester.getRect(selected), bounds);
+      expect(find.text('Unable to save account changes.'), findsNothing);
+      expect(repo.reads, 1);
+    },
+  );
   testWidgets('requires a nonblank name, an account type and a balance', (
     tester,
   ) async {

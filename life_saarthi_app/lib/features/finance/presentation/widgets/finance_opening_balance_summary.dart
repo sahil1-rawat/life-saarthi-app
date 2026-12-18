@@ -5,6 +5,7 @@ import '../../data/models/finance_account.dart';
 import '../../utils/money_utils.dart';
 import '../providers/finance_transaction_figures_provider.dart';
 import 'finance_dashboard_colors.dart';
+import 'finance_ui.dart';
 
 class FinanceOpeningBalanceSummary extends ConsumerStatefulWidget {
   const FinanceOpeningBalanceSummary({
@@ -66,6 +67,7 @@ class _FinanceOpeningBalanceSummaryState
       _lastCompleteBalance = current;
     } else if (_lastCompleteBalance case final previous?) {
       current = previous;
+      loading = false;
     } else {
       loading = true;
     }
@@ -130,7 +132,12 @@ class _FinanceOpeningBalanceSummaryState
                 fontWeight: FontWeight.w800,
               ),
             ),
-            Text('Active accounts · All recorded activity', style: detailStyle),
+            FinanceBalanceLabel(
+              'Active accounts · All recorded activity',
+              style: detailStyle,
+              pending: refreshing && !loading && failed.isEmpty,
+              pendingLabel: 'Updating balances. Showing previous total.',
+            ),
             Divider(
               height: 8,
               color: FinanceDashboardColors.summaryDetail.withValues(

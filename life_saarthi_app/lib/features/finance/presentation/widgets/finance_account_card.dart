@@ -177,8 +177,14 @@ class FinanceAccountCard extends ConsumerWidget {
                   ? CrossAxisAlignment.end
                   : CrossAxisAlignment.start,
               children: [
-                Text('Current balance', style: detailsStyle),
+                FinanceBalanceLabel(
+                  'Current balance',
+                  style: detailsStyle,
+                  pending: currentBalance.isLoading && currentBalance.hasValue,
+                  pendingLabel: 'Updating balance. Showing previous value.',
+                ),
                 currentBalance.when(
+                  skipLoadingOnReload: true,
                   data: (paise) => FinanceAmount(MoneyUtils.formatPaise(paise)),
                   loading: () => const LinearProgressIndicator(
                     semanticsLabel: 'Loading current balance',

@@ -194,6 +194,10 @@ void main() {
         findsOneWidget,
       );
 
+      expect(
+        find.byTooltip('Updating balances. Showing previous total.'),
+        findsOneWidget,
+      );
       pending['bank']!.complete(300);
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(total).data, MoneyUtils.formatPaise(400));
@@ -373,6 +377,59 @@ void main() {
     expect(repository.readCount, 2);
   });
 
+  testWidgets('first carousel selection follows its ID on reordered refresh', (
+    tester,
+  ) async {
+    final repo = _AccountsRepository([
+      makeAccount('first'),
+      makeAccount('second', name: 'Cash In Hand'),
+    ]);
+    await _mount(tester, repo);
+    await tester.pumpAndSettle();
+    await _selectLayout(tester, 'Carousel');
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 900));
+    await tester.pumpAndSettle();
+    repo.accounts = repo.accounts.reversed.toList();
+    await tester.tap(_refreshButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Account 2 of 2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('first')), findsOneWidget);
+  });
+  testWidgets(
+    'failed refresh leaves header and total fixed and notice dismissible',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 600);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = _AccountsRepository([makeAccount('first')]);
+      await _mount(
+        tester,
+        repo,
+        textScale: 2,
+        themeMode: ThemeMode.dark,
+        balance: (_) async => 123,
+      );
+      await tester.pumpAndSettle();
+      final total = find.byKey(
+        const ValueKey('finance-current-total'),
+        skipOffstage: false,
+      );
+      final bounds = tester.getRect(total);
+      repo.nextRead = () async => throw StateError('fail');
+      await tester.tap(_refreshButton);
+      for (final ms in [0, 16, 60, 120]) {
+        await tester.pump(Duration(milliseconds: ms));
+        expect(tester.getRect(total), bounds);
+        expect(find.byTooltip('Add Account').hitTestable(), findsOneWidget);
+      }
+      await tester.tap(find.byTooltip('Dismiss account notice'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unable to refresh accounts.'), findsNothing);
+      expect(repo.readCount, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('failed refresh keeps the loaded accounts and allows retry', (
     tester,
   ) async {
