@@ -1150,3 +1150,11 @@ Next 9.24.04: verify installed identity and run PF-01–14 plus TC-01–19 in [Q
 - 9.24.04 C · L2 dashboard. A rejected duplicate could be retried before rebuild and the notifier failure followed Back. Guard unchanged rejected names and keep feedback on its route. Bound notices below scrolling content. Pin even implicit carousel choices by ID. Preserve same-scope totals during missing-value reloads, signal pending balances. Host qa-c2 132 passed, analysis clean, changed Dart formatted. Exact physical flash and reset still need device confirmation. Next D related form/notice audit.
 
 - 9.24.04 D · L2 related presentation audit. Confirmed stale profile/task validation and blocked Categories Refresh. Use field-local revalidation on existing errors and a bounded category status area. No changes to credentials, session lifecycle, repositories or v11. Host qa-d 275 passed, qa-d2 43 passed after brace cleanup and repeat dismissal coverage. Changed Dart formatted, analysis clean. Physical pending. Next Level 3 release verification.
+
+## 9.24.04 correction candidate
+
+9.24.04 · 2026-12-18 · D10 Level 3 release candidate c3ab6e9bb176761280d61d8f31df18be1424fd21. Full Flutter 811 passed including SQLite integration. Targeted reconciliation 1, benchmark 3, Firestore emulator 28 and Python 2 passed. Analysis clean, lib/test format verification 259 files unchanged, Git whitespace clean. Local QA only. Owner Android retesting pending using QA_ANDROID_9_24.md. PF-13/14 physical checks deferred.
+
+life_saarthi_app/build/qa-pf-c3ab6e9/app-release.apk (61712481 bytes), SHA-256 3F331F1353F8E1F4038AB4140484F96ADAC17767BB5FB77A21C56E252973D618. Manifest com.lifesaarthi.app 1.0.0+1, SDK 24–36 (min/target). Android Debug QA signer SHA-256 8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a. v2 signature, zipalign and byte hash of copy verified. Flutter warned of upcoming Gradle 8.14.0 and AGP 8.11.1 support changes.
+
+Median host times for 100,000 transactions in milliseconds — history 3.451, literal search 2.817, two balances 2143.504, budget 24.846, report 815.991 and analytics 775.029. No device timing claims. Logs in build/agent_reports/qa-*.

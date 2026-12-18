@@ -1,6 +1,6 @@
 # Life Saarthi working state · 2026-12-18
 
-**PF-04 through PF-14 host gate passed.** Candidate d2652d8 received owner feedback. Corrections in progress. PF-13/14 physical QA deferred. Schema v11. Step 9.24.04 remains open. See the latest recovery entry at the end and [combined device checklist](QA_ANDROID_9_24.md).
+**PF-04 through PF-14 host gate passed.** Candidate d2652d8 received owner feedback. The 9.24.04 corrections passed the host gate at c3ab6e9. Use the new APK in the combined checklist. PF-13/14 physical QA deferred. Schema v11. Step 9.24.04 remains open. See the latest recovery entry at the end and [combined device checklist](QA_ANDROID_9_24.md).
 
 ## Historical state · 2026-12-15
 
@@ -345,3 +345,17 @@ D three red tests confirmed blocked category refresh and stale task/profile erro
 D qa-d 275 passed. Two braces lint findings corrected, added repeat failure dismissal test. Running Categories and analysis before checkpoint.
 
 9.24.04 D · L2 related presentation audit. Confirmed stale profile/task validation and blocked Categories Refresh. Use field-local revalidation on existing errors and a bounded category status area. No changes to credentials, session lifecycle, repositories or v11. Host qa-d 275 passed, qa-d2 43 passed after brace cleanup and repeat dismissal coverage. Changed Dart formatted, analysis clean. Physical pending. Next Level 3 release verification.
+
+9.24.04 Level 3 release gate at c3ab6e9 after d9716cd, f2e96b9 and 3ee0717. Starting full Flutter including SQLite integration, analysis, whole lib/test format check, Git whitespace, benchmark and Python serially. Check qa-final-gate.txt then run Firestore emulator and one release APK. All final outcomes unverified until recorded.
+
+Level 3 c3ab6e9 · qa-final-full 811 passed in 4:09 including SQLite integration. flutter analyze --no-pub clean. dart --disable-analytics format --output=none --set-exit-if-changed lib test 259 files unchanged. git diff --check HEAD and d2652d8..HEAD clean. Benchmark at 100k, Python queued. Next isolate reconciliation for explicit log, Firestore, APK.
+
+qa-final benchmark 3 passed, Python unittest test_main 2 OK. At 100k median ms for two exact balances 2143.504, report 815.991, analytics 775.029. Host measurements only. Starting explicit SQLite reconciliation and local Firestore rules tests.
+
+Explicit SQLite lifecycle reconciliation 1 passed. Local Firestore emulator 28 passed, 0 skipped. All automated gates passed. Starting one flutter build apk --release --no-pub from c3ab6e9, then verify package, signature, alignment and exact copied bytes. No Android install.
+
+9.24.04 · 2026-12-18 · D10 Level 3 release candidate c3ab6e9bb176761280d61d8f31df18be1424fd21. Full Flutter 811 passed including SQLite integration. Targeted reconciliation 1, benchmark 3, Firestore emulator 28 and Python 2 passed. Analysis clean, lib/test format verification 259 files unchanged, Git whitespace clean. Local QA only. Owner Android retesting pending using QA_ANDROID_9_24.md. PF-13/14 physical checks deferred.
+
+life_saarthi_app/build/qa-pf-c3ab6e9/app-release.apk (61712481 bytes), SHA-256 3F331F1353F8E1F4038AB4140484F96ADAC17767BB5FB77A21C56E252973D618. Manifest com.lifesaarthi.app 1.0.0+1, SDK 24–36 (min/target). Android Debug QA signer SHA-256 8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a. v2 signature, zipalign and byte hash of copy verified. Flutter warned of upcoming Gradle 8.14.0 and AGP 8.11.1 support changes.
+
+No source edits after c3ab6e9. No installation or device QA performed. Next record physical results against this exact digest. Preserve unrelated generated desktop files. Logs under build/agent_reports/qa-*.

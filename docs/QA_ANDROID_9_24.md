@@ -1,25 +1,27 @@
 # Consolidated Android QA for Steps 9.17 through 9.24
 
-All cases are pending physical Android verification. Record the device and Android version, build identity, navigation mode, and each result as Pass, Fail, Skipped, or Pending. Use disposable QA accounts and an authorized isolated authentication setup. Screenshots and checks from the SDK 36 emulator are host evidence.
+Physical retesting is pending, with PF-13 and PF-14 deferred. Record the device and Android version, build identity, navigation mode, and each result as Pass, Fail, Skipped, or Pending. Use disposable QA accounts and an authorized isolated authentication setup. Screenshots and checks from the SDK 36 emulator are host evidence.
 
 ## Physical QA candidate
 
-**Previous PF-14 candidate, superseded for retesting.** The owner reported rendering and usability issues. The signer is for local QA only. Check installed identity and compatibility before any upgrade. Do not clear data or uninstall.
+**9.24.04 correction candidate.** The signer is for local QA only. Check installed identity and compatibility before any upgrade. Do not clear data or uninstall.
 
 | Field | Current value |
 |---|---|
-| Implementation checkpoint (full Git SHA) | d2652d86bc3f1362f144f225ae8af4090297a7a6 |
-| Repository-relative APK path | life_saarthi_app/build/qa-pf-d2652d8/app-release.apk |
-| APK SHA-256 | 728BBF73CEFA3C8E7D842B10137A9E038886897FB14835E1136C3B3A294FCAD2 |
+| Implementation checkpoint (full Git SHA) | c3ab6e9bb176761280d61d8f31df18be1424fd21 |
+| Repository-relative APK path | life_saarthi_app/build/qa-pf-c3ab6e9/app-release.apk |
+| APK SHA-256 | 3F331F1353F8E1F4038AB4140484F96ADAC17767BB5FB77A21C56E252973D618 |
 | Version name and build number | com.lifesaarthi.app 1.0.0+1 (min SDK 24, target 36) |
 | Signing certificate identity or SHA-256 fingerprint | Android Debug QA, v2 verified, SHA-256 8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a |
 | Build date | 2026-12-18 |
 | Host verification date | 2026-12-18 |
-| Physical QA status | All 14 PF checks and 19 TC cases pending |
+| Physical QA status | Corrections, PF-01–12 and TC-01–19 pending. PF-13/14 deferred. |
 
 When replacing a candidate, archive its identity and outcomes in the [development log](DEVELOPMENT_LOG.md). Bind device results to the exact APK digest. Never carry results forward to another build.
 
 ## Historical builds
+
+The d2652d8 candidate prompted the owner feedback in the defect register. Its full digest and signer are archived in DEVELOPMENT_LOG.md.
 
 The [9.24.03 record](DEVELOPMENT_LOG.md#92403--host-gate-and-final-qa-apk) below and the subsequent [pre-redesign build](PRE_REDESIGN_QA_AUDIT.md) are historical evidence only.
 
