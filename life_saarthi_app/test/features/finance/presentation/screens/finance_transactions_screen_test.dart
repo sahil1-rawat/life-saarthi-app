@@ -1061,6 +1061,75 @@ void main() {
     },
   );
 
+  for (final (width, scale) in [(490.0, 1.0), (320.0, 2.0)]) {
+    testWidgets(
+      'physical filter frames stay pinned at $width with overlapping reads',
+      (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 1800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final repo = _Transactions()
+          ..entries = [
+            FinanceTransaction(
+              id: 'recent',
+              accountId: 'cash',
+              categoryId: 'Groceries',
+              type: FinanceTransactionType.income,
+              amountPaise: 122,
+              note: 'Latest result',
+              transactionDate: _date,
+              createdAt: _date,
+              updatedAt: _date,
+            ),
+          ];
+        await _mount(
+          tester,
+          repo,
+          const FinanceTransactionsScreen(),
+          theme: scale == 2 ? ThemeData.dark() : ThemeData.light(),
+          textScale: scale,
+        );
+        await tester.pumpAndSettle();
+        Finder chip(String label) => find.widgetWithText(ChoiceChip, label);
+        final controls = [
+          chip('All types'),
+          chip('Income'),
+          chip('Expense'),
+          chip('Transfer'),
+          find.text('Filters'),
+          find.textContaining('Expense · ₹2.75'),
+          find.text('Latest result'),
+        ];
+        final before = controls.map(tester.getRect).toList();
+        final old = repo.searchRequests[''] =
+            Completer<FinanceTransactionPage>();
+        final gate = repo.totalsGate = Completer<void>();
+        Future<void> select(String name) async {
+          await tester.tap(chip(name));
+          for (final ms in [0, 16, 32, 48, 16]) {
+            await tester.pump(Duration(milliseconds: ms));
+            expect(
+              controls.map(tester.getRect).toList(),
+              before,
+              reason: '$name after $ms ms',
+            );
+          }
+          expect(tester.widget<ChoiceChip>(chip(name)).selected, isTrue);
+        }
+
+        await select('Income');
+        expect(find.textContaining('showing previous results'), findsOneWidget);
+        repo.searchRequests.remove('');
+        repo.totalsGate = null;
+        await select('All types');
+        old.complete(_Page([]));
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(controls.map(tester.getRect).toList(), before);
+        expect(find.textContaining('showing previous results'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   testWidgets('PF04 pending history and totals preserve row bounds', (
     tester,
   ) async {

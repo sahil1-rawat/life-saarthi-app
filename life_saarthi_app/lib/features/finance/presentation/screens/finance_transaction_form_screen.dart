@@ -522,6 +522,7 @@ class _FinanceTransactionFormScreenState
                   (FinanceTransactionType.expense, 'Expense'),
                 ])
                   ChoiceChip(
+                    showCheckmark: false,
                     label: Text(label),
                     selected: _type == type,
                     avatar: Icon(

@@ -218,6 +218,7 @@ class _FinanceBudgetFormScreenState
                 runSpacing: 4,
                 children: [
                   ChoiceChip(
+                    showCheckmark: false,
                     label: const Text('Overall spending'),
                     selected: !_categoryScope,
                     onSelected: _saving
@@ -228,6 +229,7 @@ class _FinanceBudgetFormScreenState
                           }),
                   ),
                   ChoiceChip(
+                    showCheckmark: false,
                     label: const Text('Expense category'),
                     selected: _categoryScope,
                     onSelected: _saving

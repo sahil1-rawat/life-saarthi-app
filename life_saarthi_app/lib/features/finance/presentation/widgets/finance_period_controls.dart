@@ -110,6 +110,7 @@ class _FinancePeriodControlsState extends ConsumerState<FinancePeriodControls> {
               (FinancePeriodKind.custom, 'Custom'),
             ])
               ChoiceChip(
+                showCheckmark: false,
                 label: Text(label),
                 selected: period.kind == kind,
                 onSelected: enabled ? (_) => _selectKind(kind) : null,

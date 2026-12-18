@@ -279,6 +279,7 @@ class _FinanceTransactionsScreenState
             (FinanceTransactionType.transfer, 'Transfer'),
           ])
             ChoiceChip(
+              showCheckmark: false,
               label: Text(label),
               selected: _filterType == type,
               onSelected: (selected) {

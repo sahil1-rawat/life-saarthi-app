@@ -1,6 +1,6 @@
 # Life Saarthi working state · 2026-12-18
 
-**PF-04 through PF-14 host gate passed.** Schema v11. Step 9.24.04 remains open. See the latest recovery entry at the end and [combined device checklist](QA_ANDROID_9_24.md).
+**PF-04 through PF-14 host gate passed.** Candidate d2652d8 is ready for physical Android verification. Schema v11. Step 9.24.04 remains open. See the latest recovery entry at the end and [combined device checklist](QA_ANDROID_9_24.md).
 
 ## Historical state · 2026-12-15
 
@@ -309,3 +309,17 @@ PF-14 host gate, 2026-12-18, D10 Level 3 for schema and financial integrity. Ind
 Windows host benchmark 3/3. At 100k rows, maxima in milliseconds and SELECT counts were history 7.327/2, search 7.198/1, balances 1137.746/4, budget 20.378/2, report 905.609/2, analytics 1257.583/3. All within review limits. Backend unittest 2/2. Firestore emulator 28/28 using JDK 17, checked-in test source and matching rules and lockfile in the cached demo harness. No production Firebase traffic. Logs in build/agent_reports (isolated13-*, 14-focused, 14-schema, pf14-*, firestore). No Android hardware evidence. PF-01–14 and 19 TC cases remain pending together at 9.24.04.
 
 From 8f1f5c5. PF-14 files include v11 schema, cash and transaction repositories, count UI, providers, models and tests. No outstanding host regression. Next create the PF-14 local checkpoint, build one APK, verify identity and update the QA table. No push or stable closure.
+PF-14 local implementation checkpoint d2652d86bc3f1362f144f225ae8af4090297a7a6. Starting single release build, manifest, signature, zipalign and copy digest checks. Logs release.log, signer.log, badging.log, apk.txt.
+
+## Final host verification · 2026-12-18
+
+2026-12-18 · PF-14 host candidate from d2652d86bc3f1362f144f225ae8af4090297a7a6. One flutter build apk --release --no-pub, 61,696,097 bytes. life_saarthi_app/build/qa-pf-d2652d8/app-release.apk matches the build output, SHA-256 728BBF73CEFA3C8E7D842B10137A9E038886897FB14835E1136C3B3A294FCAD2. Manifest com.lifesaarthi.app 1.0.0+1, min SDK 24, target 36. apksigner v2 verified Android Debug QA certificate SHA-256 8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a. zipalign -c 4 passed. Flutter warns of future Gradle 8.14 and AGP 8.11.1 support changes. No install, push or publish.
+
+Next 9.24.04: verify installed identity and run PF-01–14 plus TC-01–19 in [QA_ANDROID_9_24.md](QA_ANDROID_9_24.md) on compatible hardware. Record results against this exact digest before stable closure.
+
+## 9.24.04 physical corrections · from d2652d8
+Owner observations at 00:02.90–03.15, 00:36–39, 01:23–27. Only timestamp descriptions supplied. L2 Finance presentation substeps A filter bounds, B form preview/validation, C balances/notices/carousel, L3 consolidated host gate. Preserve prior APK evidence and v11. PF-13/14 device cases deferred. Starting A frame tests. Logs build/agent_reports/qa-*.
+
+A red tests both widths: animated selected-chip geometry changes during overlapping income/all reads. Removed checkmark width transitions from five related Finance Wrap groups. Category picker uses a permanent avatar. Cash untouched. Running transactions, budgets, reports/analytics, navigation.
+
+9.24.04 A · L2 filter layout. Five Finance chip groups keep stable widths. Income/All frame assertions at 490 and 320 px (2×) went red then green. Host qa-a 60 passed, analysis clean, changed Dart formatted. Device pending. Next B account preview and errors.

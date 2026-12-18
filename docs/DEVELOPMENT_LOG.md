@@ -1136,3 +1136,11 @@ PF-14 host gate, 2026-12-18, D10 Level 3 for schema and financial integrity. Ind
 Windows host benchmark 3/3. At 100k rows, maxima in milliseconds and SELECT counts were history 7.327/2, search 7.198/1, balances 1137.746/4, budget 20.378/2, report 905.609/2, analytics 1257.583/3. All within review limits. Backend unittest 2/2. Firestore emulator 28/28 using JDK 17, checked-in test source and matching rules and lockfile in the cached demo harness. No production Firebase traffic. Logs in build/agent_reports (isolated13-*, 14-focused, 14-schema, pf14-*, firestore). No Android hardware evidence. PF-01–14 and 19 TC cases remain pending together at 9.24.04.
 
 Implementation paths include DatabaseService, FinanceSchema, finance_cash model/repository/provider, the transaction balance reader, Cash tracker and counts screens. Updated schema expectations in lifecycle, task sync, category and migration tests. See this checkpoint for the complete file list.
+
+### Single release APK for the combined physical gate
+
+2026-12-18 · PF-14 host candidate from d2652d86bc3f1362f144f225ae8af4090297a7a6. One flutter build apk --release --no-pub, 61,696,097 bytes. life_saarthi_app/build/qa-pf-d2652d8/app-release.apk matches the build output, SHA-256 728BBF73CEFA3C8E7D842B10137A9E038886897FB14835E1136C3B3A294FCAD2. Manifest com.lifesaarthi.app 1.0.0+1, min SDK 24, target 36. apksigner v2 verified Android Debug QA certificate SHA-256 8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a. zipalign -c 4 passed. Flutter warns of future Gradle 8.14 and AGP 8.11.1 support changes. No install, push or publish.
+
+Next 9.24.04: verify installed identity and run PF-01–14 plus TC-01–19 in [QA_ANDROID_9_24.md](QA_ANDROID_9_24.md) on compatible hardware. Record results against this exact digest before stable closure.
+
+- 9.24.04 A · L2 filter layout. Five Finance chip groups keep stable widths. Income/All frame assertions at 490 and 320 px (2×) went red then green. Host qa-a 60 passed, analysis clean, changed Dart formatted. Device pending. Next B account preview and errors.

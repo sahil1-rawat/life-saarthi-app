@@ -199,11 +199,13 @@ class _FinanceAnalyticsScreenState
           runSpacing: 4,
           children: [
             ChoiceChip(
+              showCheckmark: false,
               label: const Text('Spending'),
               selected: !_showSavings,
               onSelected: (_) => setState(() => _showSavings = false),
             ),
             ChoiceChip(
+              showCheckmark: false,
               label: const Text('Savings'),
               selected: _showSavings,
               onSelected: (_) => setState(() => _showSavings = true),
