@@ -1498,6 +1498,11 @@ void main() {
         // still displaces nothing.
         expect(find.text('Unable to refresh categories.'), findsOneWidget);
         expect(find.text('Retry loading categories'), findsOneWidget);
+        expect(
+          find.byTooltip('Refresh categories').hitTestable(),
+          findsOneWidget,
+        );
+        expect(find.byTooltip('Dismiss category notice'), findsOneWidget);
         expect(_pinnedBounds(tester, rows), baseline);
         expect(_scrollOffset(tester), offset);
 
@@ -1528,9 +1533,16 @@ void main() {
         expect(find.text('Refreshing categories…'), findsNothing);
         expect(_pinnedBounds(tester, rows), baseline);
         expect(repository.reads, 3);
+        repository.nextRead = () async =>
+            throw StateError('refresh failed again');
+        await _tap(tester, find.byTooltip('Refresh categories'));
+        await _tap(tester, find.byTooltip('Dismiss category notice'));
+        await tester.pumpAndSettle();
+        expect(find.text('Unable to refresh categories.'), findsNothing);
+        expect(_pinnedBounds(tester, rows), baseline);
+        expect(repository.reads, 4);
       },
     );
-
     testWidgets(
       'archiving the last card keeps the remaining bounds pinned through the post-mutation reload',
       (tester) async {
@@ -1761,8 +1773,8 @@ void main() {
         // Tall enough that the 2x-text content fits with no scroll extent, so
         // the _tap helper's ensureVisible cannot scroll the list. That scroll
         // (20-24px when the content overflows) is a harness artifact that would
-        // otherwise masquerade as refresh displacement; the PF-03 banner is a
-        // pure overlay and never reflows the scroll content. The narrow 640
+        // otherwise masquerade as refresh displacement; the status area
+        // below the viewport never reflows the scroll content. The narrow 640
         // width, dark theme and 2x scale still exercise the two-column grid.
         tester.view.physicalSize = const Size(640, 1650);
         addTearDown(tester.view.reset);

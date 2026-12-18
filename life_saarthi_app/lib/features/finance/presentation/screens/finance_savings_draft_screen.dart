@@ -317,6 +317,7 @@ class _FinanceSavingsDraftScreenState
                   'Goal name',
                   Icons.flag_outlined,
                 ),
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                 validator: (text) => text == null || text.trim().isEmpty
                     ? 'Enter a goal name.'
                     : null,
@@ -334,6 +335,7 @@ class _FinanceSavingsDraftScreenState
                 Icons.savings_outlined,
                 amount: true,
               ),
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               validator: (input) {
                 try {
                   MoneyUtils.parseRupees(input ?? '', allowZero: false);

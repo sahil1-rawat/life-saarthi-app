@@ -140,6 +140,7 @@ class _AddTaskBottomSheetState extends State<AddTaskBottomSheet> {
                   hintText: 'What do you want to accomplish?',
                   prefixIcon: Icon(Icons.task_alt),
                 ),
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
                     return 'Please enter a task title';

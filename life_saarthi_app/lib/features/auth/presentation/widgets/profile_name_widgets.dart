@@ -163,6 +163,7 @@ class _ProfileNameEditorState extends State<ProfileNameEditor> {
                 textInputAction: TextInputAction.done,
                 autofillHints: const [AutofillHints.name],
                 decoration: const InputDecoration(labelText: 'Full name'),
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                 validator: ProfileName.validate,
                 onFieldSubmitted: (_) => _save(),
               ),

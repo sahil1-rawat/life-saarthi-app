@@ -177,6 +177,7 @@ class _EditTaskBottomSheetState extends State<EditTaskBottomSheet> {
                   labelText: 'Task title',
                   prefixIcon: Icon(Icons.task_alt),
                 ),
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
                     return 'Please enter a task title';

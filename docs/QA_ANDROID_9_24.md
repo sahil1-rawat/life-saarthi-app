@@ -4,18 +4,18 @@ All cases are pending physical Android verification. Record the device and Andro
 
 ## Physical QA candidate
 
-**Pending. No APK is selected for 9.24.04.** This table is the sole authority for the current physical QA build. Populate it only after the corrective work, owner review, authorized UI implementation and regression checks are complete. Verify the built file, manifest and signer against the recorded revision before installation.
+**Previous PF-14 candidate, superseded for retesting.** The owner reported rendering and usability issues. The signer is for local QA only. Check installed identity and compatibility before any upgrade. Do not clear data or uninstall.
 
 | Field | Current value |
 |---|---|
-| Implementation checkpoint (full Git SHA) | Pending |
-| Repository-relative APK path | Pending |
-| APK SHA-256 | Pending |
-| Version name and build number | Pending |
-| Signing certificate identity or SHA-256 fingerprint | Pending |
-| Build date | Pending |
-| Host verification date | Pending |
-| Physical QA status | All 19 cases pending |
+| Implementation checkpoint (full Git SHA) | d2652d86bc3f1362f144f225ae8af4090297a7a6 |
+| Repository-relative APK path | life_saarthi_app/build/qa-pf-d2652d8/app-release.apk |
+| APK SHA-256 | 728BBF73CEFA3C8E7D842B10137A9E038886897FB14835E1136C3B3A294FCAD2 |
+| Version name and build number | com.lifesaarthi.app 1.0.0+1 (min SDK 24, target 36) |
+| Signing certificate identity or SHA-256 fingerprint | Android Debug QA, v2 verified, SHA-256 8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a |
+| Build date | 2026-12-18 |
+| Host verification date | 2026-12-18 |
+| Physical QA status | All 14 PF checks and 19 TC cases pending |
 
 When replacing a candidate, archive its identity and outcomes in the [development log](DEVELOPMENT_LOG.md). Bind device results to the exact APK digest. Never carry results forward to another build.
 
@@ -27,9 +27,20 @@ The [9.24.03 record](DEVELOPMENT_LOG.md#92403--host-gate-and-final-qa-apk) below
 - Host SHA-256 `913611A4243A75C546ECEACC5D791D94B36114543CEC0770C1940EECAA3FB6AC`
 - `com.lifesaarthi.app` version `1.0.0+1`, with the existing local Android Debug QA signer
 
-## PF batch checks (all pending on hardware)
+## 9.24.04 corrections and PF retest
 
-Run these checks and TC-01 through TC-19 below against the same signed candidate. Record Pass, Fail, Skipped or Pending for each, with device, OS, navigation mode, text size, reproduction steps and evidence. Use disposable test data. Compare screen recordings frame by frame for movement during pending reads. Repeat at narrow width, landscape with the keyboard, 2× text, both themes and both navigation modes. Confirm TalkBack announces status and actions remain reachable.
+Use one build for the following cases and TC-01 through TC-19. PF-13 and PF-14 are deferred by the owner. Their cases remain for historical continuity and have no physical pass. Record any failure with a timestamp and the last successful action.
+
+- [ ] **Filters (00:02.90–03.15)** Start with Income and Filters on a second line. Alternate All types and Income before reads finish. Inspect intermediate frames. Chip sizes, Filters, total and first row stay in position until results change. Verify final rows and paise against the last selection and TalkBack selected state.
+- [ ] **Dashboard (00:36–39)** Use two active accounts with different opening and current values. Pull, tap refresh and return from a transaction edit. Retained figures stay visible with pending feedback. No interim zero, blank or partial total. Check the settled sum, including a negative balance. Verify failure and retry where reproducible.
+- [ ] **Preview (01:23–25)** Enter, erase and rapidly retype a signed amount, name and masked bank details. Change type, rotate, show and hide keyboard, validate and save. One current preview, no faded or overlapping amounts. Save and error fields remain reachable.
+- [ ] **Duplicate and Back (01:27)** Select Cash In Hand as the second carousel account. Open Add and submit blank. Correct the name and check errors clear before Save. Choose Cash and double-tap Create. One specific duplicate message, intact draft, no new account. Change only spaces or case, then correct the name or type. Back leaves no save banner. Check card ID, scroll and layout on return, cancel, refresh, reorder and List/Grid round trip.
+- [ ] **Recovery** On a disposable account force a failed refresh or stale archive if possible. Verify heading and actions remain tappable in Accounts and Categories. Scroll long notices, dismiss and retry. Check fixed content positions. Record unavailable failure paths as skipped.
+- [ ] **Related forms and isolation** Correct invalid category, transaction, transfer, budget, savings, task title and profile inputs without resubmitting. Check sign-in, reset and registration validation without sending requests. Switch users during pending work. No old notices, balances, selections or drafts appear in the next session.
+
+## PF batch checks (pending except deferred cash cases)
+
+Run PF-01 through PF-12 and TC-01 through TC-19 below against the same signed candidate. Record Pass, Fail, Skipped or Pending for each, with device, OS, navigation mode, text size, reproduction steps and evidence. Use disposable test data. Compare screen recordings frame by frame for movement during pending reads. Repeat at narrow width, landscape with the keyboard, 2× text, both themes and both navigation modes. Confirm TalkBack announces status and actions remain reachable.
 
 | ID | Exercise | Pass condition |
 |---|---|---|
@@ -45,8 +56,8 @@ Run these checks and TC-01 through TC-19 below against the same signed candidate
 | PF-10 | Switch among List, Carousel and Grid. Swipe, use both arrows and TalkBack, change active/archive filters and switch tabs. | Position survives tab switches. The first and last controls respect boundaries. Account actions remain accessible. |
 | PF-11 | Inspect long category names, large amounts, dates and notes. Search and edit with a keyboard and 2× text. | Labels wrap and actions remain reachable. Dates group entries correctly. Direction and exact amount remain readable without color. |
 | PF-12 | Exercise account, category, transaction and transfer validation. Open advanced filters, reset, cancel and apply. Rotate with keyboard open. | Insets leave save and cancel accessible. Typed date errors do not overflow. A cancelled filter does not alter history. |
-| PF-13 | Upgrade from a compatible v9 QA installation. In Finance tools → Cash tracker add notes and coins including equal face values of different kinds. Try zero, extra decimals and duplicates. Edit, remove, restart offline and switch users. | Existing Finance and Tasks rows survive. Only positive unique values per kind persist, independently per user. |
-| PF-14 | On a cash account with ₹4.00 through the selected day, count three ₹1.25 coins. Try repeated taps, a second same-day count, zero, future and pre-opening dates, then edit denominations and ledger entries. Check history offline, after archive and under another account. | The first snapshot stays ₹3.75 against ₹4.00 with −₹0.25 variance. A double tap saves once. Explicit repeat counts remain distinct. Invalid dates fail. History retains original denominations. No account balance or ledger entry changes from counting. Archived history is read-only and isolated. |
+| PF-13 (deferred) | Upgrade from a compatible v9 QA installation. In Finance tools → Cash tracker add notes and coins including equal face values of different kinds. Try zero, extra decimals and duplicates. Edit, remove, restart offline and switch users. | Existing Finance and Tasks rows survive. Only positive unique values per kind persist, independently per user. |
+| PF-14 (deferred) | On a cash account with ₹4.00 through the selected day, count three ₹1.25 coins. Try repeated taps, a second same-day count, zero, future and pre-opening dates, then edit denominations and ledger entries. Check history offline, after archive and under another account. | The first snapshot stays ₹3.75 against ₹4.00 with −₹0.25 variance. A double tap saves once. Explicit repeat counts remain distinct. Invalid dates fail. History retains original denominations. No account balance or ledger entry changes from counting. Archived history is read-only and isolated. |
 
 The host checks do not establish physical performance, APK identity on the phone or stable release status.
 

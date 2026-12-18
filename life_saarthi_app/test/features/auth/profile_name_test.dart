@@ -351,6 +351,9 @@ void main() {
         find.byKey(const Key('profile-full-name')),
         '  Sahil   Singh ',
       );
+      await tester.pumpAndSettle();
+      expect(find.text('Please enter your name.'), findsNothing);
+      expect(saved, isEmpty);
       await tester.tap(find.text('Save name'));
       await tester.pumpAndSettle();
       expect(saved, ['Sahil Singh']);

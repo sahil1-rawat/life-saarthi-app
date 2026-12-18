@@ -271,6 +271,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 label: 'Email address',
                 hint: 'you@example.com',
               ),
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               validator: (value) {
                 final email = value?.trim() ?? '';
                 if (email.isEmpty) return 'Please enter your email.';
@@ -311,6 +312,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
               ),
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               validator: (value) {
                 if (value == null || value.isEmpty) {
                   return 'Please enter your password.';

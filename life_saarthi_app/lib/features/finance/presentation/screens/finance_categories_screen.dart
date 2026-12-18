@@ -69,6 +69,7 @@ class _FinanceCategoriesScreenState
   bool _openingForm = false;
   bool _changingArchiveStatus = false;
   String? _categoryActionError;
+  bool _dismissedLoadError = false;
 
   String get _searchTerm => _query.trim().toLowerCase();
 
@@ -318,8 +319,11 @@ class _FinanceCategoriesScreenState
         !state.isRefreshing &&
         state.loadFailure == FinanceCategoryLoadFailure.none;
     final colors = FinanceDashboardColors.of(context);
-    // PF-03: a single status notice floats above the scroll content, so
-    // showing or hiding it never shifts the header, controls or cards.
+    ref.listen(financeCategoryNotifierProvider, (previous, next) {
+      if (next.loadFailure == FinanceCategoryLoadFailure.none) {
+        _dismissedLoadError = false;
+      }
+    });
     final statusNotice = _buildStatusNotice(
       state,
       status,
@@ -344,116 +348,156 @@ class _FinanceCategoriesScreenState
                 notificationPredicate: (notification) =>
                     canRequest &&
                     defaultScrollNotificationPredicate(notification),
-                child: Stack(
-                  children: [
-                    CustomScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      slivers: [
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                          sliver: SliverToBoxAdapter(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: 12,
-                              children: [
-                                _CategoryHeader(
-                                  onRefresh: canRequest ? _refresh : null,
-                                  onAdd:
-                                      canRequest &&
-                                          !isPreparing &&
-                                          !_openingForm
-                                      ? _openCategoryForm
-                                      : null,
-                                  onSearch: showCollection
-                                      ? _toggleSearch
-                                      : null,
-                                  searchOpen: _showSearch,
-                                ),
-                                if (hasSnapshot && showCollection)
-                                  FinanceCategorySummary(
-                                    activeIncomeCount: activeIncome.length,
-                                    activeExpenseCount: activeExpenses.length,
-                                    archivedCount:
-                                        state.archivedCategories.length,
-                                  ),
-                                if (showCollection) ...[
-                                  if (_showSearch)
-                                    TextField(
-                                      controller: _search,
-                                      focusNode: _searchFocus,
-                                      onChanged: (value) =>
-                                          setState(() => _query = value),
-                                      textInputAction: TextInputAction.search,
-                                      decoration: InputDecoration(
-                                        labelText: 'Search categories',
-                                        filled: true,
-                                        fillColor: colors.surface,
-                                        prefixIcon: const Icon(Icons.search),
-                                        suffixIcon: _query.isEmpty
-                                            ? null
-                                            : IconButton(
-                                                tooltip: 'Clear search',
-                                                onPressed: _clearSearch,
-                                                icon: const Icon(Icons.clear),
-                                              ),
-                                        border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            14,
+                child: LayoutBuilder(
+                  builder: (context, bounds) => Column(
+                    children: [
+                      Expanded(
+                        child: CustomScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          slivers: [
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                12,
+                                16,
+                                12,
+                              ),
+                              sliver: SliverToBoxAdapter(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  spacing: 12,
+                                  children: [
+                                    _CategoryHeader(
+                                      onRefresh: canRequest ? _refresh : null,
+                                      onAdd:
+                                          canRequest &&
+                                              !isPreparing &&
+                                              !_openingForm
+                                          ? _openCategoryForm
+                                          : null,
+                                      onSearch: showCollection
+                                          ? _toggleSearch
+                                          : null,
+                                      searchOpen: _showSearch,
+                                    ),
+                                    if (hasSnapshot && showCollection)
+                                      FinanceCategorySummary(
+                                        activeIncomeCount: activeIncome.length,
+                                        activeExpenseCount:
+                                            activeExpenses.length,
+                                        archivedCount:
+                                            state.archivedCategories.length,
+                                      ),
+                                    if (showCollection) ...[
+                                      if (_showSearch)
+                                        TextField(
+                                          controller: _search,
+                                          focusNode: _searchFocus,
+                                          onChanged: (value) =>
+                                              setState(() => _query = value),
+                                          textInputAction:
+                                              TextInputAction.search,
+                                          decoration: InputDecoration(
+                                            labelText: 'Search categories',
+                                            filled: true,
+                                            fillColor: colors.surface,
+                                            prefixIcon: const Icon(
+                                              Icons.search,
+                                            ),
+                                            suffixIcon: _query.isEmpty
+                                                ? null
+                                                : IconButton(
+                                                    tooltip: 'Clear search',
+                                                    onPressed: _clearSearch,
+                                                    icon: const Icon(
+                                                      Icons.clear,
+                                                    ),
+                                                  ),
+                                            border: OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
                                           ),
                                         ),
+                                      _buildControls(
+                                        view: view,
+                                        colors: colors,
+                                        expenses: hasSnapshot
+                                            ? activeExpenses.length
+                                            : null,
+                                        income: hasSnapshot
+                                            ? activeIncome.length
+                                            : null,
+                                        matches: hasSnapshot
+                                            ? matching.length
+                                            : null,
+                                        searching: term.isNotEmpty,
                                       ),
-                                    ),
-                                  _buildControls(
-                                    view: view,
-                                    colors: colors,
-                                    expenses: hasSnapshot
-                                        ? activeExpenses.length
-                                        : null,
-                                    income: hasSnapshot
-                                        ? activeIncome.length
-                                        : null,
-                                    matches: hasSnapshot
-                                        ? matching.length
-                                        : null,
-                                    searching: term.isNotEmpty,
-                                  ),
-                                ],
-                                if (showEmpty)
-                                  if (term.isNotEmpty)
-                                    const _CategoryNotice(
-                                      icon: Icons.search_off_outlined,
-                                      title: 'No matching categories',
-                                      detail:
-                                          'Try a different name or change the filters.',
-                                    )
-                                  else
-                                    _buildEmpty(view),
-                              ],
+                                    ],
+                                    if (showEmpty)
+                                      if (term.isNotEmpty)
+                                        const _CategoryNotice(
+                                          icon: Icons.search_off_outlined,
+                                          title: 'No matching categories',
+                                          detail:
+                                              'Try a different name or change the filters.',
+                                        )
+                                      else
+                                        _buildEmpty(view),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                              sliver: _CategoryCollection(
+                                categories: matching,
+                                layout: view.layout,
+                                onAction: _onCategoryAction,
+                                actionsEnabled:
+                                    canRequest && !isPreparing && !_openingForm,
+                              ),
+                            ),
+                          ],
                         ),
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          sliver: _CategoryCollection(
-                            categories: matching,
-                            layout: view.layout,
-                            onAction: _onCategoryAction,
-                            actionsEnabled:
-                                canRequest && !isPreparing && !_openingForm,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (statusNotice != null)
-                      Positioned(
-                        left: 16,
-                        right: 16,
-                        top: 12,
-                        child: statusNotice,
                       ),
-                  ],
+                      if (statusNotice != null)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: bounds.maxHeight * .36,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  primary: false,
+                                  child: statusNotice,
+                                ),
+                              ),
+                              if (_categoryActionError != null ||
+                                  state.loadFailure ==
+                                          FinanceCategoryLoadFailure.refresh &&
+                                      hasSnapshot)
+                                IconButton(
+                                  tooltip: 'Dismiss category notice',
+                                  icon: const Icon(Icons.close),
+                                  onPressed: () => setState(() {
+                                    if (_categoryActionError != null) {
+                                      _categoryActionError = null;
+                                    } else {
+                                      _dismissedLoadError = true;
+                                    }
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -463,17 +507,7 @@ class _FinanceCategoriesScreenState
     );
   }
 
-  /// PF-03: the single status notice shown in the overlay banner.
-  ///
-  /// Returns the one notice that should float above the scroll content, or
-  /// null when nothing needs reporting. Priority favours the most recent and
-  /// most actionable state: the user's last action outcome first, then load
-  /// failures (which carry a retry action), then transient progress, then
-  /// initialization states. Only one notice is shown at a time. The banner
-  /// overlays the header row only (the established AppToast position), so
-  /// the summary, search field, filters, cards and their action menus stay
-  /// reachable and tappable, and every recovery path (the banner action,
-  /// pull-to-refresh) remains available while a notice is shown.
+  // Keep recovery actions reachable without intercepting the category header.
   Widget? _buildStatusNotice(
     FinanceCategoryState state,
     FinanceCategoryInitializationStatus status,
@@ -490,6 +524,11 @@ class _FinanceCategoriesScreenState
       );
     }
     if (state.loadFailure != FinanceCategoryLoadFailure.none) {
+      if (_dismissedLoadError &&
+          hasSnapshot &&
+          state.loadFailure == FinanceCategoryLoadFailure.refresh) {
+        return null;
+      }
       return _CategoryNotice(
         icon: Icons.error_outline_rounded,
         title: state.loadFailure == FinanceCategoryLoadFailure.initialLoad

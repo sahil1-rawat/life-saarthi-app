@@ -328,6 +328,8 @@ class _FinanceCategoryFormScreenState
                         textCapitalization: TextCapitalization.sentences,
                         textInputAction: TextInputAction.done,
                         onChanged: _nameChanged,
+                        autovalidateMode:
+                            AutovalidateMode.onUserInteractionIfError,
                         validator: (value) =>
                             value == null || value.trim().isEmpty
                             ? 'Enter a category name.'

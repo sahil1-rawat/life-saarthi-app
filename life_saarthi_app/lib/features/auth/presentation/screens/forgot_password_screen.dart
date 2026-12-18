@@ -177,6 +177,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                                   borderSide: BorderSide.none,
                                 ),
                               ),
+                              autovalidateMode:
+                                  AutovalidateMode.onUserInteractionIfError,
                               validator: (value) {
                                 final email = value?.trim() ?? '';
 

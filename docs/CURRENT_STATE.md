@@ -1,6 +1,6 @@
 # Life Saarthi working state · 2026-12-18
 
-**PF-04 through PF-14 host gate passed.** Candidate d2652d8 is ready for physical Android verification. Schema v11. Step 9.24.04 remains open. See the latest recovery entry at the end and [combined device checklist](QA_ANDROID_9_24.md).
+**PF-04 through PF-14 host gate passed.** Candidate d2652d8 received owner feedback. Corrections in progress. PF-13/14 physical QA deferred. Schema v11. Step 9.24.04 remains open. See the latest recovery entry at the end and [combined device checklist](QA_ANDROID_9_24.md).
 
 ## Historical state · 2026-12-15
 
@@ -337,3 +337,11 @@ C red: second fast tap issued a second rejected write before rebuild, notice int
 C first pass: duplicate flow green, two test viewport errors (refresh control scrolled out, total outside shortened viewport). Scroll to header and compare geometry including clipped slivers. Use fixed sync icon with accessible tooltip also for transaction balance. Rerunning.
 
 9.24.04 C · L2 dashboard. A rejected duplicate could be retried before rebuild and the notifier failure followed Back. Guard unchanged rejected names and keep feedback on its route. Bound notices below scrolling content. Pin even implicit carousel choices by ID. Preserve same-scope totals during missing-value reloads, signal pending balances. Host qa-c2 132 passed, analysis clean, changed Dart formatted. Exact physical flash and reset still need device confirmation. Next D related form/notice audit.
+
+9.24.04 D from 3ee0717 · high priority due 2026-12-22. L2 field and overlay fixes only. Confirm stale profile and task titles clear without writes and category controls remain reachable. No auth/session logic changes. Full Level 3 consolidated gate follows.
+
+D three red tests confirmed blocked category refresh and stale task/profile errors. Dock category status outside scroll content. Revalidate only existing validator errors on user interaction in related Finance, task and auth fields. Running affected presentations and navigation.
+
+D qa-d 275 passed. Two braces lint findings corrected, added repeat failure dismissal test. Running Categories and analysis before checkpoint.
+
+9.24.04 D · L2 related presentation audit. Confirmed stale profile/task validation and blocked Categories Refresh. Use field-local revalidation on existing errors and a bounded category status area. No changes to credentials, session lifecycle, repositories or v11. Host qa-d 275 passed, qa-d2 43 passed after brace cleanup and repeat dismissal coverage. Changed Dart formatted, analysis clean. Physical pending. Next Level 3 release verification.

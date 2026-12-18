@@ -260,6 +260,7 @@ class _FinanceBudgetFormScreenState
                   onChanged: _saving
                       ? null
                       : (category) => setState(() => _category = category),
+                  autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                   validator: (_) => selected == null
                       ? 'Choose an active expense category.'
                       : null,
@@ -278,6 +279,7 @@ class _FinanceBudgetFormScreenState
                 Icons.account_balance_wallet_outlined,
                 amount: true,
               ),
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               validator: (input) {
                 if (input == null || input.trim().isEmpty) {
                   return 'Enter a positive limit with up to two decimal places.';

@@ -502,6 +502,7 @@ class _FinanceTransactionFormScreenState
                       : FinanceTone.expense),
                 ),
                 onChanged: _textChanged,
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                 validator: (value) {
                   if (noteOnly) return null;
                   try {
@@ -566,6 +567,7 @@ class _FinanceTransactionFormScreenState
                             _accountId = id;
                             _error = null;
                           }),
+                    autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                     validator: (id) => !noteOnly && id == null
                         ? 'Choose an active account.'
                         : null,
@@ -587,6 +589,7 @@ class _FinanceTransactionFormScreenState
                             _categoryId = id;
                             _error = null;
                           }),
+                    autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                     validator: (id) => !noteOnly && id == null
                         ? 'Choose an eligible category.'
                         : null,

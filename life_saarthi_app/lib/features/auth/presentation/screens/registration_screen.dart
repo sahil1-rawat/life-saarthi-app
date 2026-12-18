@@ -231,6 +231,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 label: 'Full name',
                 icon: Icons.person_outline,
               ),
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               validator: ProfileName.validate,
             ),
 
@@ -247,6 +248,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                 label: 'Email address',
                 icon: Icons.email_outlined,
               ),
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               validator: (value) {
                 final email = value?.trim() ?? '';
 
@@ -291,6 +293,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   ),
                 ),
               ),
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               validator: (value) {
                 if (value == null || value.isEmpty) {
                   return 'Please enter a password.';
@@ -340,6 +343,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   ),
                 ),
               ),
+              autovalidateMode: AutovalidateMode.onUserInteractionIfError,
               validator: (value) {
                 if (value == null || value.isEmpty) {
                   return 'Please confirm your password.';

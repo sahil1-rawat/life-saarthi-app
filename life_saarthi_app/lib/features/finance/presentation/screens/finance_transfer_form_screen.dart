@@ -362,6 +362,7 @@ class _FinanceTransferFormScreenState
           ),
       ],
       onChanged: locked ? null : select,
+      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
       validator: (value) => value == null ? 'Choose an active account.' : null,
     );
   }
@@ -446,6 +447,7 @@ class _FinanceTransferFormScreenState
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
+                autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                 validator: (value) {
                   if (noteOnly) return null;
                   try {
