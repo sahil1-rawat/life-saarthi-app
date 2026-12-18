@@ -107,3 +107,13 @@ The count repository uses the authenticated database and lifecycle. Within one t
 ## 9.24.04 owner correction batch · 2026-12-18
 
 Keep account save validation on its form. The session notifier mutation flag is shared across routes and cannot identify which action failed. Account screen errors describe only its own operations. Account and category status areas sit outside the scrolling content. Selection is local to the session and active/archive view, keyed by ID including the initial selection. Keep previous totals only across identical active account ID sets while refreshing. Form validation after an error uses local validators without writes. The owner deferred physical PF-13/14 checks. Preserve schema v11 and cash history.
+
+## 2027 product roadmap · 2026-12-18 · proposed
+
+[NG-001–145](PRODUCT_ROADMAP_2027.md) records the inventory, proposed light and dark design, D10 estimates, sequencing and reserved decisions. Planning only from 6acdee5. No design or implementation approval inferred. Retain the current 9.24.04 gate and PF-13/14 deferral. Record physical gate disposition, design and implementation authorization separately. No change to D01–D11.
+
+## 2026-12-18 · First slice and future module planning
+
+The owner approved the permanent 145-item roadmap and coordinated light/dark direction. Implementation authorization covers only the first slice (Home cleanup and shortcuts NG-017/023a, Finance empty and archive states NG-081/086, task cards and details NG-033/051, related reusable components, NG-131/132 verification). Remaining 9.24.04 Android cases move to that combined release gate. Keep 9.24.04 open, retain all defect evidence, and record no physical passes. Cash UI stays deferred. The subsequent FM planning request leaves the slice first in queue, with no source edits started.
+
+[Future module roadmap](FUTURE_MODULES_ROADMAP.md) expands NG-133–145 and related proposals. FM-M1–M6 are planning only. No authority to implement future modules or approve new storage, permissions, data sharing, subscriptions or external services. The next executable scope remains the first slice. Preserve the prior physical record and v11.

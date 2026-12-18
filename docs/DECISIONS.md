@@ -42,3 +42,13 @@ This direction awaits owner design review and explicit implementation approval. 
 - PF-08.2 approved, keep Riverpod default retry including the observed extra local read. Manual retries retain the in-flight guard.
 - PF-09–12 approved for Finance-only hierarchy, accessible account carousel and icon selectors, compact stable cards, inset-safe forms and sheets with existing theme colors.
 - PF-13–14 approved for separate Level 3 gates. Add local integer-paise denomination records in v10 and independent dated cash counts with ledger snapshots in v11. No ledger writes from counts, cloud sync or destructive migration. These schema versions supersede the earlier v9 baseline as each gate lands.
+
+## 2027 product roadmap · 2026-12-18 · proposed
+
+[NG-001–145](PRODUCT_ROADMAP_2027.md) records the inventory, proposed light and dark design, D10 estimates, sequencing and reserved decisions. Planning only from 6acdee5. No design or implementation approval inferred. Retain the current 9.24.04 gate and PF-13/14 deferral. Record physical gate disposition, design and implementation authorization separately. No change to D01–D11.
+
+## 2026-12-18 · First slice and future module planning
+
+The owner approved the permanent 145-item roadmap and coordinated light/dark direction. Implementation authorization covers only the first slice (Home cleanup and shortcuts NG-017/023a, Finance empty and archive states NG-081/086, task cards and details NG-033/051, related reusable components, NG-131/132 verification). Remaining 9.24.04 Android cases move to that combined release gate. Keep 9.24.04 open, retain all defect evidence, and record no physical passes. Cash UI stays deferred. The subsequent FM planning request leaves the slice first in queue, with no source edits started.
+
+[Future module roadmap](FUTURE_MODULES_ROADMAP.md) expands NG-133–145 and related proposals. FM-M1–M6 are planning only. No authority to implement future modules or approve new storage, permissions, data sharing, subscriptions or external services. The next executable scope remains the first slice. Preserve the prior physical record and v11.

@@ -1158,3 +1158,13 @@ Next 9.24.04: verify installed identity and run PF-01–14 plus TC-01–19 in [Q
 life_saarthi_app/build/qa-pf-c3ab6e9/app-release.apk (61712481 bytes), SHA-256 3F331F1353F8E1F4038AB4140484F96ADAC17767BB5FB77A21C56E252973D618. Manifest com.lifesaarthi.app 1.0.0+1, SDK 24–36 (min/target). Android Debug QA signer SHA-256 8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a. v2 signature, zipalign and byte hash of copy verified. Flutter warned of upcoming Gradle 8.14.0 and AGP 8.11.1 support changes.
 
 Median host times for 100,000 transactions in milliseconds — history 3.451, literal search 2.817, two balances 2143.504, budget 24.846, report 815.991 and analytics 775.029. No device timing claims. Logs in build/agent_reports/qa-*.
+
+## 2027 product roadmap · 2026-12-18 · proposed
+
+[NG-001–145](PRODUCT_ROADMAP_2027.md) records the inventory, proposed light and dark design, D10 estimates, sequencing and reserved decisions. Planning only from 6acdee5. No design or implementation approval inferred. Retain the current 9.24.04 gate and PF-13/14 deferral. Record physical gate disposition, design and implementation authorization separately. No change to D01–D11.
+
+## 2026-12-18 · First slice and future module planning
+
+The owner approved the permanent 145-item roadmap and coordinated light/dark direction. Implementation authorization covers only the first slice (Home cleanup and shortcuts NG-017/023a, Finance empty and archive states NG-081/086, task cards and details NG-033/051, related reusable components, NG-131/132 verification). Remaining 9.24.04 Android cases move to that combined release gate. Keep 9.24.04 open, retain all defect evidence, and record no physical passes. Cash UI stays deferred. The subsequent FM planning request leaves the slice first in queue, with no source edits started.
+
+[Future module roadmap](FUTURE_MODULES_ROADMAP.md) expands NG-133–145 and related proposals. FM-M1–M6 are planning only. No authority to implement future modules or approve new storage, permissions, data sharing, subscriptions or external services. Inspected session, schema, dependencies, Tasks and Finance ownership and platform declarations. Documentation only. No application tests or new build. See Git history for this checkpoint.

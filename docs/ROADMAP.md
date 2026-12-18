@@ -1,5 +1,9 @@
 # Life Saarthi — Development Roadmap
 
+## 2027 product roadmap • approved direction and bounded first slice
+
+[Inventory, design, sequencing and NG-001 through NG-145](PRODUCT_ROADMAP_2027.md) form the permanent proposal register. Keep existing milestone numbers and decisions. D09 is still proposed beyond the delivered PF subset. Step 9.24.04 remains open on c3ab6e9. Physical QA is explicitly deferred to the next combined gate. The approved first slice covers Home clarity, Finance empty and archive states, task hierarchy, related reusable components and consolidated verification. The [Future module roadmap](FUTURE_MODULES_ROADMAP.md) adds FM-01–15 as proposals only.
+
 ## Development and QA workflow
 
 Each approved sub-step closes with host verification and a local implementation checkpoint. Host verification follows the risk-based testing policy (owner-approved 2026-12-15, decision D10): classify every task before implementation and run Level 1 focused tests, Level 2 affected/dependent-module regression, or Level 3 full application regression according to risk. Physical Android QA happens once per major roadmap step, after implementation and automated integration checks. See the [QA workflow](../AGENTS.md#10-testing-standards) and [app-wide coverage matrix](TEST_COVERAGE_MATRIX.md).
