@@ -66,6 +66,9 @@ class _FinanceAccountFormScreenState
   bool _loadFailed = false;
   bool _confirming = false;
   String? _duplicateError;
+  String? _rejectedName;
+  String get _normalizedDraftName =>
+      _name.text.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
   String? _dateError;
   bool _isSaving = false;
   bool _saveFailed = false;
@@ -410,6 +413,7 @@ class _FinanceAccountFormScreenState
         if (isDateError) {
           _dateError = _futureDateMessage;
         } else {
+          _rejectedName = _normalizedDraftName;
           _duplicateError =
               error ==
                   FinanceAccountValidationError.archivedDuplicateNameAndType
@@ -817,7 +821,7 @@ class _FinanceAccountFormScreenState
                       decoration: _decoration('Last four digits (optional)'),
                       autovalidateMode: _isEditing
                           ? AutovalidateMode.onUserInteraction
-                          : AutovalidateMode.disabled,
+                          : AutovalidateMode.onUserInteractionIfError,
                       validator: _validateDigits,
                     ),
                   ],
@@ -1017,22 +1021,14 @@ class _FinanceAccountFormScreenState
     final editOpening = canEdit && _canEditOpening;
     final useInlineValidation = _isEditing
         ? AutovalidateMode.onUserInteraction
-        : AutovalidateMode.disabled;
+        : AutovalidateMode.onUserInteractionIfError;
     return [
-      ListenableBuilder(
-        listenable: _previewChanges,
-        builder: (context, _) {
-          final digits = _optionalValue(_digits.text);
-          return FinanceAccountPreview(
-            name: _name.text.trim(),
-            type: _type,
-            balancePaise: _draftBalance,
-            bankName: _optionalValue(_bank.text),
-            lastFourDigits: digits != null && _lastFourPattern.hasMatch(digits)
-                ? digits
-                : null,
-          );
-        },
+      FinanceAccountPreview(
+        name: _name,
+        type: _type,
+        balance: _balance,
+        bankName: _bank,
+        lastFourDigits: _digits,
       ),
       const SizedBox(height: 14),
       _buildTypePicker(canEdit),
@@ -1045,7 +1041,8 @@ class _FinanceAccountFormScreenState
             controller: _name,
             forceErrorText: _duplicateError,
             onChanged: (_) {
-              if (_duplicateError != null) {
+              if (_duplicateError != null &&
+                  _normalizedDraftName != _rejectedName) {
                 setState(() => _duplicateError = null);
               }
             },

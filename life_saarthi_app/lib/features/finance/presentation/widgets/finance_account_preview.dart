@@ -9,16 +9,14 @@ class FinanceAccountPreview extends StatelessWidget {
     super.key,
     required this.name,
     required this.type,
-    required this.balancePaise,
-    this.bankName,
-    this.lastFourDigits,
+    required this.balance,
+    required this.bankName,
+    required this.lastFourDigits,
   });
 
-  final String name;
+  final TextEditingController name;
   final FinanceAccountType? type;
-  final int? balancePaise;
-  final String? bankName;
-  final String? lastFourDigits;
+  final TextEditingController balance, bankName, lastFourDigits;
 
   @override
   Widget build(BuildContext context) {
@@ -28,8 +26,6 @@ class FinanceAccountPreview extends StatelessWidget {
     final (typeLabel, typeIcon) =
         type?.presentation ??
         ('No type selected', Icons.account_balance_wallet_outlined);
-    final paise = balancePaise;
-    final amount = paise == null ? '—' : MoneyUtils.formatPaise(paise);
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 130);
@@ -126,27 +122,27 @@ class FinanceAccountPreview extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text('Opening balance', style: detailStyle),
-                  AnimatedSwitcher(
-                    duration: duration,
-                    layoutBuilder: (current, previous) => Stack(
-                      alignment: AlignmentDirectional.topStart,
-                      children: [
-                        for (final child in previous)
-                          ExcludeSemantics(child: child),
-                        ?current,
-                      ],
-                    ),
-                    child: Text(
-                      amount,
-                      key: ValueKey(amount),
-                      semanticsLabel: paise == null
-                          ? 'Opening balance unavailable'
-                          : null,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: ink,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                  ListenableBuilder(
+                    listenable: balance,
+                    builder: (context, _) {
+                      final paise = MoneyUtils.tryParseRupees(
+                        balance.text,
+                        allowNegative: true,
+                      );
+                      return AnimatedSwitcher(
+                        duration: Duration.zero,
+                        child: Text(
+                          paise == null ? '—' : MoneyUtils.formatPaise(paise),
+                          semanticsLabel: paise == null
+                              ? 'Opening balance unavailable'
+                              : null,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            color: ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -154,32 +150,56 @@ class FinanceAccountPreview extends StatelessWidget {
                     spacing: 12,
                     runSpacing: 4,
                     children: [
-                      Text(
-                        name.isEmpty ? 'Your account' : name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: ink,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      ListenableBuilder(
+                        listenable: name,
+                        builder: (context, _) {
+                          final name = this.name.text.trim();
+                          return Text(
+                            name.isEmpty ? 'Your account' : name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          );
+                        },
                       ),
-                      if (lastFourDigits case final digits?)
-                        Text(
-                          '•••• $digits',
-                          semanticsLabel: 'Account ending in $digits',
-                          style: detailStyle,
-                        ),
+                      ListenableBuilder(
+                        listenable: lastFourDigits,
+                        builder: (context, _) {
+                          final digits = lastFourDigits.text.trim();
+                          if (!RegExp(r'^[0-9]{4}$').hasMatch(digits)) {
+                            return const SizedBox.shrink();
+                          }
+                          return Text(
+                            '•••• $digits',
+                            semanticsLabel: 'Account ending in $digits',
+                            style: detailStyle,
+                          );
+                        },
+                      ),
                     ],
                   ),
-                  if (bankName case final bank?) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      bank,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: detailStyle,
-                    ),
-                  ],
+                  ListenableBuilder(
+                    listenable: bankName,
+                    builder: (context, _) {
+                      final bank = bankName.text.trim();
+                      if (bank.isEmpty) return const SizedBox.shrink();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 2),
+                          Text(
+                            bank,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: detailStyle,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ),
             ),

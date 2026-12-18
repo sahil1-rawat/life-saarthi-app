@@ -291,3 +291,5 @@ PF-04–07 implemented, see development log. PF-08.1 default policy confirmed in
 The subsequent owner decisions in DECISIONS.md authorized PF-09–14 and accepted the default retry behavior measured in PF-08. All approved host implementations passed verification. The [combined physical checklist](QA_ANDROID_9_24.md) remains pending.
 
 - 9.24.04 A · L2 filter layout. Five Finance chip groups keep stable widths. Income/All frame assertions at 490 and 320 px (2×) went red then green. Host qa-a 60 passed, analysis clean, changed Dart formatted. Device pending. Next B account preview and errors.
+
+- 9.24.04 B · L2 account form. Local preview listeners, no amount fade, revalidate corrected fields and retain normalized duplicate errors. Three red cases now green, qa-b2 add/edit/navigation 62 passed, analysis clean and changed Dart formatted. Device pending. Next C dashboard feedback and balances.

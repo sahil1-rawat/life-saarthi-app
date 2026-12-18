@@ -323,3 +323,9 @@ Owner observations at 00:02.90–03.15, 00:36–39, 01:23–27. Only timestamp d
 A red tests both widths: animated selected-chip geometry changes during overlapping income/all reads. Removed checkmark width transitions from five related Finance Wrap groups. Category picker uses a permanent avatar. Cash untouched. Running transactions, budgets, reports/analytics, navigation.
 
 9.24.04 A · L2 filter layout. Five Finance chip groups keep stable widths. Income/All frame assertions at 490 and 320 px (2×) went red then green. Host qa-a 60 passed, analysis clean, changed Dart formatted. Device pending. Next B account preview and errors.
+
+B from d9716cd. Added frame, validation and normalized duplicate regressions for add account. Running focused reproduction.
+
+B reproduced all three failures. Scoped controller listeners for preview text, immediate amount replacement, revalidate failed fields and compare duplicate identity. Running add/edit/navigation.
+
+9.24.04 B · L2 account form. Local preview listeners, no amount fade, revalidate corrected fields and retain normalized duplicate errors. Three red cases now green, qa-b2 add/edit/navigation 62 passed, analysis clean and changed Dart formatted. Device pending. Next C dashboard feedback and balances.

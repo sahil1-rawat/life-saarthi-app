@@ -210,6 +210,28 @@ void main() {
     expect(repository.writes, 0);
   });
 
+  testWidgets(
+    'rapid amount edits immediately replace the previous preview in place',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(700, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _mount(tester, _container(repository: _Repository()));
+      await _openForm(tester);
+      final rect = tester.getRect(_preview);
+      final field = tester
+          .widget<TextField>(_field('Opening balance'))
+          .controller!;
+      var previous = '₹0.00';
+      for (final value in ['1', '12', '123', '12']) {
+        field.text = value;
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(_inPreview(find.text(previous)), findsNothing);
+        previous = '₹$value.00';
+        expect(_inPreview(find.text(previous)), findsOneWidget);
+        expect(tester.getRect(_preview), rect);
+      }
+    },
+  );
   testWidgets('requires a nonblank name, an account type and a balance', (
     tester,
   ) async {
@@ -223,6 +245,13 @@ void main() {
     expect(find.text('Enter an account name.'), findsOneWidget);
     expect(find.text('Select an account type.'), findsOneWidget);
     expect(find.text('Enter an opening balance.'), findsOneWidget);
+    final reads = repository.reads;
+    await _fill(tester, 'Account name', 'Cash In Hand');
+    await _fill(tester, 'Opening balance', '12');
+    await tester.pumpAndSettle();
+    expect(find.text('Enter an account name.'), findsNothing);
+    expect(find.text('Enter an opening balance.'), findsNothing);
+    expect(repository.reads, reads);
     expect(repository.writes, 0);
   });
 
@@ -447,6 +476,9 @@ void main() {
       expect(repository.accounts, isEmpty);
 
       if (error == FinanceAccountValidationError.duplicateNameAndType) {
+        await _fill(tester, 'Account name', ' existing  BANK ');
+        await tester.pumpAndSettle();
+        expect(find.text(message), findsOneWidget);
         await _fill(tester, 'Account name', 'Different bank');
       } else {
         await _selectType(tester, 'Current');
