@@ -2,6 +2,8 @@
 
 **PF-04 through PF-14 host gate passed.** Candidate d2652d8 received owner feedback. The 9.24.04 corrections passed the host gate at c3ab6e9. Use the new APK in the combined checklist. PF-13/14 physical QA deferred. Schema v11. Step 9.24.04 remains open. See the latest recovery entry at the end and [combined device checklist](QA_ANDROID_9_24.md).
 
+**Owner priority · 2026-12-18.** [9.30-B UPI feasibility and architecture](UPI_MILESTONE_9_30_B.md) (FM-04 / NG-145) is the highest-priority future module. First finish the authorized Home, Finance and Tasks slice and its combined physical gate, including the deferred 9.24.04 cases. Keep 9.24.04 open pending evidence. Then conduct formal UPI feasibility before any other new major module. Only the planning priority changed. Payment implementation, integrations, permissions, spending and schema changes remain unapproved.
+
 **Current owner direction** — The owner approved the permanent 145-item roadmap and coordinated light/dark direction. Implementation authorization covers only the first slice (Home cleanup and shortcuts NG-017/023a, Finance empty and archive states NG-081/086, task cards and details NG-033/051, related reusable components, NG-131/132 verification). Remaining 9.24.04 Android cases move to that combined release gate. Keep 9.24.04 open, retain all defect evidence, and record no physical passes. Cash UI stays deferred. The subsequent FM planning request leaves the slice first in queue, with no source edits started. See the [Future module roadmap](FUTURE_MODULES_ROADMAP.md) for proposals only.
 
 ## Historical state · 2026-12-15
@@ -371,3 +373,9 @@ No source edits after c3ab6e9. No installation or device QA performed. Next reco
 FM-01–15 drafted. Updated the roadmap index and planning status without replacing any NG row. Candidate c3ab6e9 remains the historical QA build. Next verify all links, FM identifiers, identical NG rows and docs-only staged paths.
 
 FM planning ready for documentation checkpoint. Original 145 NG table rows identical, FM-01–15 sequential, MVP/advanced or A/B/C markers, estimates, D10 and verification markers checked. Local links resolved. See build/agent_reports/fm-roadmap-validation.json. No code, migrations, platform permissions or application tests. Next executable scope is the already approved first slice, starting Home. Future FM work remains proposed.
+
+2026-12-18 · UPI roadmap revision from dede436. Planning only. Owner prioritizes 9.30-B feasibility after the approved slice and its physical gate. Checking authoritative NPCI, RBI, bank, platform and provider sources. Next document twenty work items, review original registers, verify and checkpoint docs only.
+
+9.30-B revision drafted in docs/UPI_MILESTONE_9_30_B.md with coordinated roadmap, FM/NG and project memory updates. Verifying the 20 IDs, original registers, local links, sources and documentation scope before checkpoint.
+
+9.30-B planning verified against dede436. All 20 work IDs present, 11 local targets and 7 backlinks resolved, 19 references traced to research sources. All 145 NG rows, 15 FM headings and 13 original UPI checklist items preserved. Evidence under build/agent_reports/upi-*. Documentation only, no application or live payment tests. Next execute the already approved first slice starting Home, then its combined physical gate, then formal UPI feasibility.

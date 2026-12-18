@@ -4,6 +4,8 @@
 
 [Future module roadmap](FUTURE_MODULES_ROADMAP.md) expands the register without renumbering it. The owner approved the permanent 145-item roadmap and coordinated light/dark direction. Implementation authorization covers only the first slice (Home cleanup and shortcuts NG-017/023a, Finance empty and archive states NG-081/086, task cards and details NG-033/051, related reusable components, NG-131/132 verification). Remaining 9.24.04 Android cases move to that combined release gate. Keep 9.24.04 open, retain all defect evidence, and record no physical passes. Cash UI stays deferred. The subsequent FM planning request leaves the slice first in queue, with no source edits started.
 
+**Owner priority · 2026-12-18.** [9.30-B UPI feasibility and architecture](UPI_MILESTONE_9_30_B.md) (FM-04 / NG-145) is the highest-priority future module. First finish the authorized Home, Finance and Tasks slice and its combined physical gate, including the deferred 9.24.04 cases. Keep 9.24.04 open pending evidence. Then conduct formal UPI feasibility before any other new major module. Only the planning priority changed. Payment implementation, integrations, permissions, spending and schema changes remain unapproved. The original NG-145 Deferred classification below records the baseline. Feasibility is now prioritized and implementation remains deferred.
+
 ## Evidence and scope at original planning
 
 Git main at 6acdee5 is 16 commits ahead of the local origin/main tracking ref. Its changes since c3ab6e9 are documentation only. No staged work at inspection. Three pre-existing desktop registrants appear modified without a content diff. Leave them alone. DatabaseService declares v11. The v9 text in AGENTS describes the earlier baseline. Keep the additive v10/v11 data and defer cash denomination and counting UI and device cases.
@@ -256,6 +258,8 @@ Effort in developer days — S 0.25–0.5, M 1–2, L 3–5, X 6–10, XL 11–2
 | NG-132 | Build one final verified release APK | New | H | L3 | S | Q | After NG-131 build one APK. Verify package, certificate, hash, alignment and copy. Bind one physical checklist to it. |
 
 ### Future modules • evaluation only
+
+NG-145 is first for post-gate investigation. See [9.30-B](UPI_MILESTONE_9_30_B.md) before using the original register order.
 
 | ID | Purpose | Status | Priority | D10 | Effort | Dependencies | Acceptance |
 |---|---|---|---|---|---|---|---|

@@ -6,19 +6,22 @@ The owner approved the permanent 145-item roadmap and coordinated light/dark dir
 
 The FM identifiers expand existing proposals. They never renumber NG, M or 9.x work. For each FM entry, **.1** identifies the MVP and **.2** the advanced scope. FM-04 uses **.A**, **.B** and **.C** instead. Numbers are permanent, independent of delivery order. An accepted roadmap would authorize sequencing only.
 
+**Owner priority · 2026-12-18.** [9.30-B UPI feasibility and architecture](UPI_MILESTONE_9_30_B.md) (FM-04 / NG-145) is the highest-priority future module. First finish the authorized Home, Finance and Tasks slice and its combined physical gate, including the deferred 9.24.04 cases. Keep 9.24.04 open pending evidence. Then conduct formal UPI feasibility before any other new major module. Only the planning priority changed. Payment implementation, integrations, permissions, spending and schema changes remain unapproved.
+
 ## What to build first, if approved later
 
 | Milestone | Order and priority | Deliverable and dependency | Exit decision |
 |---|---|---|---|
 | Current | Approved first slice, high | Complete the recorded scope and combine old and new physical cases on one verified build. | Owner records results. No FM work is part of this release. |
+| 9.30-B | FM-04, highest after current gate | [UPI role and access review](UPI_MILESTONE_9_30_B.md) ahead of FM-M1–M6. | Separate decisions on handoff, reconciliation, processing and ingestion. |
 | FM-M1 | FM-06.1 → FM-01.1, high | Demonstrate restart-safe Focus, then habit tracking. Use existing session and task IDs. Start each through a single More entry. | Review the two local data contracts separately. Validate restart, clock changes and account switching. |
 | FM-M2 | FM-07.1 → FM-02.1, high | Compose a read-only agenda before creating events. Add plain notes once draft recovery and retention are defined. | Prove bounded reads, recovery and link isolation. |
 | FM-M3 | FM-15.1 → FM-09.1 → FM-10.1, medium | Add discovery when three destinations work, then optional spiritual and trip workflows using existing components. | Verify opt-in visibility and broken-link behavior. |
 | FM-M4 | FM-05.1 → FM-08.1 → FM-13.1 → FM-03.1, medium | Review media rights, private storage and health access separately. Each can be skipped without blocking the others. | Require platform prototypes with disposable data, device evidence and rights/privacy sign-off. |
-| FM-M5 | FM-11.1 → FM-12.1 → FM-04.A, conditional | Start with manual records. Review accounting and payment boundaries before connecting money flows. | Reconcile fixtures to the unchanged Finance ledger. B and C are independent later reviews. |
+| FM-M5 | FM-11.1 → FM-12.1, conditional | Start with manual records. Review accounting and payment boundaries before connecting money flows. | Reconcile fixtures to the unchanged Finance ledger. UPI follows the separate 9.30-B decision gates. |
 | FM-M6 | FM-14.1, low | Evaluate rules-based input only after stable typed commands and access controls. | No provider, remote model or autonomous action by default. |
 
-**Recommended first portfolio demonstration** — finish a focus session linked to a task, log a reading habit and see both sources in their own reports. Add a planner once both work independently. FM-M1 is approximately 23–35 developer days. FM-M2 adds 17–27 days. Do not attempt all 15 in one release.
+**Suggested portfolio demonstration after UPI feasibility** — finish a focus session linked to a task, log a reading habit and see both sources in their own reports. Add a planner once both work independently. FM-M1 is approximately 23–35 developer days. FM-M2 adds 17–27 days. Do not attempt all 15 in one release.
 
 Estimates below are ranges for one developer including feature tests and an initial device pass, in working days. Advanced ranges are incremental. Reserve 2–4 days per candidate for consolidated regression and physical QA plus any defect fixes. Review, store enrollment, provider wait time, hardware and legal work are excluded. A **study** estimates investigation only. Discovery dates remain unset pending approval. No platform capability or service price is guaranteed.
 
@@ -76,6 +79,8 @@ Use the session navigator, lazy route creation, Back to origin, and typed refere
 **Acceptance.** Automated fixtures cover repeated snapshots, missed midnight, overlapping sources, revoked access and two app users sharing one sensor. Physically test supported and unsupported Android/iOS hardware, permission denial, reboot, battery impact and gaps after termination. Require approval for source, consent wording, data deletion and health-store linkage.
 
 ### FM-04 · UPI and Finance · NG-145, 9.30-B
+
+Highest future priority. [9.30-B](UPI_MILESTONE_9_30_B.md) refines the preliminary A/B/C scope, estimates and access restrictions below. Its twenty items govern planning.
 
 **Story and reuse.** I want a convenient way to pay and later record the correct entry exactly once. Preserve MoneyUtils, integer paise, local-date checks, historical references and existing active-account selection. External app choice does not prove which bank account funded a payment. Never collect PINs, payment credentials or SMS. Keep raw callbacks and payment details out of logs.
 
@@ -205,6 +210,6 @@ Use the session navigator, lazy route creation, Back to origin, and typed refere
 
 ## Consolidated owner decision
 
-Review the order, modular navigation and local-only defaults as one plan. Recommended disposition: adopt FM-M1 through FM-M6 as a **planning sequence only**, with Focus then Habits as the first future candidates after the already authorized slice. Amend the order or keep the expansion deferred if preferred.
+The owner prioritized UPI feasibility after the approved slice and physical gate. FM-M1 through FM-M6 remain subsequent proposals. No module implementation decision is implied.
 
 Approval of this document grants no implementation, permissions, schema versions, sync changes, provider onboarding, spending, deployment or data collection. Before each selected module, group its open decisions above into one bounded design request. Require fresh platform, licensing, security and regulatory review before committing to integrations. Keep separate sign-offs for FM-04.A/B/C and private, health, notification, AI and backup boundaries.

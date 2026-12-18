@@ -1,5 +1,7 @@
 # Life Saarthi — Development Roadmap
 
+**Owner priority · 2026-12-18.** [9.30-B UPI feasibility and architecture](UPI_MILESTONE_9_30_B.md) (FM-04 / NG-145) is the highest-priority future module. First finish the authorized Home, Finance and Tasks slice and its combined physical gate, including the deferred 9.24.04 cases. Keep 9.24.04 open pending evidence. Then conduct formal UPI feasibility before any other new major module. Only the planning priority changed. Payment implementation, integrations, permissions, spending and schema changes remain unapproved.
+
 ## 2027 product roadmap • approved direction and bounded first slice
 
 [Inventory, design, sequencing and NG-001 through NG-145](PRODUCT_ROADMAP_2027.md) form the permanent proposal register. Keep existing milestone numbers and decisions. D09 is still proposed beyond the delivered PF subset. Step 9.24.04 remains open on c3ab6e9. Physical QA is explicitly deferred to the next combined gate. The approved first slice covers Home clarity, Finance empty and archive states, task hierarchy, related reusable components and consolidated verification. The [Future module roadmap](FUTURE_MODULES_ROADMAP.md) adds FM-01–15 as proposals only.
@@ -273,6 +275,8 @@ Do not begin either milestone until explicitly approved.
 - [ ] 9.30.12 — Verify sandbox integration and document production requirements.
 
 ### 9.30-B — UPI Payment Integration
+
+The [20-item milestone and Level 3 gates](UPI_MILESTONE_9_30_B.md) govern this track. Historical learning checklist below remains intact. Assess role eligibility and bank access first, including the former final research item 9.30.13. The 9.30-A gateway is independent.
 
 - [ ] 9.30.01 — Learn UPI payment architecture and intent mechanism.
 - [ ] 9.30.02 — Implement UPI QR code scanner.
