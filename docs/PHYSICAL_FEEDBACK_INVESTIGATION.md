@@ -285,3 +285,7 @@ Every rendering-correction item below (PF-03, PF-04, PF-05, PF-06 and any improv
 ## Host evidence 2026-12-17
 
 PF-04–07 implemented, see development log. PF-08.1 default policy confirmed in Insights widget tests. A failed build, manual Retry, and scheduled retry yield three repository reads whether manual success precedes the timer or the manual read remains gated. No further read after 45 seconds of fake time. PF-08.2 policy and PF-09–14 remain separate owner decisions.
+
+## PF-14 · 2026-12-18
+
+The subsequent owner decisions in DECISIONS.md authorized PF-09–14 and accepted the default retry behavior measured in PF-08. All approved host implementations passed verification. The [combined physical checklist](QA_ANDROID_9_24.md) remains pending.

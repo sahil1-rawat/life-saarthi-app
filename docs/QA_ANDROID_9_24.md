@@ -27,6 +27,29 @@ The [9.24.03 record](DEVELOPMENT_LOG.md#92403--host-gate-and-final-qa-apk) below
 - Host SHA-256 `913611A4243A75C546ECEACC5D791D94B36114543CEC0770C1940EECAA3FB6AC`
 - `com.lifesaarthi.app` version `1.0.0+1`, with the existing local Android Debug QA signer
 
+## PF batch checks (all pending on hardware)
+
+Run these checks and TC-01 through TC-19 below against the same signed candidate. Record Pass, Fail, Skipped or Pending for each, with device, OS, navigation mode, text size, reproduction steps and evidence. Use disposable test data. Compare screen recordings frame by frame for movement during pending reads. Repeat at narrow width, landscape with the keyboard, 2× text, both themes and both navigation modes. Confirm TalkBack announces status and actions remain reachable.
+
+| ID | Exercise | Pass condition |
+|---|---|---|
+| PF-01 | Record installed package version and signer before upgrade. Compare candidate hash, upgrade in place with adb install -r only when compatible, pull the installed base APK and compare SHA-256. | Same signed build and data retained. Stop on signature mismatch. Never uninstall or clear data. |
+| PF-02 | Open Home with healthy data, then use an isolated QA read failure if available. Recover and retry. | Initial failure shows Retry promptly, valid content survives a refresh and recovery restores tasks. Mark fault cases skipped if unavailable. |
+| PF-03 | Scroll Categories, search, change grid/list, refresh repeatedly, create, edit, archive, restore, navigate back and retry a failed read. | Notices do not push cards. Selection, scroll and valid counts persist, except intentional data changes. |
+| PF-04 | With a long history, type rapid searches, change chips, account, category, dates and pages. Switch user while a read is pending. | No collapse or stale actions. Previous results clearly labeled until replacement. Totals reconcile in paise, transfers excluded, latest request wins. No previous user data. |
+| PF-05 | Refresh Accounts, save a transaction, restore a deleted item, page allocation history, refresh budgets and transfer estimates, run a bulk task change. Include failed reads and retry. | Notices do not move loaded rows. Budget cards remain. Estimates do not flash a loading bar over valid balances. Committed writes occur once. |
+| PF-06 | Edit ordinary, referenced and archived entries and transfers. Change amount and endpoints, swap accounts and retry failed checks. | Date and note stay in place during checks. Financial fields remain locked when required. Verify estimates, keyboard, save, cancel and Back. |
+| PF-07 | In History, Reports and Analytics try tomorrow by calendar and keyboard, then today and a past range. Check month boundaries, All dates, future tasks and savings targets. | Completed custom ranges reject future dates, presets cannot advance into future periods, today is inclusive and planning remains available. |
+| PF-08 | On a disposable session with an initial read failure, tap Insights Retry immediately, tap repeatedly, recover and switch users. | No duplicate manual write, stale user content or error as empty. Default automatic retry may perform another read. Device observation alone cannot establish read counts. |
+| PF-09 | Compare light and dark themes at 320px and with large text. Refresh signed balances and change archived status. | The larger current total uses active accounts only. Opening totals stay distinctly labelled. |
+| PF-10 | Switch among List, Carousel and Grid. Swipe, use both arrows and TalkBack, change active/archive filters and switch tabs. | Position survives tab switches. The first and last controls respect boundaries. Account actions remain accessible. |
+| PF-11 | Inspect long category names, large amounts, dates and notes. Search and edit with a keyboard and 2× text. | Labels wrap and actions remain reachable. Dates group entries correctly. Direction and exact amount remain readable without color. |
+| PF-12 | Exercise account, category, transaction and transfer validation. Open advanced filters, reset, cancel and apply. Rotate with keyboard open. | Insets leave save and cancel accessible. Typed date errors do not overflow. A cancelled filter does not alter history. |
+| PF-13 | Upgrade from a compatible v9 QA installation. In Finance tools → Cash tracker add notes and coins including equal face values of different kinds. Try zero, extra decimals and duplicates. Edit, remove, restart offline and switch users. | Existing Finance and Tasks rows survive. Only positive unique values per kind persist, independently per user. |
+| PF-14 | On a cash account with ₹4.00 through the selected day, count three ₹1.25 coins. Try repeated taps, a second same-day count, zero, future and pre-opening dates, then edit denominations and ledger entries. Check history offline, after archive and under another account. | The first snapshot stays ₹3.75 against ₹4.00 with −₹0.25 variance. A double tap saves once. Explicit repeat counts remain distinct. Invalid dates fail. History retains original denominations. No account balance or ledger entry changes from counting. Archived history is read-only and isolated. |
+
+The host checks do not establish physical performance, APK identity on the phone or stable release status.
+
 ## Physical checks
 
 For an upgrade, use an existing disposable installation with the same signer and known Tasks, Finance account and category, and a transaction. Record those values first. Prepare two active accounts such as Bank and Wallet. Set aside a distinct expense category for boundary checks. Where there is no compatible older fixture, record the upgrade as pending and test fresh installation separately. Avoid downgrading an installation with migrated data.

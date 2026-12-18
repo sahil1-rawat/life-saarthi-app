@@ -686,46 +686,59 @@ class FinanceTransactionRepository {
             FinanceTransactionIssue.accountMissing,
           );
         }
-        var total = BigInt.from(account['opening_balance_paise'] as int);
-        // Keep direction explicit while each branch uses its endpoint index.
-        final cursor = await txn.rawQueryCursor(
-          'SELECT transaction_type, amount_paise, 1 AS incoming FROM $_table '
-          'WHERE destination_account_id = ? AND ${FinanceSchema.liveTransactions} '
-          'UNION ALL '
-          'SELECT transaction_type, amount_paise, 0 AS incoming FROM $_table '
-          'WHERE account_id = ? AND ${FinanceSchema.liveTransactions}',
-          [accountId, accountId],
-          // Reduce SQLite channel round trips while keeping each batch bounded.
-          bufferSize: 1024,
-        );
-        try {
-          while (await cursor.moveNext()) {
-            final row = cursor.current;
-            final amount = BigInt.from(row['amount_paise'] as int);
-            switch (row['transaction_type']) {
-              case 'income':
-                total += amount;
-              case 'expense':
-                total -= amount;
-              case 'transfer':
-                total += row['incoming'] == 1 ? amount : -amount;
-              default:
-                throw const FinanceTransactionError(
-                  FinanceTransactionIssue.balanceUnavailable,
-                );
-            }
-          }
-        } finally {
-          await cursor.close();
-        }
-        if (total.abs() > BigInt.from(MoneyUtils.maxAbsPaise)) {
-          throw const FinanceTransactionError(
-            FinanceTransactionIssue.balanceOutOfRange,
-          );
-        }
-        return total.toInt();
+        return readLedgerBalance(txn, accountId, account);
       }),
     );
+  }
+
+  /// Read inside the caller's transaction so a cash count and ledger snapshot agree.
+  static Future<int> readLedgerBalance(
+    Transaction txn,
+    String accountId,
+    Map<String, Object?> account, {
+    int? beforeExclusiveMs,
+  }) async {
+    final cutoff = beforeExclusiveMs == null
+        ? ''
+        : ' AND transaction_date_ms < ?';
+    var total = BigInt.from(account['opening_balance_paise'] as int);
+    // Keep direction explicit while each branch uses its endpoint index.
+    final cursor = await txn.rawQueryCursor(
+      'SELECT transaction_type, amount_paise, 1 AS incoming FROM $_table '
+      'WHERE destination_account_id = ? AND ${FinanceSchema.liveTransactions}$cutoff '
+      'UNION ALL '
+      'SELECT transaction_type, amount_paise, 0 AS incoming FROM $_table '
+      'WHERE account_id = ? AND ${FinanceSchema.liveTransactions}$cutoff',
+      [accountId, ?beforeExclusiveMs, accountId, ?beforeExclusiveMs],
+      // Reduce SQLite channel round trips while keeping each batch bounded.
+      bufferSize: 1024,
+    );
+    try {
+      while (await cursor.moveNext()) {
+        final row = cursor.current;
+        final amount = BigInt.from(row['amount_paise'] as int);
+        switch (row['transaction_type']) {
+          case 'income':
+            total += amount;
+          case 'expense':
+            total -= amount;
+          case 'transfer':
+            total += row['incoming'] == 1 ? amount : -amount;
+          default:
+            throw const FinanceTransactionError(
+              FinanceTransactionIssue.balanceUnavailable,
+            );
+        }
+      }
+    } finally {
+      await cursor.close();
+    }
+    if (total.abs() > BigInt.from(MoneyUtils.maxAbsPaise)) {
+      throw const FinanceTransactionError(
+        FinanceTransactionIssue.balanceOutOfRange,
+      );
+    }
+    return total.toInt();
   }
 
   static void _requireNonblankId(String id, String parameter) {

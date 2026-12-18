@@ -149,6 +149,35 @@ abstract final class FinanceSchema {
     upgrading: upgrading,
     subject: 'addDenominations',
   );
+  static Future<void> addCashCounts(
+    DatabaseExecutor db, {
+    bool upgrading = false,
+  }) => _addObjects(
+    db,
+    {
+      'finance_cash_counts':
+          '''CREATE TABLE finance_cash_counts(
+id INTEGER PRIMARY KEY AUTOINCREMENT,
+account_id TEXT NOT NULL REFERENCES finance_accounts(id) ON DELETE RESTRICT,
+count_date TEXT NOT NULL CHECK(length(count_date)=10 AND date(count_date,'+0 days') IS NOT NULL AND date(count_date,'+0 days')=count_date),
+recorded_at_ms INTEGER NOT NULL,
+counted_paise INTEGER NOT NULL CHECK(typeof(counted_paise)='integer' AND counted_paise BETWEEN 0 AND ${MoneyUtils.maxAbsPaise}),
+ledger_paise INTEGER NOT NULL CHECK(typeof(ledger_paise)='integer' AND ledger_paise BETWEEN -${MoneyUtils.maxAbsPaise} AND ${MoneyUtils.maxAbsPaise})
+)''',
+      'finance_cash_lines':
+          '''CREATE TABLE finance_cash_lines(
+count_id INTEGER NOT NULL REFERENCES finance_cash_counts(id) ON DELETE RESTRICT,
+kind TEXT NOT NULL CHECK(kind IN ('note','coin')),
+value_paise INTEGER NOT NULL CHECK(typeof(value_paise)='integer' AND value_paise BETWEEN 1 AND ${MoneyUtils.maxAbsPaise}),
+quantity INTEGER NOT NULL CHECK(typeof(quantity)='integer' AND quantity BETWEEN 1 AND ${MoneyUtils.maxAbsPaise}),
+PRIMARY KEY(count_id,kind,value_paise)
+)''',
+      'idx_cash_account_date':
+          'CREATE INDEX idx_cash_account_date ON finance_cash_counts(account_id,count_date DESC,id DESC)',
+    },
+    upgrading: upgrading,
+    subject: 'addCashCounts',
+  );
   static Future<void> _addObjects(
     DatabaseExecutor db,
     Map<String, String> definitions, {

@@ -322,7 +322,7 @@ void main() {
         await fixture.close();
       }
       final migrated = openService('reliability_a');
-      expect(await (await migrated.database).getVersion(), 10);
+      expect(await (await migrated.database).getVersion(), 11);
       expect(
         (await TaskRepository(
           databaseService: migrated,
@@ -365,7 +365,7 @@ void main() {
         await fixture.close();
       }
       final migrated = openService('reliability_a');
-      expect(await (await migrated.database).getVersion(), 10);
+      expect(await (await migrated.database).getVersion(), 11);
       expect(
         (await TaskRepository(
           databaseService: migrated,

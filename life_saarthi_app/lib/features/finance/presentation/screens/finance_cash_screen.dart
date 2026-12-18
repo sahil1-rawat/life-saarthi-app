@@ -6,6 +6,7 @@ import '../../data/models/finance_cash.dart';
 import '../../utils/money_utils.dart';
 import '../providers/finance_cash_provider.dart';
 import '../widgets/finance_ui.dart';
+import 'finance_cash_counts_screen.dart';
 
 class FinanceCashScreen extends ConsumerStatefulWidget {
   const FinanceCashScreen({super.key});
@@ -18,6 +19,21 @@ class _CashState extends ConsumerState<FinanceCashScreen> {
   final _scroll = ScrollController();
   CashKind _kind = CashKind.note;
   CashDenomination? _original;
+  bool _opening = false;
+  Future<void> _openCounts() async {
+    if (_opening || _busy || ref.read(userSessionLifecycleProvider).isClosing) {
+      return;
+    }
+    _opening = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const FinanceCashCountsScreen()),
+      );
+    } finally {
+      _opening = false;
+    }
+  }
+
   bool _busy = false;
   String? _message;
 
@@ -117,6 +133,11 @@ class _CashState extends ConsumerState<FinanceCashScreen> {
                 controller: _scroll,
                 padding: const EdgeInsets.all(16),
                 children: [
+                  FilledButton.tonalIcon(
+                    icon: const Icon(Icons.calculate_outlined),
+                    onPressed: _busy ? null : _openCounts,
+                    label: const Text('Count cash and view history'),
+                  ),
                   Text(
                     'Denominations',
                     style: Theme.of(context).textTheme.titleLarge,

@@ -1,4 +1,8 @@
-# Life Saarthi working state · 2026-12-15
+# Life Saarthi working state · 2026-12-18
+
+**PF-04 through PF-14 host gate passed.** Schema v11. Step 9.24.04 remains open. See the latest recovery entry at the end and [combined device checklist](QA_ANDROID_9_24.md).
+
+## Historical state · 2026-12-15
 
 **Step 9.24.04 remains open.** [Roadmap](ROADMAP.md) implementation through 9.24.03 passed the host gate. Post-gate rendering fixes are host-verified. No stable closure or redesign approval. Only continuity documentation was authorized.
 
@@ -274,3 +278,34 @@ PF-13 focused 36 passed then widget rerun 1/1 passed. Analysis clean. Starting m
 PF-13 full run in progress. Four failures expected v9 from getVersion through lifecycle operations. Changed only five literal version assertions in test/core/services/database_operation_lifecycle_test.dart and test/core/session/finance_session_lifecycle_test.dart to 10. Rerun affected tests and verify complete gate.
 
 PF-13 (D10 L3, host) persist note and coin denominations in schema v10. Focused 36 passed plus corrected widget 1/1. Full Flutter 781 passed and 4 stale version assertions failed. Only version expectations changed, both lifecycle files 23/23 on rerun. All cases passed across runs. Source format 256 clean. No ledger writes or sync. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-14 L3 and full consolidated verification.
+
+PF-14 Level 3 additive v11 cash session history. Record one ledger snapshot and denomination lines in a single transaction, immutable UI history, exact BigInt math. Focused then complete consolidated gate.
+
+PF-14 focused 50 passed, one count widget could not find offscreen field. Scroll before entry. Added duplicate-submit protection after successful reset and a test-only trigger verifying failure rolls back inserted count header.
+
+## Recovery note � PF-14 takeover closure (in progress, 2026-12-17)
+
+- **Active task:** PF-14 closure � takeover from Codex (usage limit) 2026-12-17. Owner approved the read-only takeover audit and continuation plan with mandatory requirements: preserve the existing PF-14 working tree (no reset/stash/discard); independent PF-13 Level 3 verification in an isolated temporary worktree at `8f1f5c5` as a separate gate (no silent combining); PF-14 widget coverage hardening before the L3 gate (archived history-only mode, empty/loading states, history pagination, history and denomination-line error/retry, duplicate submission, light/dark themes, 2x text, narrow/short/landscape viewports, keyboard and safe-area insets, widget-level session isolation, exact currency and variance presentation); financial integrity verification (non-destructive v9->v10->v11, exact integer paise, overflow and invalid quantity protection, atomic rollback, immutable snapshots, concurrent submission safety, user/session isolation, unchanged ledger after counts); full Level 3 gate with benchmark, Python suite and Firestore disposition; documentation and checkpoint only after host verification passes; one final release APK after all host gates with SHA-256 identity record; consolidated PF-01-PF-14 physical checklist; physical verification stays pending; no push or publish.
+- **D10 classification:** Level 3 (schema migration + financial integrity) � full application regression mandatory.
+- **Starting point:** HEAD `8f1f5c5` (PF-13 checkpoint, matches owner-reported). Working tree: PF-14 uncommitted implementation (16 modified files + 1 untracked `finance_cash_counts_screen.dart`) plus the three generated plugin files with empty diffs (line-ending noise, kept outside implementation commits). Audit confirmed code-complete PF-14, focused evidence `14.log` 50 passed/1 failed -> fixes -> `14b.log` 22/22 with clean analysis; L3 full regression NOT run; PF-13 gate evidence composite (781 + 4 stale assertions fixed in-commit, targeted reruns only); docs lack PF-14 rows.
+- **Plan:** (1) widget coverage hardening for FinanceCashCountsScreen + repository same-day independence test; (2) focused rerun (schema, transaction repository, cash screen, new counts suite); (3) PF-13 isolated worktree verification at `8f1f5c5` (full suite, analyze, format, diff check); (4) PF-14 L3 full regression + analyzer + format + whitespace; (5) Finance benchmark + Python suite + Firestore disposition; (6) documentation reconciliation; (7) PF-14 checkpoint commit (PF-14 files only); (8) single final release APK + identity record; (9) consolidated physical checklist PF-01-PF-14; (10) final report + `build/agent_reports/LATEST_REPORT.md`.
+- **Blockers:** none known.
+- **Next action:** write the FinanceCashCountsScreen widget coverage tests.
+PF-14 continuation 2026-12-18 from 8f1f5c5. Preserved pending v11 and new 15-test counts suite. Focused four-file run started (14-focused.log). Next separate PF-13 worktree gate and final PF-14 verification. No physical evidence.
+PF-14 four suites 67/67 passed. Starting independent PF-13 Level 3 verification in build/pf13-check at 8f1f5c5. Logs isolated13-*.
+
+PF-14 new concurrent-count test (finance_schema_test.dart) covers both transfer directions, date cutoff, explicit zero and isolated line items. QA_ANDROID_9_24.md includes PF-01–14 and TC-01–19. PF-13 independent gate running, then format and test new case before PF-14 full gate.
+Independent PF-13 full, analyze, source format and whitespace checks all exited 0. Verifying the extra PF-14 concurrency test and consolidated PF-14 Level 3 suite. See pf14-*.
+
+Independent worktree PF-13 8f1f5c5 fully green: 785/785 Flutter, analyzer clean, 256 files clean, git diff --check working and commit clean. PF-14 schema 22/22, including parallel counts, transfer cutoff, zero, immutable snapshots and rollback. Complete suite in progress.
+Full PF-14 804/804. Formatting 258 clean, whitespace clean. Analysis reported an invalid override on unused test fake getter. Removed only that getter. Recheck counts + explicit SQLite integration, analyzer, formatting, benchmark and backend.
+PF-14 full regression, analysis, lib/test formatting and git diff --check HEAD returned 0. Now running separate benchmark and Python checks. Firestore emulator and APK remain.
+PF-14 recheck 30/30 counts + explicit SQLite integration, analyzer, format, whitespace passed. Benchmark and Python exited 0. Running current rules tests on the local Firestore emulator.
+
+## PF-14 · 2026-12-18
+
+PF-14 host gate, 2026-12-18, D10 Level 3 for schema and financial integrity. Independent PF-13 worktree at 8f1f5c5 passed 785/785, analysis, 256-file format check and Git whitespace. Removed temporary worktree after verifying it was clean. PF-14 focused 67/67 and schema 22/22 after adding concurrency. Full flutter test --no-pub --reporter expanded --concurrency=2 passed 804/804. Removed an unused invalid override from the test fake after analysis. Only test code changed. Counts and explicit SQLite integration rerun 30/30. Flutter analysis clean. Dart format verification on lib and test, 258 files unchanged. Git whitespace clean.
+
+Windows host benchmark 3/3. At 100k rows, maxima in milliseconds and SELECT counts were history 7.327/2, search 7.198/1, balances 1137.746/4, budget 20.378/2, report 905.609/2, analytics 1257.583/3. All within review limits. Backend unittest 2/2. Firestore emulator 28/28 using JDK 17, checked-in test source and matching rules and lockfile in the cached demo harness. No production Firebase traffic. Logs in build/agent_reports (isolated13-*, 14-focused, 14-schema, pf14-*, firestore). No Android hardware evidence. PF-01–14 and 19 TC cases remain pending together at 9.24.04.
+
+From 8f1f5c5. PF-14 files include v11 schema, cash and transaction repositories, count UI, providers, models and tests. No outstanding host regression. Next create the PF-14 local checkpoint, build one APK, verify identity and update the QA table. No push or stable closure.

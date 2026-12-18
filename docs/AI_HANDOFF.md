@@ -95,3 +95,11 @@ PF-04–07 supersede earlier pending notes. History holds one prior page within 
 
 ### PF-08.2 through PF-13 (2026-12-17)
 The owner accepted default retry and approved PF-09 through PF-14, superseding earlier design holds for this scope. The mounted Finance tab owns the carousel mode and separate active/archived selections. Forms and filters use Finance-only styling. Finance tools → Cash tracker manages note/coin values, initially empty, without assuming which denominations the user holds. The additive v10 table finance_denominations uses positive integer paise and a unique kind/value pair. IDs are local to each authenticated database. Compare the original fields on edit/removal to reject stale rows. No ledger changes, no remote reads or sync. The v9 references in earlier handoffs are historical.
+
+## PF-14 · 2026-12-18
+
+The owner approved PF-08.2 with Riverpod defaults, the PF-09–12 Finance design, and separate PF-13 and PF-14 gates. This supersedes the earlier design hold for these items. Default retry may still issue one extra local read after manual success.
+
+PF-13 introduced per-user note and coin values in v10. PF-14 adds finance_cash_counts and finance_cash_lines plus the account/date index in v11. Version 9 in the original project instructions was the starting version. The upgrades add objects without replacing account, task, savings, budget or transaction rows. Open Finance tools → Cash tracker → Count cash and view history. Archived cash accounts are history-only. Empty counts require an explicit zero. Each intentional save creates an independent snapshot, even on the same day.
+
+The count repository uses the authenticated database and lifecycle. Within one transaction it validates the active cash account and opening date, confirms current denominations, reads the ledger up to the next local midnight and commits the header and quantities together. Both transfer endpoints use the same exclusive cutoff. The variance equals counted minus ledger paise. All quantities and values use integers with BigInt for products and variance. Denomination values are copied into history. No count updates the ledger or Firestore. History reads one page plus a lookahead and loads breakdowns on expansion.

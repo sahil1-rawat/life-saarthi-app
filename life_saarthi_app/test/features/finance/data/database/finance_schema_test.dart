@@ -233,10 +233,129 @@ void main() {
       expect((await reopened.denominations()).single.kind, CashKind.coin);
     },
   );
+  test(
+    'v10 upgrade preserves denominations, counts use dated snapshots without ledger writes',
+    () async {
+      final old = await databaseFactoryFfi.openDatabase(
+        '${directory.path}/life_saarthi_counts.db',
+        options: OpenDatabaseOptions(
+          version: 10,
+          onCreate: (db, _) async {
+            await FinanceSchema.createTables(db);
+            await FinanceSchema.addTransactionTrash(db);
+            await FinanceSchema.addBudgets(db);
+            await FinanceSchema.addSavingsGoals(db);
+            await FinanceSchema.addDenominations(db);
+            await db.insert('finance_denominations', {
+              'kind': 'coin',
+              'value_paise': 125,
+            });
+            await db.insert(
+              _accounts,
+              createAccount('cash', type: 'cash', balance: 501),
+            );
+            await db.insert(_accounts, createAccount('bank'));
+            await db.insert(_categories, createCategory('food'));
+            await db.insert(_transactions, {
+              ...createTransaction(
+                'exp',
+                accountId: 'cash',
+                categoryId: 'food',
+                amount: 101,
+              ),
+              'transaction_date_ms': DateTime(
+                2026,
+                12,
+                8,
+                12,
+              ).millisecondsSinceEpoch,
+            });
+            await db.insert(_transactions, {
+              ...createTransaction(
+                'later',
+                accountId: 'cash',
+                categoryId: 'food',
+                amount: 25,
+              ),
+              'transaction_date_ms': DateTime(
+                2026,
+                12,
+                9,
+              ).millisecondsSinceEpoch,
+            });
+          },
+        ),
+      );
+      await old.close();
+      final service = openUser('counts');
+      final db = await service.database;
+      final accounts = await db.query(_accounts);
+      final ledger = await db.query(_transactions);
+      final repo = FinanceCashRepository(
+        service,
+        () => false,
+        clock: () => DateTime(2026, 12, 10, 12),
+      );
+      final coin = (await repo.denominations()).single;
+      final day = DateTime(2026, 12, 8);
+      final count = await repo.recordCount('cash', day, {coin: 3});
+      expect(count.counted, 375);
+      expect(count.ledger, 400);
+      expect(count.variance, BigInt.from(-25));
+      expect(await db.query(_accounts), accounts);
+      expect(await db.query(_transactions), ledger);
+      await expectLater(
+        repo.recordCount('bank', day, {coin: 1}),
+        throwsStateError,
+      );
+      await expectLater(
+        repo.recordCount('cash', DateTime(2026, 12, 6), {coin: 1}),
+        throwsFormatException,
+      );
+      await expectLater(
+        repo.recordCount('cash', DateTime(2026, 12, 11), {coin: 1}),
+        throwsFormatException,
+      );
+      for (final quantity in [-1, MoneyUtils.maxAbsPaise]) {
+        await expectLater(
+          repo.recordCount('cash', day, {coin: quantity}),
+          throwsFormatException,
+        );
+      }
+      await db.execute(
+        "CREATE TRIGGER reject_count_line BEFORE INSERT ON finance_cash_lines BEGIN SELECT RAISE(ABORT,'test rollback'); END",
+      );
+      await expectLater(
+        repo.recordCount('cash', day, {coin: 1}),
+        throwsA(isA<DatabaseException>()),
+      );
+      expect((await repo.history('cash')).single.id, count.id);
+      await db.execute('DROP TRIGGER reject_count_line');
+      await repo.remove(coin);
+      await expectLater(
+        repo.recordCount('cash', day, {coin: 1}),
+        throwsStateError,
+      );
+      expect((await repo.lines(count.id)).single, (
+        kind: CashKind.coin,
+        value: 125,
+        quantity: 3,
+      ));
+      expect((await repo.history('cash')).single.ledger, 400);
+      expect(
+        await FinanceCashRepository(
+          openUser('other'),
+          () => false,
+        ).history('cash'),
+        isEmpty,
+      );
+      expect(await db.query(_transactions), ledger);
+    },
+  );
   test('fresh database contains task and finance tables', () async {
     final db = await openUser('finance-a').database;
 
-    expect(await db.getVersion(), 10);
+    expect(await db.getVersion(), 11);
 
     expect(
       await tableNames(db),
@@ -649,7 +768,7 @@ void main() {
     // Opening the same user's database triggers migration.
     final migrated = await openUser('migration-user').database;
 
-    expect(await migrated.getVersion(), 10);
+    expect(await migrated.getVersion(), 11);
 
     for (final table in existingTables) {
       expect(
@@ -735,7 +854,7 @@ void main() {
     }
 
     final retried = await failedService.database;
-    expect(await retried.getVersion(), 10);
+    expect(await retried.getVersion(), 11);
     expect(await retried.query('tasks'), taskRows);
     expect(await retried.query('task_sync_outbox'), queuedRows);
     expect(await retried.query(_categories), isEmpty);
@@ -804,7 +923,7 @@ void main() {
       await inspection.close();
 
       final migrated = await upgrade.database;
-      expect(await migrated.getVersion(), 10);
+      expect(await migrated.getVersion(), 11);
       expect(await migrated.query(_transactions, orderBy: 'id'), [
         for (final row in oldRows) {...row, 'deleted_at_ms': null},
       ]);
@@ -849,7 +968,7 @@ void main() {
       await legacy.close();
 
       final reopened = await openUser('older-version-recovery').database;
-      expect(await reopened.getVersion(), 10);
+      expect(await reopened.getVersion(), 11);
       expect(await reopened.query(_transactions), original);
       expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
     },
@@ -897,7 +1016,7 @@ void main() {
       await rollback.close();
 
       final migrated = await migration.database;
-      expect(await migrated.getVersion(), 10);
+      expect(await migrated.getVersion(), 11);
       expect(await migrated.query(FinanceSchema.budgetsTable), isEmpty);
       expect(await migrated.query(_transactions), expectedRows);
       expect(await migrated.query(_accounts), expectedAccounts);
@@ -922,7 +1041,7 @@ void main() {
       expect(await older.getVersion(), 7);
       await older.close();
       final reopened = await openUser('budget-upgrade').database;
-      expect(await reopened.getVersion(), 10);
+      expect(await reopened.getVersion(), 11);
       expect(
         (await reopened.query(FinanceSchema.budgetsTable)).single['id'],
         'dec-budget',
@@ -1001,7 +1120,7 @@ void main() {
       await stillOld.close();
 
       final migrated = await upgrade.database;
-      expect(await migrated.getVersion(), 10);
+      expect(await migrated.getVersion(), 11);
       expect(await migrated.rawQuery('PRAGMA foreign_key_check'), isEmpty);
       for (final entry in tracked.entries) {
         expect(await migrated.query(entry.key), entry.value);
@@ -1062,7 +1181,7 @@ void main() {
       expect(await older.getVersion(), 8);
       await older.close();
       final reopened = await openUser('goals-upgrade').database;
-      expect(await reopened.getVersion(), 10);
+      expect(await reopened.getVersion(), 11);
       expect(await reopened.query(FinanceSchema.savingsEventsTable), [event]);
       expect(await reopened.query(_transactions), tracked[_transactions]);
       expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
@@ -1102,7 +1221,7 @@ void main() {
 
       final service = openUser('direct-v1');
       final upgraded = await service.database;
-      expect(await upgraded.getVersion(), 10);
+      expect(await upgraded.getVersion(), 11);
       expect(
         (await upgraded.query('tasks')).single,
         containsPair('created_at', createdAt),
@@ -1125,7 +1244,7 @@ void main() {
       expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
       await service.close();
       final reopened = await openUser('direct-v1').database;
-      expect(await reopened.getVersion(), 10);
+      expect(await reopened.getVersion(), 11);
       expect(await reopened.query('task_sync_outbox'), [outbox]);
     },
   );
@@ -1187,4 +1306,85 @@ void main() {
       ]);
     },
   );
+
+  test(
+    'concurrent counts keep both transfer directions and lines isolated',
+    () async {
+      final service = openUser('parallel-counts');
+      final db = await service.database;
+      await seedAccountsAndCategories(db);
+      final day = DateTime(2026, 12, 9);
+      for (final (id, source, destination, amount, date) in [
+        ('in', 'bank-a', 'cash-a', 525, day),
+        ('out', 'cash-a', 'bank-a', 125, day),
+        ('later', 'bank-a', 'cash-a', 50, DateTime(2026, 12, 10)),
+      ]) {
+        await db.insert(_transactions, {
+          ...createTransaction(
+            id,
+            type: 'transfer',
+            accountId: source,
+            categoryId: null,
+            destinationAccountId: destination,
+            amount: amount,
+          ),
+          'transaction_date_ms': date.millisecondsSinceEpoch,
+        });
+      }
+      final before = await db.query(_transactions, orderBy: 'id');
+      final repo = FinanceCashRepository(
+        service,
+        () => false,
+        clock: () => DateTime(2026, 12, 10, 12),
+      );
+      await repo.save(CashKind.coin, 100);
+      final coin = (await repo.denominations()).single;
+      final results = await Future.wait([
+        for (final quantity in [0, 3, 5])
+          repo.recordCount('cash-a', day, {coin: quantity}),
+      ]);
+      expect(results.map((count) => count.id).toSet(), hasLength(3));
+      expect(results.map((count) => count.ledger), [400, 400, 400]);
+      expect(
+        results.map((count) => count.variance),
+        [-400, -100, 100].map(BigInt.from),
+      );
+      expect(await repo.lines(results.first.id), isEmpty);
+      expect((await repo.lines(results[1].id)).single.quantity, 3);
+      expect((await repo.lines(results.last.id)).single.quantity, 5);
+      expect(await db.query(_transactions, orderBy: 'id'), before);
+    },
+  );
+
+  test('two counts on one day stay independent immutable snapshots', () async {
+    final service = openUser('double-count');
+    final db = await service.database;
+    await db.insert(
+      _accounts,
+      createAccount('cash', type: 'cash', balance: 500),
+    );
+    final repo = FinanceCashRepository(
+      service,
+      () => false,
+      clock: () => DateTime(2026, 12, 10, 12),
+    );
+    await repo.save(CashKind.note, 500);
+    final note = (await repo.denominations()).single;
+    final day = DateTime(2026, 12, 9);
+    final first = await repo.recordCount('cash', day, {note: 2});
+    final second = await repo.recordCount('cash', day, {note: 3});
+    expect(first.id, isNot(second.id));
+    expect(first.counted, 1000);
+    expect(second.counted, 1500);
+    expect(first.ledger, 500);
+    expect(second.ledger, 500);
+    final history = await repo.history('cash');
+    expect(history.map((count) => count.id).toList(), [second.id, first.id]);
+    expect((await repo.lines(first.id)).single.quantity, 2);
+    expect((await repo.lines(second.id)).single.quantity, 3);
+    // Counts never write ledger rows and never alter account rows.
+    expect(await db.query(_transactions), isEmpty);
+    expect(await db.query(_accounts), hasLength(1));
+    await service.close();
+  });
 }

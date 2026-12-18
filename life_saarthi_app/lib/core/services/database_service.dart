@@ -13,7 +13,7 @@ class DatabaseService {
 
   Future<Database>? _databaseFuture;
   Future<void>? _closeFuture;
-  static const int _databaseVersion = 10;
+  static const int _databaseVersion = 11;
   bool _isClosed = false;
   int _activeOperations = 0;
 
@@ -130,6 +130,7 @@ class DatabaseService {
     await FinanceSchema.addBudgets(db);
     await FinanceSchema.addSavingsGoals(db);
     await FinanceSchema.addDenominations(db);
+    await FinanceSchema.addCashCounts(db);
   }
 
   Future<void> _createTasksTable(Database db) async {
@@ -377,6 +378,9 @@ class DatabaseService {
     }
     if (oldVersion < 10 && newVersion >= 10) {
       await FinanceSchema.addDenominations(db, upgrading: true);
+    }
+    if (oldVersion < 11 && newVersion >= 11) {
+      await FinanceSchema.addCashCounts(db, upgrading: true);
     }
   }
 }

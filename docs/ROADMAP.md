@@ -326,3 +326,7 @@ See [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) for completed work, implementation 
 - PF-12 (D10 L2, host) unify Finance form fields and inset-aware filters. 193 passed then corrected two typed range error overflows. 36/36 transaction and report rerun, keyboard and responsive coverage retained. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-13 L3.
 
 - PF-13 (D10 L3, host) persist note and coin denominations in schema v10. Focused 36 passed plus corrected widget 1/1. Full Flutter 781 passed and 4 stale version assertions failed. Only version expectations changed, both lifecycle files 23/23 on rerun. All cases passed across runs. Source format 256 clean. No ledger writes or sync. Scoped dart format, analysis and Git whitespace clean. Physical pending 9.24. Next PF-14 L3 and full consolidated verification.
+
+## PF-14 · 2026-12-18
+
+PF-04–14 implemented for the approved batch. PF-08 retains the default policy. Independent v10 and v11 host gates passed. Keep Step 9.24.04 open until the [combined Android checklist](QA_ANDROID_9_24.md) has device evidence. No automatic publication.
