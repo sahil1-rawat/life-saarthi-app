@@ -70,7 +70,7 @@ The review-only pilot for AT-02 through AT-05 and applicable AT-07 through AT-09
 
 **Blocked:** source qualification requires (1) the compatible QA signing identity (NG-132 blocker) for device builds and (2) owner-supplied verified publisher certificate digests. PhonePe, Google Pay India and YONO SBI remain unqualified.
 
-**Remaining work:** the consolidated [AT-06 durable inbox and automatic recording proposal](AT06_RECORDING_PROPOSAL.md) is prepared for owner review (decision register **D12, Proposed**). No implementation, migration or schema change has been performed; v11 stands.
+**Remaining work:** the [AT-06 durable inbox and recording proposal](AT06_RECORDING_PROPOSAL.md) has been refined per owner review and is a **conditionally approved architecture (D12)** pending final implementation authorization. Owner approved in principle: 30/90-day retention, downgrade refusal (never delete/recreate), the SHA-256 delivery key subject to replay verification, and explicitly user-confirmed recording. Backup exclusion is infeasible at table level in the shared per-user database and awaits the owner's option choice (accept-inclusion recommended). No implementation, migration or schema change has been performed; v11 stands.
 
 ## Phase A host-gap closure · 2026-12-21 (host-verified)
 

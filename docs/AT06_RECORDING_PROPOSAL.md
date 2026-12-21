@@ -1,43 +1,56 @@
-# AT-06 durable inbox and automatic recording — architecture proposal
+# AT-06 durable inbox and automatic recording — architecture proposal (refined)
 
-**Status: PROPOSED — awaiting owner review and explicit approval. No implementation, no migration and no schema change has been performed. Schema v11 and the existing installation remain untouched.**
+**Status: CONDITIONALLY APPROVED ARCHITECTURE (decision register D12) — pending final implementation authorization. No implementation, no migration and no schema change has been performed. Schema v11 and the existing installation remain untouched. No real notification source is enabled; certificate pins remain empty (fail closed).**
 
-Date: 2026-12-21 · Decision register: **D12 (Proposed)** · Prerequisite: owner acceptance of the review-only pilot baseline (`29c38e2` and the Phase A gap-closing checkpoint).
+Date: 2026-12-21 (refined same day per owner review) · Prerequisite baseline: accepted review-only pilot `29c38e2` + Phase A checkpoint `54d2b6c`.
+
+## 0. D12 owner decisions approved in principle (2026-12-21)
+
+1. Unresolved inbox retention: **30 days**.
+2. Recorded notification evidence retention: **90 days**.
+3. Backup exclusion: approved in principle, **subject to technical feasibility** and preservation of existing Finance backup behavior — feasibility finding in §12.3: table-level exclusion inside the shared per-user database is **not technically feasible**; the resolution options and recommendation are there for the owner's final choice.
+4. Database downgrade refusal: **approved** — never delete or recreate the database on downgrade; `onDowngrade` keeps throwing.
+5. SHA-256 delivery-key refinement: **approved, subject to stable identity and replay verification** — derivation and verification protocol in §6.1.
+6. Recording must remain **explicitly user-confirmed**; unattended automatic posting remains out of scope permanently unless a separate decision says otherwise.
+
+The owner also required this refinement to address data integrity (A), idempotency and retention (B), backup and privacy (C), and migration and acceptance (D). Each is answered below with source-verified evidence, and two assumptions from the first proposal draft were **corrected** after verification (§2.2).
 
 ## 1. Scope and non-goals
 
-AT-06 extends the approved review-only pilot (AT-02–05/07–09) with a **durable, per-user local inbox** and **user-confirmed recording** into the existing Finance ledger. It covers every area the owner listed for the proposal.
+AT-06 extends the approved review-only pilot (AT-02–05/07–09) with a **durable, per-user local inbox** and **user-confirmed recording** into the existing Finance ledger.
 
-Explicitly **out of scope** for D12 (each would need its own owner decision):
+Explicitly out of scope (each would need its own owner decision):
 
-- Automatic posting to the ledger **without** an explicit user confirmation action. Recording always stays user-initiated.
+- Automatic posting without an explicit user confirmation action (decision 6 above).
 - Any cloud synchronization, Firestore persistence, SMS ingestion, network transmission or new permissions.
-- Unverified publisher certificate pins. The fail-closed pin contract is unchanged.
-- Changes to opening balances, transfers semantics or existing ledger invariants (D03/D04 stand).
+- Unverified publisher certificate pins; the fail-closed pin contract is unchanged.
+- Changes to opening balances, transfer semantics or ledger invariants (D03/D04 stand).
+- Database encryption (SQLCipher or similar): §12.4 records the verified current state; adding encryption is a separate future decision with a new native dependency.
 
-Binding constraints from the owner: no automatic ledger writes today, no SMS access, no durable inbox implementation yet, no unverified certificate pins, no physical Android testing, no APK, no remote push, schema v11 preserved until a separately approved migration gate.
+## 2. Verified baseline facts (evidence, not assumptions)
 
-## 2. Verified baseline (host evidence, 2026-12-21)
+### 2.1 Pilot host evidence (from `54d2b6c`)
 
-The design builds on the accepted pilot, all host-verified:
+Native intake with session-bound generations; granted/connected/trusted re-checked at begin, post and drain; owner-user and `opPkg` filtering; group-summary/ongoing skip; 64-item bounded queue with overflow flag; hashed delivery UUID (raw notification key never exported); stop on disconnect/destroy. Fail-closed pins. Parser with narrow grammars, allowlisted titles/packages, exclusion vocabulary, exact paise via `MoneyUtils`. Host gates: parser fixtures 98/98, pilot focused 16/16, full Level 3 regression 828/828, analyzer clean, format 262 files unchanged, Android compile successful with `AT_CERT_* = ""`.
 
-- Native intake: session-bound generations, granted/connected/trusted re-checked at begin, post and drain; owner-user and opPkg filtering; group-summary/ongoing skip; 64-item bounded queue with overflow flag; hashed delivery UUID (raw notification key never exported); stop on disconnect/destroy.
-- Fail-closed publisher pins: `ReviewAlertParser.pinTrusted` + `BuildConfig.AT_CERT_*` (empty by default → every source disabled). Host fixtures: **98/98 checks**.
-- Parser: narrow grammars, allowlisted titles/packages, exclusion vocabulary, exact paise via `MoneyUtils`.
-- Pilot inbox: transient, bounded at 100 with clipping notice; five states; delivery/reference dedup; conflict → review; mapping with unique-last-four guard; recorded guards; stale-callback guards; sign-out cleanup.
-- Host gates: focused suite **16/16**, full Level 3 regression **828/828**, analyzer clean, whole-tree format 262 files unchanged, Android manifest/Kotlin/Java compile successful with empty pins confirmed.
+### 2.2 Platform facts verified during this refinement (2026-12-21, against source)
 
-Platform facts the proposal relies on (verified against source, not assumed):
+These correct or extend the first proposal draft:
 
-- SQLite database files are **per user**: `life_saarthi_<userId>.db` (`DatabaseService.forUser`). Cross-user isolation is structural, not row-scoped.
-- Migrations are staged and additive (`_onUpgrade` with `oldVersion < N` guards); `_databaseVersion = 11`; `onDowngrade` **throws** (an older binary refuses a newer database).
-- `runOperation` rejects operations after session closure and lets accepted in-flight operations finish before close.
-- `finance_transactions` already enforces integer paise bounds (`1..MoneyUtils.maxAbsPaise`), type CHECKs (`income`, `expense`, `transfer`, `expenseRefund`, `incomeReversal`, `balanceAdjustment`), transfer destination rules and category requirements; `finance_accounts.last_four_digits` is constrained to four digits and archive/restore replaces deletion (D04).
-- A durable local queue precedent exists in the Tasks module (`task_sync_outbox`: unique mutation ids, status, retry count, last error).
+1. **Ledger deletion is a soft delete only.** `FinanceTransactionRepository.deleteTransaction` → `_setDeleted` sets `deleted_at_ms` (repository L386–453); `restoreTransaction` reverses it; no hard `DELETE FROM finance_transactions` exists anywhere in `lib/` (verified by code search). **Correction:** the first draft's `ON DELETE SET NULL` FK reconciliation can never fire. Reconciliation is redesigned around soft delete + derived read-time state (§5.3), which also makes delete/restore round-trips lossless.
+2. **`createTransaction` cannot participate in an outer transaction as-is.** It owns its own `db.transaction` (repository L265–290). sqflite_common 2.5.13 serializes every database-level operation through a **non-reentrant** lock (`database_mixin.dart` L494–495: "Non-reentrant lock"; `txnSynchronized` L544–593 warns that reacquiring from inside a held operation "could likely be a deadlock"). Calling `createTransaction` inside another `db.transaction` callback would deadlock. Operations performed **on an existing `Transaction` object** bypass the lock (`txnSynchronized` executes immediately when `txn != null`). **Solution:** a behavior-preserving extraction — move the transaction body into a public method that accepts the caller's `Transaction`, keep `createTransaction` as a thin wrapper. This follows the codebase's own established precedent: `readLedgerBalance(Transaction txn, ...)` ("Read inside the caller's transaction so a cash count and ledger snapshot agree") and `_hasHistoricalDependents(DatabaseExecutor db, ...)`. Full design in §8.1.
+3. **Refunds and reversals must reference an original entry.** Schema CHECK: `expenseRefund`/`incomeReversal` require `reference_transaction_id IS NOT NULL AND reference_transaction_id != id`; all other types require it NULL (finance_schema.dart L442–454). The FK is self-referential with `ON DELETE RESTRICT`. Recording a refund therefore always requires selecting the original transaction — the recording UI must offer candidates (§10).
+4. **Self-transfers are physically impossible in the ledger.** Schema CHECK: a `transfer` requires `destination_account_id IS NOT NULL AND destination_account_id != account_id` (finance_schema.dart L410–422). Own-account movements cannot be recorded as transfers; the parser's `transferred` action plus this CHECK close the door on misclassification (§10.4).
+5. **`runOperation` lifecycle contract.** `DatabaseService.runOperation` throws `StateError` after close, counts in-flight operations, and `close()` drains accepted operations before closing (database_service.dart L29–119). The repository adds a session-closing guard on top (`_isSessionClosing`, repository L748–753). AT-06 repositories reuse both guards.
+6. **Upgrade machinery and rollback proven.** `_databaseVersion = 11`; staged guards `oldVersion < N && newVersion >= N`; `onDowngrade` throws; `PRAGMA foreign_keys = ON` in `onConfigure`; per-user file `life_saarthi_<userId>.db` with strict id validation. sqflite runs `onUpgrade` inside the open transaction (`openTransaction`, database_mixin.dart L486–492), and the existing suite **already proves** mid-migration failure rolls back completely: "failed migration rolls back partial schema changes" (finance_schema_test.dart L788–862) injects a schema collision, asserts version stays 5, no partial tables, original rows intact, and retry succeeds after the collision is removed.
+7. **No database encryption.** `pubspec.yaml` depends on plain `sqflite` (2.4.4 / sqflite_common 2.5.13); `openDatabase` is called without any encryption key or plugin. On-device protection is Android file-based encryption + app sandbox + per-user file scoping — **not** application-level encryption. See §12.4.
+8. **Backup configuration today.** `AndroidManifest.xml` sets no `android:allowBackup`, no `android:fullBackupContent`, no `android:dataExtractionRules`, and no backup rules XML exists in `android/`. Current behavior is therefore the platform default: auto-backup of the app's files **including the whole per-user database file**. "Preserve existing Finance backup behavior" means preserving exactly this default (§12.3).
+9. **Pin semantics (what "trusted origin" actually means).** `ReviewIntake.trusted` reads the publisher package's **APK signing certificate** via `PackageManager.getPackageInfo(pkg, GET_SIGNING_CERTIFICATES)`, SHA-256-hashes the signer bytes, and compares for exact lowercase-hex equality with the owner-supplied `BuildConfig.AT_CERT_*`; fail closed on missing package, missing signer, **multiple signers**, empty configured pin, or mismatch (ReviewNotificationListener.kt L43–57; ReviewAlertParser.pinTrusted). Combined with system attribution (`packageName == source`, `opPkg == source` on API 29+, own user handle), a trusted alert is one posted on this device by an app signed with the owner-verified certificate.
+10. **Delivery identity today.** `alert["delivery"] = UUID.nameUUIDFromBytes(item.key.toByteArray())` (ReviewNotificationListener.kt L106) — a deterministic MD5-based name UUID of the raw notification key: already **stable across process death and restarts** for a given key, with the raw key and tag never exported. The approved refinement replaces the derivation with SHA-256 (§6.1).
 
 ## 3. Durable local inbox — data design (schema v12, additive)
 
-Two new tables, created only via additive migration; **no existing table or column is altered**:
+Two content tables plus one guard table, created only via additive migration; **no existing table or column is altered**:
 
 ### 3.1 `review_inbox`
 
@@ -45,28 +58,31 @@ Two new tables, created only via additive migration; **no existing table or colu
 |---|---|---|
 | `id` | TEXT PK, non-empty | Inbox row id (UUID) |
 | `source` | TEXT, CHECK in the three qualified packages | Publisher identity |
-| `action` | TEXT, CHECK in the eight parser actions | Direction/classification (ordinary vs refunded/reversed/transferred) |
-| `amount_paise` | INTEGER, CHECK `typeof = integer` and `1..MoneyUtils.maxAbsPaise` | Exact paise, same bounds as the ledger |
-| `delivery_key` | TEXT NOT NULL | Hashed delivery UUID; raw notification key is never stored |
+| `action` | TEXT, CHECK in the eight parser actions | Direction/classification |
+| `amount_paise` | INTEGER, CHECK `typeof = integer` and `1..MoneyUtils.maxAbsPaise` | Exact paise, ledger-identical bounds |
+| `delivery_key` | TEXT NOT NULL | SHA-256 hex delivery identity (§6.1); raw key never stored |
+| `content_fingerprint` | TEXT NOT NULL | SHA-256 hex of the parsed event identity (action, amount, reference, party, posted day) — key-reuse detection (§6.3) |
+| `key_reused` | INTEGER NOT NULL DEFAULT 0, CHECK IN (0,1) | Set when a reused notification key forced an extended delivery key (§6.3) |
 | `reference` | TEXT | UPI ref / UTR when present |
 | `suffix` | TEXT, CHECK 4 digits or NULL | Masked account hint |
 | `party` | TEXT | Parsed counterparty only |
 | `posted_ms` / `event_time_ms` | INTEGER / INTEGER | Notification time; transaction time when strictly parsed |
 | `status` | TEXT, CHECK in `detected`, `review_required`, `duplicate`, `ignored`, `recorded` | Mirrors the pilot states exactly |
-| `account_id` | TEXT REFERENCES `finance_accounts(id)` ON DELETE SET NULL | Operator mapping (accounts are archived, not deleted) |
-| `ledger_id` | TEXT REFERENCES `finance_transactions(id)` ON DELETE SET NULL | Recorded link; set NULL automatically when the linked entry is deleted |
-| `matched_id` | TEXT | Duplicate link target |
+| `account_id` | TEXT REFERENCES `finance_accounts(id)` | Operator mapping (accounts are archived, not deleted) |
+| `ledger_id` | TEXT REFERENCES `finance_transactions(id)` | Recorded link; the ledger row is never hard-deleted, so the link survives into trash (§5.3) |
+| `matched_id` | TEXT | Duplicate link target (NULL when the match was a tombstone, §11.3) |
+| `recorded_at_ms` | INTEGER | When recording committed; baseline for "edited after recording" derivation |
 | `created_at_ms` / `updated_at_ms` | INTEGER NOT NULL | Audit timestamps (UTC ms) |
 
 Indexes:
 
-- `UNIQUE (source, delivery_key)` — admission idempotency (see §5).
-- Partial unique `ON review_inbox (ledger_id) WHERE ledger_id IS NOT NULL` — recording idempotency (see §8).
+- `UNIQUE (source, delivery_key)` — admission idempotency (§6).
+- Partial unique `ON review_inbox (ledger_id) WHERE ledger_id IS NOT NULL` — recording idempotency and one-ledger-entry-per-alert (§8).
 - `(status, updated_at_ms)` — UI filtering and bounded retention sweeps.
 
-**Synthetic preview rows are never written to this table.** The durable store contains only real, pinned, qualified alerts; the transient preview path stays memory-only.
+**Synthetic preview rows are never written to this table.** Only real, pinned, qualified alerts are durable; the transient preview path stays memory-only.
 
-**No owner/epoch column is needed**: the database file itself is per-user (§2), so a row can never be read by another user's session. This is a deliberate structural choice; adding a redundant scope column would invite leakage bugs without adding safety.
+**No owner/epoch column:** the database file is per-user (`life_saarthi_<userId>.db`), so a row can never be read by another user's session. A redundant scope column would invite leakage bugs without adding safety.
 
 ### 3.2 `review_account_map`
 
@@ -76,138 +92,304 @@ Indexes:
 | `account_id` | TEXT REFERENCES `finance_accounts(id)` ON DELETE RESTRICT | Consistent with `finance_cash_counts` |
 | `created_at_ms` / `updated_at_ms` | INTEGER NOT NULL | Audit |
 
-Mappings are written only by an explicit operator action that passed the unique-last-four guard (exactly one **non-archived** account matches the suffix), and are revalidated at every admission: if the mapped account was archived or removed since, the alert stays unmapped (`review_required`). Removing a mapping (pilot `reuse: false` semantics) deletes the row; future admissions for that suffix are unmapped.
+Mappings are written only by an explicit operator action that passed the unique-last-four guard (exactly one **non-archived** account matches the suffix) and are revalidated at every admission: if the mapped account was archived or removed since, the alert stays unmapped (`review_required`). Removing a mapping deletes the row; future admissions for that suffix are unmapped.
 
-## 4. Migration (v11 → v12) and rollback safety
+### 3.3 `review_dedup_tombstones`
 
-- `FinanceSchema.addReviewInbox(db, {upgrading})` creates both tables and indexes with `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS`; it is appended to `_onCreate` and to `_onUpgrade` as `if (oldVersion < 12 && newVersion >= 12)`.
-- **Additive only**: no ALTER, no backfill, no data movement, no destructive statement anywhere in the migration. Existing v11 data and behavior are bit-for-bit unaffected.
-- The durable writer stays **feature-gated off by default** (pilot transient behavior remains the default) until the owner approves D12 and the physical qualification gate is cleared. A build with v12 schema but the flag off behaves exactly like the pilot today.
-- **Downgrade policy (recommended: keep as-is)**: `onDowngrade` already throws, so an older binary cannot open a v12 database — this is the existing, intentional safety behavior. The two new tables are invisible to v11 code paths; if an explicit downgrade path is ever wanted, it must be a separate owner-approved decision because dropping the tables destroys review evidence.
+| Column | Type / constraint | Purpose |
+|---|---|---|
+| `source` + `delivery_key` | TEXT PK | Guard identity; SHA-256 hex only |
+| `recorded_ledger_id` | TEXT | The ledger entry that was recorded (local UUID; not personal content) |
+| `recorded_at_ms` | INTEGER NOT NULL | When recording committed; TTL baseline (§11.3) |
+
+A tombstone holds **no** amount, party, reference, suffix or account — only the delivery hash and the local ledger UUID. Its sole purpose is to prevent duplicate recording after evidence expires or is purged (§11.3).
+
+## 4. Migration (v11 → v12) and downgrade safety
+
+- `FinanceSchema.addReviewInbox(db, {upgrading})` creates the three tables and indexes with `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS`; appended to `_onCreate` and to `_onUpgrade` as `if (oldVersion < 12 && newVersion >= 12)` — the exact staged pattern used since v7.
+- **Additive only**: no ALTER, no backfill, no data movement, no destructive statement. Existing v11 data and behavior are unaffected. sqflite runs `onUpgrade` inside the open transaction, so a mid-migration failure rolls back completely — the mechanism the existing "failed migration rolls back partial schema changes" test already proves (§2.2 fact 6).
+- The durable writer stays **feature-gated off by default** (transient pilot behavior remains the default) until final D12 authorization and the physical qualification gate are cleared. A v12 database with the flag off behaves exactly like the pilot today.
+- **Downgrade (owner decision 4, approved):** `onDowngrade` keeps throwing; an older binary refuses a v12 database. **The database is never deleted or recreated on downgrade.** If an explicit downgrade path is ever wanted, dropping review evidence would be a separate owner-approved decision.
 - Uninstall or clear-data removes everything (no cloud state exists). No orphaned artifacts.
 
 ## 5. Lifecycle and state machine
 
-States mirror the pilot exactly (no new user-visible states):
+### 5.1 Stored states (mirror the pilot exactly — no new user-visible states)
 
 ```
             ┌────────────► duplicate ◄────────────┐
             │                 │                   │
 admit ──► detected ──map──► review_required ──ignore──► ignored
-            │                 │  ▲   │                  │
-            └─────record──────┘  │   └──return_to_review┘
-                                 ▼
-                              recorded ──ledger deleted──► review_required
+            │                 │  ▲                        │
+            └─────record──────┘  └──── return_to_review ──┘
+                                ▼
+                             recorded
 ```
 
-- **admit**: insert via `INSERT OR IGNORE (source, delivery_key)`; compute duplicate/conflict links in the same transaction; unmapped or non-ordinary actions land in `review_required`.
-- **map**: sets `account_id`; recomputes the duplicate link against same-reference compatible rows; mapping row written only with the unique-last-four guard.
-- **record**: requires `account_id` and an operator-selected `ledger_id`; performed atomically with the ledger insert (§8).
-- **ignore / return_to_review**: operator corrections; both always allowed (no state is terminal).
-- **reconcile**: when the linked ledger entry is deleted, the row reverts to `review_required` with `ledger_id` NULL (FK `ON DELETE SET NULL` plus an application-level status reset inside the delete transaction).
-- **expire / purge**: retention and explicit purge delete rows (§11).
-- Guards (identical to the pilot, enforced at repository level, not only UI): `recorded` requires account + ledger reference; unmapped alerts cannot be recorded; `refunded`/`reversed`/`transferred` never auto-classify as ordinary income/expense; transfers are never income or expense (D03).
+- **admit**: insert via the unique `(source, delivery_key)` index (§6.2 algorithm); unmapped or non-ordinary actions land in `review_required`.
+- **map**: sets `account_id`; writes the mapping row only with the unique-last-four guard.
+- **record**: requires `account_id`; performs the atomic ledger commit (§8); sets `recorded_at_ms`.
+- **ignore / return_to_review**: operator corrections; always allowed (no stored state is terminal).
+- **expire / purge**: retention and explicit purge (§11).
 
-## 6. Idempotency across process death and restarts
+### 5.2 Guards enforced at repository level, not only UI
 
-- **Admission**: the unique `(source, delivery_key)` index makes replayed drains — including a drain replayed after the app was killed mid-batch — no-ops. Admission reads current state and never assumes in-memory history.
-- **Recording**: one SQLite transaction (§8) plus the partial unique `ledger_id` index; a crash before commit leaves neither the ledger row nor the status change; a crash after commit leaves both. Re-running a recording attempt hits the guard predicate and is a no-op.
-- **Restart**: on session start the inbox is loaded from the durable store; no background writers exist, so there is nothing to re-attach. The native queue is transient by design (bounded 64): alerts posted but not drained before process death are **lost** — Android does not re-deliver posted notifications. This is a documented limitation, mitigated by edge-triggered drains on `available`, on resume, and by the overflow flag surfacing a user-visible notice.
-- **Drain failures**: bounded retry (3 attempts, exponential backoff), then stop intake and surface an `intake degraded` status. Never silent (AGENTS §5).
+`recorded` requires an account and a committed ledger link; unmapped alerts cannot be recorded; `refunded`/`reversed`/`transferred` never auto-classify as ordinary income/expense; transfers are never income or expense (D03); amounts use the same paise bounds and CHECK constraints as the ledger.
 
-## 7. Bank and UPI cross-source deduplication
+### 5.3 Derived display states for edited/deleted linked entries (correction of draft v1)
 
-- Same `(source, delivery_key)` → the same event (notification update); never a second row.
+Because ledger deletion is a **soft delete** with restore (§2.2 fact 1), the linked entry's lifecycle is **derived at read time** instead of mutating inbox state:
+
+- Linked entry in trash (`deleted_at_ms IS NOT NULL`) → UI shows "recorded entry is in trash" with a **Re-review** action.
+- Linked entry edited after recording (`finance_transactions.updated_at_ms > review_inbox.recorded_at_ms`) → UI shows "entry changed after recording" with a **Re-review** action.
+- **Re-review** is an explicit, atomic operator action: `ledger_id = NULL`, `status = 'review_required'`, `updated_at_ms = now` — releasing the partial unique index so the alert can be recorded again.
+- Delete/restore round-trips need **no inbox write at all**: the link survives, and after restore the row reads as normally recorded. No hook into `deleteTransaction`/`restoreTransaction` is required, so the existing Level 3 delete path is untouched.
+- Cosmetic vs financial edits need no special casing: any edit bumps `updated_at_ms` (the repository's own CAS semantics, L353), and the hint is informational only — the operator decides whether to re-review.
+
+## 6. Idempotency and delivery identity
+
+### 6.1 Stable delivery identity (owner decision 5, approved subject to verification)
+
+Current derivation is already restart-stable (deterministic function of the notification key) but MD5-based. Approved refinement:
+
+```
+delivery_key = hex( SHA-256( "life-saarthi-review-v1" U+0000 source U+0000 notification_key ) )
+```
+
+- **Deterministic**: a pure function of the source package and the raw key — identical across process death, restarts, and JVM instances. No in-memory state participates.
+- **Source-scoped**: the same key string used by two publishers yields different identities.
+- **Version-tagged**: the `v1` prefix allows a future rotation without colliding with stored keys.
+- **Replay verification (acceptance requirement)**: fixture runner computes the digest for fixed inputs in two separate JVM invocations and asserts byte-identical output; asserts different keys/sources yield different digests; asserts the raw key never appears in the exported alert map. Native fixtures extend the existing 98-check runner.
+- The raw notification key and tag remain never exported (unchanged from the pilot).
+
+### 6.2 Admission algorithm (process-death and restart safe)
+
+On each drain batch, per alert, in one batched transaction:
+
+1. Compute `delivery_key` (§6.1) and `content_fingerprint`.
+2. Tombstone hit (§11.3) → insert row with `status = 'duplicate'`, `matched_id = NULL`; never recordable without explicit operator re-review.
+3. Row exists for `(source, delivery_key)`:
+   - Same `content_fingerprint` → **update** only (times, parsed-field corrections); never overwrite operator state (`ignored`, `recorded`, mappings).
+   - Different fingerprint → notification key reuse (§6.3).
+4. No row → insert with the computed status (mapped ordinary → `detected`; everything else → `review_required`).
+
+`INSERT OR IGNORE` on the unique index makes replayed drain batches — including a drain replayed after the app was killed mid-batch — no-ops. Admission always reads current durable state and never assumes in-memory history, so process death loses nothing that was committed and duplicates nothing that was not.
+
+### 6.3 Notification updates and reused notification keys
+
+- **Updates** (same key, same content): idempotent update path above. A notification whose text changes substantively (new fingerprint) is treated as a different event, not an edit — recorded/ignored rows are never silently rewritten.
+- **Key reuse** (same key, different content fingerprint — some publishers recycle keys): insert a **second row** with an extended identity `delivery_key = hex(SHA-256(source U+0000 key U+0000 content_fingerprint))`, `key_reused = 1`, `status = 'review_required'`, and a "notification key reused" note in the UI. The two events are never merged; both stay visible and independently reviewable.
+- An update that parses as failed/declined for an existing admitted row sets `status = 'ignored'` (with the reason in the audit note) — an update can never promote a row to `recorded`.
+
+### 6.4 Restart semantics
+
+On session start the inbox loads from the durable store; no background writers exist. The native queue is transient by design (bounded 64): alerts posted but not drained before process death are **lost** — Android does not re-deliver posted notifications. Documented limitation, mitigated by edge-triggered drains (on `available`, on resume) and the overflow flag's user-visible notice. Drain failures: bounded retry (3 attempts, exponential backoff), then stop intake and surface an `intake degraded` status — never silent (AGENTS §5).
+
+## 7. Bank and UPI cross-source deduplication — never silent merges
+
+- Same `(source, delivery_key)` → the same event; never a second row (§6).
 - Same `reference` with compatible amount/direction/suffix → `duplicate` linked to the matched row; conflicting amounts on one reference → `review_required`.
-- Cross-source (PhonePe/GPay UPI ref vs YONO UTR): rows are joined **only** when the reference, amount, direction and day all match exactly; otherwise both rows stay independent review items. **Cross-source merging is never automatic** — an operator confirms any reconciliation. The parser's exclusion vocabulary keeps pending/failed/OTP/promotional content out of the dedup corpus entirely.
+- **Cross-source** (PhonePe/GPay UPI ref vs YONO UTR): rows are joined **only** when reference, amount, direction and local day all match exactly; otherwise both rows stay independent review items. **A cross-source merge is never automatic** — even an exact match is presented to the operator as a suggested duplicate, and only an explicit action links or ignores. Ambiguous events (missing reference, amount mismatch, different day) are never merged under any circumstance.
+- **Own-account transfer pattern**: a debit on one source and a matching credit on another (same reference/amount/day) is flagged as a possible internal transfer — both rows go to `review_required` and neither can be recorded as ordinary income/expense until the operator resolves them.
 
 ## 8. Atomic ledger recording
 
-One `runOperation` transaction per recording:
+### 8.1 Single-transaction design with a behavior-preserving extraction
 
-1. Build the draft through the **existing** `createTransaction` path (all ledger invariants, paise bounds and CHECK constraints apply unchanged — no new write path into `finance_transactions`).
-2. `UPDATE review_inbox SET status = 'recorded', ledger_id = ?, updated_at_ms = ? WHERE id = ? AND status IN ('detected', 'review_required', 'duplicate')` — the guard predicate makes a retry a no-op.
-3. Verify exactly one row was affected; otherwise roll back the whole transaction.
+`createTransaction` owns its own transaction and sqflite's lock is non-reentrant (§2.2 fact 2), so the recording path needs one small, behavior-preserving refactor of `FinanceTransactionRepository`:
 
-Direction mapping: ordinary credit → `income`, ordinary debit → `expense`. `refunded`/`reversed` may only be recorded by the operator against an existing entry or as a correction using the ledger's existing `expenseRefund`/`incomeReversal` types; `transferred` is never recorded as income or expense.
+```dart
+// Public API unchanged. All existing tests pass unchanged.
+Future<FinanceTransaction> createTransaction(FinanceTransaction draft) {
+  _requireOrdinary(draft.type);
+  _requireLive(draft);
+  return _runOperation(
+    (db) => db.transaction((txn) => insertInTransaction(txn, draft)),
+  );
+}
+
+/// Insert inside the caller's transaction so a recording can commit atomically
+/// with linked inbox state. Every existing validation runs here, unchanged:
+/// duplicate-id guard, account eligibility, opening-date rule, future-date
+/// validation, paise bounds and schema CHECK constraints.
+Future<FinanceTransaction> insertInTransaction(
+  Transaction txn,
+  FinanceTransaction draft,
+) async { /* former createTransaction transaction body, verbatim */ }
+```
+
+This mirrors the established `readLedgerBalance(Transaction txn, ...)` precedent ("Read inside the caller's transaction so a cash count and ledger snapshot agree"). No signature, behavior or invariant of the existing path changes; the extraction is covered by the untouched existing test suite plus new composition tests.
+
+### 8.2 Recording transaction (claim-first ordering)
+
+One `runOperation` → one `db.transaction`, with the session-closing guard reused from the repository pattern:
+
+1. **Claim**: `UPDATE review_inbox SET status = 'recorded', recorded_at_ms = ? WHERE id = ? AND status IN ('detected', 'review_required', 'duplicate')`. If affected rows != 1 → abort (throw) before any ledger write. The guard predicate makes every retry and every concurrent racer after the first a no-op.
+2. **Ledger insert**: `insertInTransaction(txn, draft)` — the existing validated path. Direction mapping: ordinary credit → `income`, ordinary debit → `expense`. Refunds/reversals use the existing types with the required `reference_transaction_id` (§10). Transfers are recorded only as `transfer` between distinct accounts, never as income/expense.
+3. **Link**: `UPDATE review_inbox SET ledger_id = ? ...` — the partial unique index guarantees no two alerts share a ledger entry.
+4. Commit. Any failure in steps 2–3 rolls back the claim too: **a torn state (ledger row without status, or status without ledger row) is impossible** because there is exactly one commit.
+
+### 8.3 Concurrency and double-tap protection
+
+- **Double-tap (single user)**: the record action is disabled while its request is in flight (per-alert in-flight set in the notifier, the established duplicate-submission pattern), and the action disappears once status flips to `recorded`.
+- **Concurrent confirmations (racing transactions)**: SQLite serializes writers (`BEGIN IMMEDIATE`; sqflite surfaces lock contention as an error that the UI retries safely). Racer A claims and commits; racer B's claim predicate then matches 0 rows → B aborts with "already recorded" and refreshes. Because the claim precedes the ledger insert, B never even attempts a ledger write.
+- **Retry safety**: a retry after any failure hits the same guard predicate; a committed recording is never duplicated, and `createTransaction`'s own duplicate-id guard plus `ConflictAlgorithm.abort` remain as a second line of defense.
 
 ## 9. Account mapping and user confirmation
 
 - Mapping is per `(source, suffix)`, created only through the explicit dropdown action with the unique-last-four guard, persisted in `review_account_map`, and revalidated (non-archived) at every admission.
-- **Recording always requires an explicit user action** (select the alert's account, open the read-only comparison, choose the recognized ledger entry, confirm). The pilot's comparison dialog carries over unchanged; it reads at most 100 same-day entries for the mapped account and direction (bounded, read-only).
-- Any future "automatic posting" mode is a separate owner decision with its own safety review; D12 does not include it.
+- **Recording always requires an explicit user action**: select the alert's account, open the read-only comparison (the pilot dialog carries over unchanged; bounded at 100 same-day entries for the mapped account and direction), choose the recognized ledger entry or a correction type, confirm.
+- Any future "automatic posting" mode is a separate owner decision with its own safety review; decision 6 keeps it out of scope.
 
-## 10. Refunds, reversals, failed and pending payments
+## 10. Refunds, reversals, pending and failed payments
 
-- Pending, failed, declined, OTP, promotional and balance content is excluded at the parser and never reaches the inbox (fixture-verified, 98 host checks).
-- `refunded`, `reversed`, `transferred` alerts are admitted only as classified non-ordinary rows in `review_required`; they cannot be auto-recorded and never suggest ordinary income/expense.
-- The ledger already models corrections (`expenseRefund`, `incomeReversal`, `balanceAdjustment`); AT-06 uses the existing types only.
+### 10.1 Pending, failed, declined
 
-## 11. Crash recovery and retry behavior
+Excluded at the parser and never admitted (fixture-verified, 98 host checks). If an update to an already-admitted delivery key parses as failed/declined, the row becomes `ignored` (§6.3) — never `recorded`.
 
-- No intermediate `recording` state exists to recover from: the ledger insert and status flip commit atomically (§8), so there is no torn state to repair.
-- `SQLITE_BUSY`/locked retries use the existing `runOperation` behavior; guard predicates make every retry idempotent.
-- Startup performs at most one bounded retention sweep (§12) and reloads the inbox; nothing runs in the background.
-- Channel-level failures follow §6 (bounded retry → stop → visible status).
+### 10.2 Refunds (`expenseRefund`)
 
-## 12. Privacy, retention and purge controls
+The schema **requires** a `reference_transaction_id` pointing at the original entry (§2.2 fact 3). Recording flow: the operator selects the refund alert → the UI proposes original-entry candidates (existing `getHistory`, same mapped account, sensible day window, expense/transfer types) → the operator picks one or cancels. Without a reference the schema rejects the insert, so an unlinked refund cannot be recorded at all — the constraint enforces the policy.
 
-- **Data minimization**: only parsed fields are stored (amount, action, masked suffix, reference, party, times). No raw notification text, no raw delivery key (hashed UUID only), no publisher payload. Proposed refinement for v12: derive the delivery key with SHA-256 hex instead of the pilot's name-UUID (MD5-based) derivation — cheap, deterministic, and removes any theoretical false-dedup collision; the transient pilot keys need no change.
-- **Retention (proposed constants, owner may change)**: unresolved rows (`detected`, `review_required`, `duplicate`, `ignored`) expire after **30 days**; `recorded` rows are kept **90 days** as reconciliation evidence, then expire. Sweeps are bounded (`DELETE ... LIMIT 200` on the `(status, updated_at_ms)` index), run at most once per day plus one at startup while the feature is enabled.
-- **Purge**: an explicit, confirmed "Purge review history" control deletes inbox and mapping rows (global or per source) and **never** touches ledger entries. Recorded rows are not anonymized-survived; purge is total for review data.
-- **No external transmission**: no cloud, no Firestore, no analytics, no logging of notification content (preserved from the pilot).
-- **Device backup**: the per-user database file participates in standard Android backup unless excluded. Proposed decision point for the owner: add `review_inbox`/`review_account_map` to backup/data-extraction exclusion rules if review evidence should not leave the device via backup. (Requires a manifest/backup-rules change at implementation time; not done now.)
+### 10.3 Reversals (`incomeReversal`)
+
+Same mechanism with income candidates. `balanceAdjustment` remains a manual-ledger-only correction type; AT-06 never suggests it automatically.
+
+### 10.4 Own-account transfers
+
+A `transferred` alert is admitted as a non-ordinary row in `review_required` and can never be recorded as income or expense. If it genuinely moves money between two of the user's accounts, the operator records it as a `transfer` (distinct accounts required by the schema CHECK — self-transfers are physically impossible). If it is a same-account movement (e.g., a sweep), there is no correct ledger entry: the operator ignores it. Cross-source internal-transfer patterns (§7) force review of both sides.
+
+## 11. Crash recovery, retention, tombstones and purge
+
+### 11.1 Crash recovery
+
+- No intermediate state exists to recover: claim + ledger insert + link commit as one transaction (§8.2). A crash before commit leaves nothing; after commit leaves the consistent pair.
+- `SQLITE_BUSY`/locked retries use existing `runOperation` behavior; guard predicates make every retry idempotent.
+- Startup performs at most one bounded retention sweep and reloads the inbox; nothing runs in the background.
+- Channel-level failures follow §6.4 (bounded retry → stop → visible status).
+
+### 11.2 Retention (owner-approved constants)
+
+- Unresolved rows (`detected`, `review_required`, `duplicate`, `ignored`) expire after **30 days** (decision 1).
+- `recorded` rows are kept **90 days** as reconciliation evidence, then expire (decision 2). Expiring a `recorded` row **writes its tombstone in the same sweep transaction** (§11.3).
+- Sweeps are bounded (`DELETE ... LIMIT 200` on the `(status, updated_at_ms)` index), run at most once per day plus one at startup while the feature is enabled.
+
+### 11.3 Duplicate-recording guard after expiry or purge (tombstones)
+
+- **On expiry of a `recorded` row**: the sweep deletes the row and inserts `review_dedup_tombstones (source, delivery_key, recorded_ledger_id, recorded_at_ms)` atomically.
+- **TTL**: tombstones expire **120 days** after recording (90-day evidence + 30-day margin) — a proposed constant for owner confirmation, since it was not among the approved 30/90 pair.
+- **On admission**, a tombstone hit yields a `duplicate` row (`matched_id = NULL`; UI note "previously recorded — evidence expired") that cannot be auto-recorded. This closes the re-admission-after-expiry duplicate-recording hole without retaining any content.
+- **Purge semantics (proposal, owner to confirm)**: "Purge review history" deletes inbox rows and mappings; **tombstones are kept by default** because they contain no personal content (hashes and a local ledger UUID only) and protect ledger integrity. An explicit secondary option "also remove dedup guards" performs a total purge; the residual risk (a re-admitted, re-recordable alert) is then bounded by the fact that Android does not re-deliver old notifications — only a manual re-post of old content could trigger it. Purge **never** touches ledger entries; ledger totals are unchanged by any purge variant.
+
+### 11.4 Privacy and data minimization
+
+Only parsed fields are stored: amount, action, masked suffix, reference, party, times, hashed keys. No raw notification text, no raw delivery key, no publisher payload, no content logging (preserved from the pilot).
+
+## 12. Backup, encryption and origin trust
+
+### 12.1 Trusted notification origin vs verified payment settlement (owner requirement)
+
+These are different claims and the product must never conflate them:
+
+- **Trusted origin** (what the pin chain proves): the notification was posted on this device by an app whose **APK signing certificate** SHA-256 equals an owner-supplied verified digest, attributed by the system to the qualified package, with `opPkg` agreement on API 29+ (§2.2 fact 9). With empty pins, nothing is trusted (fail closed).
+- **Verified settlement** (what the pin chain does **not** prove): that money actually moved and stayed moved. A genuine publisher notification can describe a pending, reversed, or failed payment; publisher templates change; a pinned origin vouches for the messenger, not the clearing. Settlement truth lives in the issuer's statement/ledger.
+- **Product consequences**: inbox wording says "Detected — not verified as settled"; the operator's confirmation is a bookkeeping act, not a verification act; parser exclusions reduce noise but are never presented as settlement proof.
+
+### 12.2 Verified local protection state
+
+No application-level encryption exists (plain `sqflite`, no key, no plugin — §2.2 fact 7). Protection today: Android file-based encryption, app sandbox isolation, per-user database files. This is documented, **not** improved by AT-06. Adding SQLCipher-class encryption is a separate owner decision (new native dependency; would also change backup/restore behavior).
+
+### 12.3 Backup exclusion feasibility (owner decision 3 — the technical finding)
+
+**Finding: Android backup rules are file/path-based only (`fullBackupContent` / `dataExtractionRules` exclude whole files or domains). Excluding individual tables inside the shared per-user SQLite file is not technically feasible.** The app currently sets no backup attributes at all (§2.2 fact 8), so the whole database file participates in default auto-backup today — that is the "existing Finance backup behavior" to preserve.
+
+Two technically feasible resolutions:
+
+| | Option A — accept inclusion (recommended) | Option B — separate review database file |
+|---|---|---|
+| Design | Review tables stay in `life_saarthi_<userId>.db` | New `review_<userId>.db`; exclude that path via new `dataExtractionRules`/`fullBackupContent` XML |
+| Backup behavior | Preserved exactly (platform default, unchanged) | Finance backup unchanged; review file excluded — but requires adding manifest backup rules that do not exist today, a change surface with its own regression risk |
+| Atomic recording (§8) | Single transaction, as designed | **Breaks**: two database files = two connections; atomic cross-file recording would require ATTACH inside one connection, bypassing `DatabaseService` lifecycle/guards — a major architectural complication |
+| Privacy exposure | Review rows are minimized parsed fields + hashes, per-user, already protected by FBE; the backup carries exactly what the device holds | Review data never leaves the device via backup |
+| Complexity | None | High (custom lifecycle path, new failure modes, migration of the boundary) |
+
+**Recommendation: Option A**, given decision 3's own conditions (feasibility + preserving Finance backup behavior) and the data-minimization already in force. Option B remains available if the owner makes on-device-only review data a hard requirement; it would require re-approving the recording architecture (§8) around ATTACH. **This choice is the primary remaining input for final D12 authorization.**
+
+### 12.4 Device backup exclusion rules (if Option B is ever chosen)
+
+Would require: `android:dataExtractionRules` + `android:fullBackupContent` pointing at new XML resources excluding `databases/review_*.db`, plus verification on API 24 (min SDK, auto-backup) and API 31+ (device-transfer rules) — all device-verifiable only, adding to the physical gate.
 
 ## 13. Session isolation and financial data security
 
-- Structural isolation via per-user database files (§2); the provider is cleared on `UserSession.close()` (existing); durable rows die with the user's file on uninstall.
-- All reads/writes go through the session container and `runOperation`; closed-session rejection and in-flight drain-before-close are unchanged (AGENTS §4–5).
+- Structural isolation via per-user database files; the provider is cleared on `UserSession.close()` (existing); durable rows die with the user's file on uninstall.
+- All reads/writes go through the session container and `runOperation`; closed-session rejection and in-flight drain-before-close are unchanged (§2.2 fact 5). AGENTS §4–5 satisfied.
 - Publisher trust (fail-closed pins) is untouched by durability: a source with empty or non-matching pins can never admit rows.
-- No SQLCipher or new dependencies; the threat model remains device-level encryption plus per-user file scoping (documented, not improved).
+- No new permissions, no SMS, no network egress, no content logging.
 
 ## 14. Performance and battery impact
 
-- The listener remains system edge-triggered: no polling, no timers while intake is inactive. Battery impact equals the current pilot (system-driven callbacks only).
+- The listener remains system edge-triggered: no polling, no timers while intake is inactive. Battery impact equals the current pilot.
 - Admission cost: one batched transaction per drain (≤ 64 rows) with unique-index inserts; UI reads use the status/updated index.
-- Retention sweeps are bounded and rare (§12). No periodic work exists while the feature is disabled.
+- Recording cost: one transaction per confirmed alert (claim + insert + link) — comparable to today's single `createTransaction`.
+- Retention sweeps are bounded and rare (§11.2). No periodic work exists while the feature is disabled.
 - Physical verification (battery, low-RAM listener behavior, background delivery) stays in the pending device gate — no host claim is made.
 
-## 15. Level 3 acceptance criteria (all mandatory if D12 is approved)
+## 15. Level 3 acceptance criteria (refined; all mandatory at final implementation)
 
-1. **Migration**: v11→v12 fixture proves additive creation, idempotent re-run, existing data untouched, and the full application suite green; v11→v12 upgrade from a realistic populated v11 database (accounts, transactions, tasks, sync state).
-2. **Admission idempotency**: replayed drain batches and post-restart replays create no duplicates (SQLite-backed tests).
-3. **Process restart**: inbox content survives container close/open within the same user; cross-user isolation A→B→A with durable rows present.
-4. **Atomic recording**: injected failure between ledger insert and status update leaves neither; `ledger_id` uniqueness enforced; retry no-ops.
-5. **Reconciliation**: deleting a linked ledger entry reverts the row to `review_required` with `ledger_id` NULL inside the delete transaction.
-6. **Cross-source dedup**: UPI/bank reference fixtures for match, conflict and independent-review outcomes.
-7. **Mapping**: unique-last-four guard, archived-account invalidation, removal semantics, future-admission behavior.
-8. **Classification**: refunded/reversed/transferred never auto-record; pending/failed/OTP fixtures rejected.
-9. **Retention/purge**: expiry sweeps bounded and correct; purge deletes review data only; ledger totals unchanged by purge.
-10. **Security review**: no new permissions, no SMS, no network, pins fail-closed, no content logging; fail-closed UI path exercised.
-11. **Full gates**: complete Flutter regression (Level 3), analyzer, whole-tree format, `git diff --check`, Android compile; host evidence recorded separately from physical evidence.
-12. **Physical (pending device gate)**: real delivery formats per source in order PhonePe → Google Pay India → YONO SBI, background/process-loss lifecycle, battery check — recorded in the combined Android checklist.
+**Migration and schema**
 
-## 16. Delivery plan if approved (numbered, each with D10 classification)
+1. Populated v11 fixture (built with the existing `OpenDatabaseOptions(version: 11, onCreate: ...)` pattern, seeded with accounts, income/expense/transfer/`expenseRefund` rows with `reference_transaction_id`, budgets, savings goals, cash counts, tasks and outbox state) migrates to v12: version 12, **every pre-existing row byte-identical** (full-table query comparison, as the v5 migration test does), `PRAGMA foreign_key_check` empty, account balances recomputed identically before/after (`getAccountBalancePaise`), review tables present and empty, indexes present.
+2. Idempotent re-open: a second service open runs no migration steps (guarded) and changes nothing.
+3. Migration failure: injected collision (pre-created conflicting `review_inbox`) → open throws, version stays 11, no partial tables, original data intact; after removing the collision, retry succeeds at v12 — mirroring the existing rollback test mechanism (§2.2 fact 6).
+4. Downgrade: opening a v12 file with an older version still throws; no deletion or recreation occurs (owner decision 4).
 
-1. Schema v12 additive migration + `FinanceSchema.addReviewInbox` + migration fixtures — **Level 3** (migration).
-2. Durable repository (admission, dedup, mapping, record transaction, reconcile, retention, purge) + SQLite-backed tests — **Level 3** (financial integrity).
-3. Pilot notifier migration behind the feature flag (transient default preserved) + unit/widget regression — **Level 2**.
-4. Purge/retention UI + confirmation flows + widget tests (both themes, 2×, semantics) — **Level 2**.
-5. Consolidated host gate + physical checklist additions — **Level 3**.
+**Recording integrity**
 
-No sub-step starts without explicit owner approval of D12 and the applicable checkpoint sequence.
+5. Atomicity: failure injected between claim and ledger insert leaves neither (single transaction); injected failure after ledger insert rolls back the claim too; no torn states across 100 randomized failure injections.
+6. Concurrency: two concurrent recording attempts for the same alert → exactly one ledger entry, one `recorded` row, the other a no-op "already recorded"; double-tap UI guard verified by widget test.
+7. Process death: recording committed → survives container close/open; recording interrupted (forced failure mid-transaction) → next open sees neither row; replayed drain batch creates no duplicates.
+8. Idempotency: replayed drains, restart replays, and retry-after-error all converge to one row per delivery identity (SQLite-backed tests).
 
-## 17. Open decisions for the owner
+**Deduplication and classification**
 
-1. Approve or amend the retention constants (30/90 days proposed).
-2. Decide backup exclusion for the review tables (§12).
-3. Confirm the downgrade policy (keep `onDowngrade` refusal — recommended).
-4. Confirm the SHA-256 delivery-key refinement (§12).
-5. Confirm that automatic posting without user confirmation remains permanently out of scope unless a separate decision says otherwise.
+9. Delivery-key updates dedupe; reused-key fixtures produce two independently reviewable rows with `key_reused = 1`; cross-source fixtures for exact match, conflict, and independent-review outcomes; own-account transfer pattern forces both sides to review.
+10. Tombstones: expiry sweep writes tombstone atomically with row deletion; post-tombstone admission yields `duplicate` (never recordable without re-review); tombstone TTL sweep bounded and correct.
+11. Refunds: recording without a selectable original is impossible (schema CHECK exercised); refund recorded with `reference_transaction_id` updates the original's dependent guards consistently (`_hasHistoricalDependents`).
+12. Transfers: `transferred` alerts never recordable as income/expense; self-transfer attempt rejected by the schema CHECK.
+
+**Retention, purge, privacy**
+
+13. Retention: 30/90-day expiry boundaries exact; sweeps bounded (`LIMIT 200`); purge deletes review data only; **ledger totals unchanged by purge** (asserted numerically).
+14. Minimization audit: no test or fixture may observe raw notification keys, tags, or full notification text in durable stores or logs.
+
+**Gates**
+
+15. Full application regression (Level 3), analyzer, whole-tree format, `git diff --check`, Android compile; host evidence recorded separately from physical evidence.
+16. Physical (pending device gate): real delivery formats per source in order PhonePe → Google Pay India → YONO SBI; background/process-loss lifecycle; battery; TalkBack/dark/cutout on hardware — recorded in the combined Android checklist. Sources remain UNQUALIFIED until then and until owner-supplied verified certificate digests are configured.
+
+## 16. Implementation sub-step plan (at final D12 authorization)
+
+1. **Schema v12**: `FinanceSchema.addReviewInbox` + `_onCreate`/`_onUpgrade` wiring + migration fixtures (criteria 1–4) — **Level 3** (migration).
+2. **Repository extraction**: behavior-preserving `insertInTransaction` refactor of `createTransaction` + composition tests (criterion 5 groundwork) — **Level 3** (financial integrity path; full regression required).
+3. **Durable repository**: admission, dedup, key reuse, mapping, claim-first recording transaction, re-review, derived trashed/edited states, tombstones, retention, purge (criteria 5–14) — **Level 3**.
+4. **Notifier migration behind the feature flag** (transient default preserved) + unit/widget regression — **Level 2**.
+5. **Recording UI**: confirmation flow, refund candidate selection, re-review actions, trashed/edited hints, purge/retention controls — **Level 2** (both themes, 2× text, semantics, insets per AGENTS §16).
+6. **Native delivery-key refinement**: SHA-256 derivation + replay fixtures (criterion 9) — **Level 2** host, physical pending.
+7. **Consolidated host gate + physical checklist additions** (criteria 15–16) — **Level 3**.
+
+No sub-step starts without explicit final D12 authorization. Sub-steps 1–3 are the integrity core; 4–6 are presentation/native; 7 is the gate.
+
+## 17. Remaining architectural blockers / open inputs for final D12 authorization
+
+1. **Backup resolution (§12.3)**: table-level exclusion is infeasible; owner must choose Option A (accept inclusion, recommended) or Option B (separate review DB + ATTACH re-architecture). This is the only unresolved architecture-level input.
+2. **Tombstone purge mode and TTL (§11.3)**: keep guards by default on purge (recommended) vs total purge; confirm the proposed 120-day tombstone TTL (not part of the approved 30/90 pair).
+3. **`insertInTransaction` extraction (§8.1)**: touches a Level 3 financial path; requires the full-regression sub-step (plan item 2) at implementation time — a process gate, not an open question.
+4. **Refund candidate scope (§10.2)**: proposed default = same mapped account + expense/transfer types + configurable day window (7 days proposed); owner may amend.
+5. **Standing owner-level items**: NG-132 signer blocker; step 9.24.04 physical gate; consented physical trials AT-P1–P7; owner-supplied verified publisher certificate digests. Sources remain UNQUALIFIED until then.
 
 ## 18. Related documents
 
 - [Automatic transaction detection milestone](AUTOMATIC_TRANSACTION_DETECTION.md) — AT-01–09 scope and pilot status.
-- [Decision register](DECISIONS.md) — D12 (Proposed).
+- [Decision register](DECISIONS.md) — D12 (conditionally approved architecture).
 - [Combined Android checklist](QA_ANDROID_9_24.md) — AT-P1–P7 pending physical cases.
 - [Test coverage matrix](TEST_COVERAGE_MATRIX.md) — current host coverage and gaps.
