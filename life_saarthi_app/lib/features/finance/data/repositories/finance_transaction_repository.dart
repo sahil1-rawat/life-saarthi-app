@@ -145,38 +145,52 @@ class FinanceTransactionRepository {
     _requireTransfer(draft);
     _requireLive(draft);
     return _runOperation(
-      (db) => db.transaction((txn) async {
-        final existing = await _findRow(txn, _table, draft.id);
-        if (existing != null) {
-          final saved = FinanceTransaction.fromMap(existing);
-          _requireLive(saved);
-          if (saved.isTransfer &&
-              saved.accountId == draft.accountId &&
-              saved.destinationAccountId == draft.destinationAccountId &&
-              saved.amountPaise == draft.amountPaise &&
-              saved.transactionDate.millisecondsSinceEpoch ==
-                  draft.transactionDate.millisecondsSinceEpoch &&
-              saved.note == draft.note) {
-            return saved;
-          }
-          throw const FinanceTransactionError(
-            FinanceTransactionIssue.duplicate,
-          );
-        }
-        await _requireTransferAccounts(txn, draft, checkOpeningDate: true);
-        final now = _writeTimestamp(draft, validateCompletedDate: true);
-        final values = draft.toMap()
-          ..['created_at_ms'] = now
-          ..['updated_at_ms'] = now;
-        final saved = FinanceTransaction.fromMap(values);
-        await txn.insert(
-          _table,
-          values,
-          conflictAlgorithm: ConflictAlgorithm.abort,
-        );
-        return saved;
-      }),
+      (db) => db.transaction((txn) => insertTransferInTransaction(txn, draft)),
     );
+  }
+
+  /// Insert a transfer inside the caller's transaction so a review
+  /// recording can commit atomically with linked inbox state. Contains the
+  /// former `createTransfer` transaction body verbatim: the transfer type
+  /// is pinned here (the extraction boundary validates its own contract,
+  /// matching [insertCorrectionInTransaction]), the duplicate-id guard with
+  /// identical-retry resolution, transfer-account eligibility including
+  /// the opening-date rule, and the abort-on-conflict insert.
+  /// Never opens a nested transaction (sqflite's lock is non-reentrant);
+  /// exceptions propagate to the caller's transaction, which rolls them
+  /// back.
+  Future<FinanceTransaction> insertTransferInTransaction(
+    Transaction txn,
+    FinanceTransaction draft,
+  ) async {
+    _requireTransfer(draft);
+    final existing = await _findRow(txn, _table, draft.id);
+    if (existing != null) {
+      final saved = FinanceTransaction.fromMap(existing);
+      _requireLive(saved);
+      if (saved.isTransfer &&
+          saved.accountId == draft.accountId &&
+          saved.destinationAccountId == draft.destinationAccountId &&
+          saved.amountPaise == draft.amountPaise &&
+          saved.transactionDate.millisecondsSinceEpoch ==
+              draft.transactionDate.millisecondsSinceEpoch &&
+          saved.note == draft.note) {
+        return saved;
+      }
+      throw const FinanceTransactionError(FinanceTransactionIssue.duplicate);
+    }
+    await _requireTransferAccounts(txn, draft, checkOpeningDate: true);
+    final now = _writeTimestamp(draft, validateCompletedDate: true);
+    final values = draft.toMap()
+      ..['created_at_ms'] = now
+      ..['updated_at_ms'] = now;
+    final saved = FinanceTransaction.fromMap(values);
+    await txn.insert(
+      _table,
+      values,
+      conflictAlgorithm: ConflictAlgorithm.abort,
+    );
+    return saved;
   }
 
   static void _requireTransfer(FinanceTransaction draft) {
