@@ -355,7 +355,7 @@ void main() {
   test('fresh database contains task and finance tables', () async {
     final db = await openUser('finance-a').database;
 
-    expect(await db.getVersion(), 11);
+    expect(await db.getVersion(), 12);
 
     expect(
       await tableNames(db),
@@ -768,7 +768,7 @@ void main() {
     // Opening the same user's database triggers migration.
     final migrated = await openUser('migration-user').database;
 
-    expect(await migrated.getVersion(), 11);
+    expect(await migrated.getVersion(), 12);
 
     for (final table in existingTables) {
       expect(
@@ -854,7 +854,7 @@ void main() {
     }
 
     final retried = await failedService.database;
-    expect(await retried.getVersion(), 11);
+    expect(await retried.getVersion(), 12);
     expect(await retried.query('tasks'), taskRows);
     expect(await retried.query('task_sync_outbox'), queuedRows);
     expect(await retried.query(_categories), isEmpty);
@@ -923,7 +923,7 @@ void main() {
       await inspection.close();
 
       final migrated = await upgrade.database;
-      expect(await migrated.getVersion(), 11);
+      expect(await migrated.getVersion(), 12);
       expect(await migrated.query(_transactions, orderBy: 'id'), [
         for (final row in oldRows) {...row, 'deleted_at_ms': null},
       ]);
@@ -968,7 +968,7 @@ void main() {
       await legacy.close();
 
       final reopened = await openUser('older-version-recovery').database;
-      expect(await reopened.getVersion(), 11);
+      expect(await reopened.getVersion(), 12);
       expect(await reopened.query(_transactions), original);
       expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
     },
@@ -1016,7 +1016,7 @@ void main() {
       await rollback.close();
 
       final migrated = await migration.database;
-      expect(await migrated.getVersion(), 11);
+      expect(await migrated.getVersion(), 12);
       expect(await migrated.query(FinanceSchema.budgetsTable), isEmpty);
       expect(await migrated.query(_transactions), expectedRows);
       expect(await migrated.query(_accounts), expectedAccounts);
@@ -1041,7 +1041,7 @@ void main() {
       expect(await older.getVersion(), 7);
       await older.close();
       final reopened = await openUser('budget-upgrade').database;
-      expect(await reopened.getVersion(), 11);
+      expect(await reopened.getVersion(), 12);
       expect(
         (await reopened.query(FinanceSchema.budgetsTable)).single['id'],
         'dec-budget',
@@ -1120,7 +1120,7 @@ void main() {
       await stillOld.close();
 
       final migrated = await upgrade.database;
-      expect(await migrated.getVersion(), 11);
+      expect(await migrated.getVersion(), 12);
       expect(await migrated.rawQuery('PRAGMA foreign_key_check'), isEmpty);
       for (final entry in tracked.entries) {
         expect(await migrated.query(entry.key), entry.value);
@@ -1181,7 +1181,7 @@ void main() {
       expect(await older.getVersion(), 8);
       await older.close();
       final reopened = await openUser('goals-upgrade').database;
-      expect(await reopened.getVersion(), 11);
+      expect(await reopened.getVersion(), 12);
       expect(await reopened.query(FinanceSchema.savingsEventsTable), [event]);
       expect(await reopened.query(_transactions), tracked[_transactions]);
       expect(await reopened.rawQuery('PRAGMA foreign_key_check'), isEmpty);
@@ -1221,7 +1221,7 @@ void main() {
 
       final service = openUser('direct-v1');
       final upgraded = await service.database;
-      expect(await upgraded.getVersion(), 11);
+      expect(await upgraded.getVersion(), 12);
       expect(
         (await upgraded.query('tasks')).single,
         containsPair('created_at', createdAt),
@@ -1244,7 +1244,7 @@ void main() {
       expect(await upgraded.rawQuery('PRAGMA foreign_key_check'), isEmpty);
       await service.close();
       final reopened = await openUser('direct-v1').database;
-      expect(await reopened.getVersion(), 11);
+      expect(await reopened.getVersion(), 12);
       expect(await reopened.query('task_sync_outbox'), [outbox]);
     },
   );

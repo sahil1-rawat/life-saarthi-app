@@ -1,8 +1,17 @@
 # AT-06 durable inbox and automatic recording — architecture proposal (refined)
 
-**Status: CONDITIONALLY APPROVED ARCHITECTURE (decision register D12) — pending final implementation authorization. No implementation, no migration and no schema change has been performed. Schema v11 and the existing installation remain untouched. No real notification source is enabled; certificate pins remain empty (fail closed).**
+**Status: APPROVED for controlled, host-side implementation (decision register D12 — final owner decisions 2026-12-21). Sub-step 1 (additive schema v11→v12 migration and verification) is implemented and host-verified in the checkpoint series after `4e21a90`. The installed application remains v11 — no physical-install migration, no ingestion activation, no APK. Real notification sources remain disabled; certificate pins remain empty (fail closed).**
 
-Date: 2026-12-21 (refined same day per owner review) · Prerequisite baseline: accepted review-only pilot `29c38e2` + Phase A checkpoint `54d2b6c`.
+### 0.1 Final D12 owner decisions (2026-12-21)
+
+1. **Backup Option A approved**: review tables remain inside the existing per-user SQLite database, preserving single-transaction atomicity. Conditions: persist only necessary parsed fields; never persist raw notification payloads; document potential platform backup inclusion; verify actual backup and restore behavior before production release; preserve existing Finance backup behavior. Database encryption and broader local financial data protection are registered as a **separate future security task** — not implemented now.
+2. **120-day tombstone retention approved** as the initial policy: minimal deduplication guards are retained during normal inbox purge; normal inbox purge is clearly distinguished from complete privacy-data deletion; retention starts at the recording timestamp (`recorded_at_ms`) and expiry removes tombstones after 120 days; replay limitations after tombstone expiry are documented (§11.3); existing-ledger reconciliation after expiry is preserved; ledger transactions are never deleted during inbox or tombstone cleanup.
+3. **7-day refund candidate suggestion window approved** as a default suggestion, not a hard restriction: manual search and linking of older eligible transactions remains available; refund/reversal integrity constraints (required `reference_transaction_id`) are preserved.
+4. **Claim-first single SQLite transaction recording architecture approved** (§8).
+5. **Behavior-preserving `insertInTransaction` extraction approved** in its designated implementation sub-step (plan item 2, §16).
+6. **Recording remains explicitly user-confirmed.** Unattended automatic posting is not authorized.
+
+Date: 2026-12-21 (refined and finalized per owner review) · Prerequisite baseline: accepted review-only pilot `29c38e2` + Phase A checkpoint `54d2b6c` + refinement checkpoint `4e21a90`.
 
 ## 0. D12 owner decisions approved in principle (2026-12-21)
 
@@ -379,13 +388,13 @@ Would require: `android:dataExtractionRules` + `android:fullBackupContent` point
 
 No sub-step starts without explicit final D12 authorization. Sub-steps 1–3 are the integrity core; 4–6 are presentation/native; 7 is the gate.
 
-## 17. Remaining architectural blockers / open inputs for final D12 authorization
+## 17. Remaining architectural blockers / open inputs (updated after final D12 approval)
 
-1. **Backup resolution (§12.3)**: table-level exclusion is infeasible; owner must choose Option A (accept inclusion, recommended) or Option B (separate review DB + ATTACH re-architecture). This is the only unresolved architecture-level input.
-2. **Tombstone purge mode and TTL (§11.3)**: keep guards by default on purge (recommended) vs total purge; confirm the proposed 120-day tombstone TTL (not part of the approved 30/90 pair).
-3. **`insertInTransaction` extraction (§8.1)**: touches a Level 3 financial path; requires the full-regression sub-step (plan item 2) at implementation time — a process gate, not an open question.
-4. **Refund candidate scope (§10.2)**: proposed default = same mapped account + expense/transfer types + configurable day window (7 days proposed); owner may amend.
-5. **Standing owner-level items**: NG-132 signer blocker; step 9.24.04 physical gate; consented physical trials AT-P1–P7; owner-supplied verified publisher certificate digests. Sources remain UNQUALIFIED until then.
+1. ~~Backup resolution~~ **RESOLVED**: owner approved Option A (accept inclusion) with the conditions recorded in §0.1 item 1 — including verifying actual backup/restore behavior before production release (a production-gate item) and registering encryption as a separate future security task.
+2. ~~Tombstone purge mode and TTL~~ **RESOLVED**: 120-day retention approved; guards survive normal inbox purge; complete privacy-data deletion remains a distinct, explicit action; retention starts at `recorded_at_ms`.
+3. **`insertInTransaction` extraction (§8.1)**: approved in its designated sub-step; requires the full-regression sub-step at implementation time — a process gate, not an open question. Sub-step 1 is complete; sub-step 2 is next.
+4. ~~Refund candidate scope~~ **RESOLVED**: 7-day window approved as a default suggestion with manual search for older entries.
+5. **Standing owner-level items**: NG-132 signer blocker; step 9.24.04 physical gate; consented physical trials AT-P1–P7; owner-supplied verified publisher certificate digests; production-release backup/restore verification (Option A condition). Sources remain UNQUALIFIED until then.
 
 ## 18. Related documents
 

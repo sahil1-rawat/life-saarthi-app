@@ -35,7 +35,7 @@ void main() {
   test('01: operation returns its result', () async {
     final version = await service.runOperation((db) => db.getVersion());
 
-    expect(version, 11);
+    expect(version, 12);
   });
 
   test('02: closed session rejects new operations', () async {
@@ -84,7 +84,7 @@ void main() {
       release.complete();
     }
 
-    expect(await operation, 11);
+    expect(await operation, 12);
 
     await closing;
 
@@ -154,14 +154,14 @@ void main() {
     try {
       releaseA.complete();
 
-      expect(await first, 11);
+      expect(await first, 12);
 
       expect(closed, isFalse);
     } finally {
       releaseB.complete();
     }
 
-    expect(await second, 11);
+    expect(await second, 12);
 
     await closing;
 

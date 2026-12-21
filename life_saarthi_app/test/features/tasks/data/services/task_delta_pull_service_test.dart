@@ -405,7 +405,7 @@ void main() {
       }
       database = open('delta-a');
       final migrated = await database.database;
-      expect(await migrated.getVersion(), 11);
+      expect(await migrated.getVersion(), 12);
       expect(await migrated.query('tasks'), oldTasks);
       expect(await migrated.query('task_sync_metadata'), oldMetadata);
       expect(await migrated.query('task_sync_outbox'), oldQueue);

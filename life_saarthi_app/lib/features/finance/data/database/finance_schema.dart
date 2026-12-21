@@ -11,6 +11,9 @@ abstract final class FinanceSchema {
   static const String budgetsTable = 'finance_budgets';
   static const String savingsGoalsTable = 'finance_savings_goals';
   static const String savingsEventsTable = 'finance_savings_events';
+  static const String reviewInboxTable = 'review_inbox';
+  static const String reviewAccountMapTable = 'review_account_map';
+  static const String reviewDedupTombstonesTable = 'review_dedup_tombstones';
   static const String liveTransactions = 'deleted_at_ms IS NULL';
 
   static ({List<String> conditions, List<int> arguments})
@@ -178,6 +181,202 @@ PRIMARY KEY(count_id,kind,value_paise)
     upgrading: upgrading,
     subject: 'addCashCounts',
   );
+
+  // AT-06 (D12, conditionally approved architecture): review inbox
+  // structures added additively in schema version 12. No existing table,
+  // column or index is altered. Only real, pinned, qualified alerts may
+  // ever be admitted here by repository code; synthetic previews are never
+  // durable. This sub-step creates the structures only - no writer exists.
+  static const _reviewInboxSchema = {
+    reviewInboxTable:
+        '''
+      CREATE TABLE $reviewInboxTable (
+        id TEXT NOT NULL PRIMARY KEY
+          CHECK (length(trim(id)) > 0),
+
+        source TEXT NOT NULL
+          CHECK (
+            source IN (
+              'com.phonepe.app',
+              'com.google.android.apps.nbu.paisa.user',
+              'com.sbi.lotusintouch'
+            )
+          ),
+
+        action TEXT NOT NULL
+          CHECK (
+            action IN (
+              'paid',
+              'sent',
+              'received',
+              'debited',
+              'credited',
+              'refunded',
+              'reversed',
+              'transferred'
+            )
+          ),
+
+        amount_paise INTEGER NOT NULL
+          CHECK (
+            typeof(amount_paise) = 'integer'
+            AND amount_paise BETWEEN
+              1 AND ${MoneyUtils.maxAbsPaise}
+          ),
+
+        -- SHA-256 lowercase hex delivery identity; raw keys never stored.
+        delivery_key TEXT NOT NULL
+          CHECK (
+            length(delivery_key) = 64
+            AND delivery_key GLOB '*[^0-9a-f]*' = 0
+          ),
+
+        -- SHA-256 lowercase hex of the parsed event identity.
+        content_fingerprint TEXT NOT NULL
+          CHECK (
+            length(content_fingerprint) = 64
+            AND content_fingerprint GLOB '*[^0-9a-f]*' = 0
+          ),
+
+        key_reused INTEGER NOT NULL DEFAULT 0
+          CHECK (key_reused IN (0, 1)),
+
+        reference TEXT
+          CHECK (reference IS NULL OR length(trim(reference)) > 0),
+
+        suffix TEXT
+          CHECK (
+            suffix IS NULL
+            OR (
+              length(suffix) = 4
+              AND suffix GLOB '[0-9][0-9][0-9][0-9]'
+            )
+          ),
+
+        party TEXT,
+
+        posted_ms INTEGER
+          CHECK (posted_ms IS NULL OR typeof(posted_ms) = 'integer'),
+
+        event_time_ms INTEGER
+          CHECK (event_time_ms IS NULL OR typeof(event_time_ms) = 'integer'),
+
+        status TEXT NOT NULL
+          CHECK (
+            status IN (
+              'detected',
+              'review_required',
+              'duplicate',
+              'ignored',
+              'recorded'
+            )
+          ),
+
+        -- Accounts are archived, never deleted; transactions are soft
+        -- deleted, so no ON DELETE action can fire in practice.
+        account_id TEXT
+          REFERENCES $accountsTable(id),
+
+        ledger_id TEXT
+          REFERENCES $transactionsTable(id),
+
+        matched_id TEXT,
+
+        recorded_at_ms INTEGER
+          CHECK (recorded_at_ms IS NULL OR typeof(recorded_at_ms) = 'integer'),
+
+        created_at_ms INTEGER NOT NULL
+          CHECK (typeof(created_at_ms) = 'integer'),
+
+        updated_at_ms INTEGER NOT NULL
+          CHECK (typeof(updated_at_ms) = 'integer')
+      )
+    ''',
+    'idx_review_inbox_delivery':
+        '''
+      CREATE UNIQUE INDEX idx_review_inbox_delivery
+      ON $reviewInboxTable (source, delivery_key)
+    ''',
+    'idx_review_inbox_ledger':
+        '''
+      CREATE UNIQUE INDEX idx_review_inbox_ledger
+      ON $reviewInboxTable (ledger_id)
+      WHERE ledger_id IS NOT NULL
+    ''',
+    'idx_review_inbox_status':
+        '''
+      CREATE INDEX idx_review_inbox_status
+      ON $reviewInboxTable (status, updated_at_ms)
+    ''',
+    reviewAccountMapTable:
+        '''
+      CREATE TABLE $reviewAccountMapTable (
+        source TEXT NOT NULL
+          CHECK (
+            source IN (
+              'com.phonepe.app',
+              'com.google.android.apps.nbu.paisa.user',
+              'com.sbi.lotusintouch'
+            )
+          ),
+
+        suffix TEXT NOT NULL
+          CHECK (
+            length(suffix) = 4
+            AND suffix GLOB '[0-9][0-9][0-9][0-9]'
+          ),
+
+        account_id TEXT NOT NULL
+          REFERENCES $accountsTable(id) ON DELETE RESTRICT,
+
+        created_at_ms INTEGER NOT NULL
+          CHECK (typeof(created_at_ms) = 'integer'),
+
+        updated_at_ms INTEGER NOT NULL
+          CHECK (typeof(updated_at_ms) = 'integer'),
+
+        PRIMARY KEY (source, suffix)
+      )
+    ''',
+    reviewDedupTombstonesTable:
+        '''
+      CREATE TABLE $reviewDedupTombstonesTable (
+        source TEXT NOT NULL
+          CHECK (
+            source IN (
+              'com.phonepe.app',
+              'com.google.android.apps.nbu.paisa.user',
+              'com.sbi.lotusintouch'
+            )
+          ),
+
+        delivery_key TEXT NOT NULL
+          CHECK (
+            length(delivery_key) = 64
+            AND delivery_key GLOB '*[^0-9a-f]*' = 0
+          ),
+
+        recorded_ledger_id TEXT NOT NULL
+          REFERENCES $transactionsTable(id),
+
+        recorded_at_ms INTEGER NOT NULL
+          CHECK (typeof(recorded_at_ms) = 'integer'),
+
+        PRIMARY KEY (source, delivery_key)
+      )
+    ''',
+  };
+
+  static Future<void> addReviewInbox(
+    DatabaseExecutor db, {
+    bool upgrading = false,
+  }) => _addObjects(
+    db,
+    _reviewInboxSchema,
+    upgrading: upgrading,
+    subject: 'review inbox',
+  );
+
   static Future<void> _addObjects(
     DatabaseExecutor db,
     Map<String, String> definitions, {

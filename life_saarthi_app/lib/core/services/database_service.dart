@@ -13,7 +13,7 @@ class DatabaseService {
 
   Future<Database>? _databaseFuture;
   Future<void>? _closeFuture;
-  static const int _databaseVersion = 11;
+  static const int _databaseVersion = 12;
   bool _isClosed = false;
   int _activeOperations = 0;
 
@@ -131,6 +131,9 @@ class DatabaseService {
     await FinanceSchema.addSavingsGoals(db);
     await FinanceSchema.addDenominations(db);
     await FinanceSchema.addCashCounts(db);
+
+    // Version 12: AT-06 review inbox structures (additive, D12).
+    await FinanceSchema.addReviewInbox(db);
   }
 
   Future<void> _createTasksTable(Database db) async {
@@ -381,6 +384,11 @@ class DatabaseService {
     }
     if (oldVersion < 11 && newVersion >= 11) {
       await FinanceSchema.addCashCounts(db, upgrading: true);
+    }
+
+    // Version 11 -> 12: AT-06 review inbox structures (additive, D12).
+    if (oldVersion < 12 && newVersion >= 12) {
+      await FinanceSchema.addReviewInbox(db, upgrading: true);
     }
   }
 }
