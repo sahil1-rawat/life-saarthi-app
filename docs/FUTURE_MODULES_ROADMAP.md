@@ -2,7 +2,7 @@
 
 **2026-12-18 · Planning only · FM-01–15 proposed.** [Product register](PRODUCT_ROADMAP_2027.md) · [Project roadmap](ROADMAP.md) · [Decision register](DECISIONS.md) · [Android gate](QA_ANDROID_9_24.md)
 
-The owner approved the permanent 145-item roadmap and coordinated light/dark direction. Implementation authorization covers only the first slice (Home cleanup and shortcuts NG-017/023a, Finance empty and archive states NG-081/086, task cards and details NG-033/051, related reusable components, NG-131/132 verification). Remaining 9.24.04 Android cases move to that combined release gate. Keep 9.24.04 open, retain all defect evidence, and record no physical passes. Cash UI stays deferred. The subsequent FM planning request leaves the slice first in queue, with no source edits started.
+The owner approved the permanent 145-item roadmap and coordinated light/dark direction. Implementation authorization covers only the first slice (Home cleanup and shortcuts NG-017/023a, Finance empty and archive states NG-081/086, task cards and details NG-033/051, related reusable components, NG-131/132 verification). Remaining 9.24.04 Android cases move to that combined release gate. Keep 9.24.04 open, retain all defect evidence, and record no physical passes. Cash UI stays deferred. Home, Finance and Tasks presentation changes are host-checkpointed. Combined QA is open.
 
 The FM identifiers expand existing proposals. They never renumber NG, M or 9.x work. For each FM entry, **.1** identifies the MVP and **.2** the advanced scope. FM-04 uses **.A**, **.B** and **.C** instead. Numbers are permanent, independent of delivery order. An accepted roadmap would authorize sequencing only.
 

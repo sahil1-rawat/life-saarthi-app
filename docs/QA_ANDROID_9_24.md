@@ -2,7 +2,28 @@
 
 Physical retesting is pending, with PF-13 and PF-14 deferred. Record the device and Android version, build identity, navigation mode, and each result as Pass, Fail, Skipped, or Pending. Use disposable QA accounts and an authorized isolated authentication setup. Screenshots and checks from the SDK 36 emulator are host evidence.
 
-## Physical QA candidate
+## Combined NG-131/132 and 9.24.04 physical checklist
+
+Candidate source is local checkpoint 5ec4a20. Physical verification is pending. Use the verified APK identity recorded below before beginning. Record device model, Android version, navigation mode, theme, text scale and a result for each case. Use sanitized QA evidence.
+
+### Local QA APK
+
+- Path: life_saarthi_app/build/qa-ng-5ec4a20/app-release.apk
+- SHA-256: BA0AF33988D76EDBFEDCACBDEE0FA4BB51C52926B8F434F854F377F91FA3B579 (61,712,385 bytes)
+- Package: com.lifesaarthi.app, version 1.0.0+1, min SDK 24, target SDK 36.
+- Signer SHA-256: b7d590875ffbc742822cccc5ec921f49f311b4beabcb69859ab2d0db33a1e049. APK v2 verified. 16 KiB native-library alignment check passed.
+
+The signer differs from the recorded c3ab6e9 signer. Compare the installed certificate before any installation. If different, preserve the existing installation and data. A separate compatible QA device can cover fresh-install cases; upgrade-continuity cases require a compatible signed candidate and remain pending.
+
+| Cases | Exercise on this candidate | Acceptance |
+|---|---|---|
+| NG-017/023a | Open Home at narrow width and 2× text, then tap Task and Open Finance, return and switch tabs. | Greeting and date remain readable; shlok heading wraps. Both shortcuts reach their intended destinations once. |
+| NG-081/086 | Switch periods/accounts with empty, balanced and populated activity. Inspect archived accounts and categories, restore one and exercise an existing name conflict. | Filter guidance matches the selected scope, zero-net activity remains visible, amounts and history reconcile, row labels identify the archived entity, restore outcomes are visible. |
+| NG-033/051 | With TalkBack, read a long task, toggle it, open details, edit in landscape and return. Repeat with keyboard, enlarged text and both navigation modes. | Title, status, due date, priority and description are understandable in order. Editing, completion and the task menu are reachable. |
+| Deferred 9.24.04 corrections, PF-01 through PF-12 and TC-01 through TC-19 | Run the detailed cases below, including startup, memory and rendering measurements. | Record each result against this build. Preserve previous observations under their original candidate. |
+| PF-13/14 | Carry the separate physical cash verification deferral forward. | Remain deferred until the owner authorizes those device checks. |
+
+## Historical 9.24.04 correction candidate
 
 **9.24.04 correction candidate.** The signer is for local QA only. Check installed identity and compatibility before any upgrade. Do not clear data or uninstall.
 
