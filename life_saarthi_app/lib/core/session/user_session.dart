@@ -14,6 +14,7 @@ import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repo
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_sync_controller.dart';
 import 'package:life_saarthi_app/features/auth/presentation/providers/profile_providers.dart';
 
+import '../../features/finance/presentation/providers/review_pilot.dart';
 import 'user_session_lifecycle.dart';
 
 class UserSession {
@@ -148,6 +149,9 @@ class UserSession {
   }
 
   Future<void> close() {
+    if (!_lifecycle.isClosing && container.exists(reviewPilotProvider)) {
+      container.read(reviewPilotProvider.notifier).clear();
+    }
     _lifecycle.beginClose();
     return _closeFuture ??= _close();
   }

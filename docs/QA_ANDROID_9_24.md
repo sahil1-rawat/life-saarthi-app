@@ -1,5 +1,7 @@
 # Consolidated Android QA for Steps 9.17 through 9.24
 
+The owner accepts the NG-132 signer blocker and defers physical Android QA until the compatible signing identity is available. Step 9.24.04 stays open. AT-02 through AT-05 and applicable AT-07 through AT-09 may proceed now as a local, review-only pilot. PhonePe, Google Pay India and YONO SBI remain unqualified until consented physical trials. Preserve the installation, schema v11 and manual Finance ledger. SMS, automatic posting and durable inbox storage require separate approval.
+
 Physical retesting is pending, with PF-13 and PF-14 deferred. Record the device and Android version, build identity, navigation mode, and each result as Pass, Fail, Skipped, or Pending. Use disposable QA accounts and an authorized isolated authentication setup. Screenshots and checks from the SDK 36 emulator are host evidence.
 
 ## Combined NG-131/132 and 9.24.04 physical checklist
@@ -140,3 +142,17 @@ For an upgrade, use an existing disposable installation with the same signer and
 | [Deferred 9.15 startup and memory measurements](ROADMAP.md#future-application-performance-audit) | TC-17, TC-18 and TC-19 |
 
 Host fixtures verify concurrency, stale writes, dependent historical rows, rollback, rejected legacy future-date restoration, post-commit read recovery and exact migration references. The previous 9.15 and 9.16 APK device checksum outcomes remain unverified. Enter device results here before closing 9.24.04.
+
+## Automatic tracking pilot — physical cases pending (2026-12-21)
+
+The review-only pilot (AT-02–05/07–09) is host-verified only; see the [pilot status](AUTOMATIC_TRANSACTION_DETECTION.md#pilot-implementation-status--2026-12-21-host-verified). No pilot APK exists yet — device builds require the compatible QA signing identity (NG-132 blocker) first. Record device model, Android version, navigation mode, theme, text scale and each result below against the eventual registered candidate. Never carry results forward to another build.
+
+| Case | Exercise | Acceptance |
+|---|---|---|
+| AT-P1 Consent and access | Open Finance tools → Automatic tracking before granting access. Attempt activation without consent, then grant via Settings, then revoke in Settings and resume the app. | No Settings launch before disclosure; activation blocked without consent; after revocation the pilot stops and intake is impossible; sign-out clears the inbox. |
+| AT-P2 Source filtering | With detection active for one source, post notifications from a non-allowlisted app and from the selected source. Force a redacted (Android 15+) and an ongoing/group notification. | Only the selected source's qualified templates enter the inbox; everything else is dropped unread; redacted/ongoing items never appear. |
+| AT-P3 Parsing on device | Receive real completed sent/received (or debited/credited) alerts for each qualified source in order: PhonePe, Google Pay India, YONO SBI. Capture sanitized amount/direction/masked-account/reference evidence. | Amount, direction, masked account, reference and time match the bank app; ambiguous, pending, failed, OTP or promotional alerts never enter. A source stays unqualified until its own sanitized evidence is recorded. |
+| AT-P4 Mapping and duplicates | Map an alert suffix to two different active accounts across sessions; present two identical payments and an updated notification. | Missing/ambiguous/archived mappings go to review; one mapping per masked suffix; updated notifications deduplicate; distinct equal payments stay separate. |
+| AT-P5 Review actions | Compare Finance history for a mapped alert, link a recorded entry, ignore and clear the inbox. | Comparison is read-only; recorded requires account + selected entry; clearing removes all transient state; no ledger row is ever written by the pilot. |
+| AT-P6 Lifecycle | Background the app with detection active, lock the screen, restart the process, switch users A→B→A. | Intake only while the same session is live; process restart starts detached; user B never sees user A's inbox; stale callbacks cannot publish. |
+| AT-P7 Layout and accessibility | Run the pilot screen at 320px width, 2× text, both themes, TalkBack, keyboard and both navigation modes. | Controls reachable and labeled; no overflow; states readable without color; synthetic preview works without OS access. |

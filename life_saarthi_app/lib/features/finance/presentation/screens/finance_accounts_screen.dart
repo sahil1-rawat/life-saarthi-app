@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'review_pilot_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/session/user_session_lifecycle.dart';
@@ -28,7 +30,7 @@ import 'finance_reports_screen.dart';
 import 'finance_analytics_screen.dart';
 import 'finance_savings_goals_screen.dart';
 
-enum _FinanceTool { budgets, reports, analytics, savingsGoals, cash }
+enum _FinanceTool { budgets, reports, analytics, savingsGoals, cash, tracking }
 
 class FinanceAccountsScreen extends ConsumerStatefulWidget {
   const FinanceAccountsScreen({super.key});
@@ -90,6 +92,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => switch (tool) {
+            _FinanceTool.tracking => const ReviewPilotScreen(),
             _FinanceTool.cash => const FinanceCashScreen(),
             _FinanceTool.budgets => const FinanceBudgetsScreen(),
             _FinanceTool.reports => const FinanceReportsScreen(),
@@ -530,18 +533,29 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
           tooltip: 'Finance tools',
           enabled: !_openingTool,
           onSelected: _openFinanceTool,
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: _FinanceTool.budgets, child: Text('Budgets')),
-            PopupMenuItem(value: _FinanceTool.reports, child: Text('Reports')),
-            PopupMenuItem(
+          itemBuilder: (_) => [
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+              const PopupMenuItem(
+                value: _FinanceTool.tracking,
+                child: Text('Automatic tracking'),
+              ),
+            const PopupMenuItem(
+              value: _FinanceTool.budgets,
+              child: Text('Budgets'),
+            ),
+            const PopupMenuItem(
+              value: _FinanceTool.reports,
+              child: Text('Reports'),
+            ),
+            const PopupMenuItem(
               value: _FinanceTool.analytics,
               child: Text('Analytics'),
             ),
-            PopupMenuItem(
+            const PopupMenuItem(
               value: _FinanceTool.savingsGoals,
               child: Text('Savings goals'),
             ),
-            PopupMenuItem(
+            const PopupMenuItem(
               value: _FinanceTool.cash,
               child: Text('Cash tracker'),
             ),

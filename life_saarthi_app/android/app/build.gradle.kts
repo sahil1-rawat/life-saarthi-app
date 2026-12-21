@@ -13,6 +13,8 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    buildFeatures { buildConfig = true }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -20,6 +22,13 @@ android {
 
    
     defaultConfig {
+        // Public publisher certificate digests supplied when qualifying a source.
+        // An unset digest leaves that source disabled in this build.
+        for (source in listOf("PHONEPE", "GPAY", "YONO")) {
+            val digest = providers.gradleProperty("atCert" + source).orNull.orEmpty().lowercase()
+            require(digest.isEmpty() || digest.matches(Regex("[0-9a-f]{64}")))
+            buildConfigField("String", "AT_CERT_" + source, "\"" + digest + "\"")
+        }
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.lifesaarthi.app"
         // You can update the following values to match your application needs.
