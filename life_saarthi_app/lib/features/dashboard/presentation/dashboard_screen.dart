@@ -251,15 +251,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             context,
           ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
         ),
-
-        const SizedBox(height: 12),
-
-        Text(
-          'Your day, guided simply.',
-          style: Theme.of(
-            context,
-          ).textTheme.bodyLarge?.copyWith(color: AppColors.textSecondary),
-        ),
       ],
     );
   }
@@ -484,20 +475,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
             _QuickActionButton(
               icon: Icons.account_balance_wallet_outlined,
-              label: 'Expense',
+              label: 'Open Finance',
               onTap: widget.onOpenFinance,
-            ),
-
-            _QuickActionButton(
-              icon: Icons.note_alt_outlined,
-              label: 'Note',
-              onTap: () {},
-            ),
-
-            _QuickActionButton(
-              icon: Icons.auto_awesome,
-              label: 'Ask Saarthi',
-              onTap: () {},
             ),
           ],
         ),

@@ -202,10 +202,10 @@ Future<void> _select(WidgetTester tester, String label) async {
   expect(_selected(tester), label);
 }
 
-Future<void> _expense(WidgetTester tester) async {
-  final expense = find.text('Expense');
+Future<void> _openFinance(WidgetTester tester) async {
+  final shortcut = find.text('Open Finance');
   await tester.scrollUntilVisible(
-    expense,
+    shortcut,
     220,
     scrollable: find
         .descendant(
@@ -214,10 +214,13 @@ Future<void> _expense(WidgetTester tester) async {
         )
         .first,
   );
-  await tester.ensureVisible(expense);
+  await tester.ensureVisible(shortcut);
   await tester.pumpAndSettle();
-  expect(expense.hitTestable(), findsOneWidget);
-  await tester.tap(expense);
+  expect(find.text('Note'), findsNothing);
+  expect(find.text('Ask Saarthi'), findsNothing);
+  expect(find.text('Your day, guided simply.'), findsNothing);
+  expect(shortcut.hitTestable(), findsOneWidget);
+  await tester.tap(shortcut);
   await tester.pumpAndSettle();
 }
 
@@ -546,11 +549,11 @@ void main() {
     }
   });
 
-  testWidgets('Expense selects Finance without pushing another route', (
+  testWidgets('Home shortcut selects Finance without pushing another route', (
     tester,
   ) async {
     final navigator = await _mount(tester, _container(_AccountRepository()));
-    await _expense(tester);
+    await _openFinance(tester);
     expect(_selected(tester), 'Finance');
     expect(find.byType(FinanceAccountsScreen), findsOneWidget);
     expect(navigator.currentState!.canPop(), isFalse);
@@ -634,7 +637,7 @@ void main() {
     final repository = _AccountRepository();
     final container = _container(repository);
     final navigator = await _mount(tester, container);
-    await _expense(tester);
+    await _openFinance(tester);
     await _openAdd(tester);
     final form = tester.element(find.byType(AddFinanceAccountScreen));
     expect(Navigator.of(form), same(navigator.currentState));
@@ -768,7 +771,7 @@ void main() {
         expect(bounds.bottom, lessThanOrEqualTo(552));
         expect(destination.hitTestable(), findsOneWidget);
         await _select(tester, label);
-        expect(tester.takeException(), isNull);
+        expect(tester.takeException(), isNull, reason: label);
       }
 
       await _openAdd(tester);

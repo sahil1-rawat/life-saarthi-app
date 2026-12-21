@@ -161,3 +161,5 @@ The new counts suite covers loading, empty, archived, retry, pagination, denomin
 ## Automatic transaction detection · planned coverage
 
 [AT-09 verification](AUTOMATIC_TRANSACTION_DETECTION.md) is pending. Host scope includes synthetic parser fixtures, consent and mapping UI, concurrent manual and automatic reconciliation, exact balances, SQLite rollback and session retirement. Emulator scope includes listener settings, revocation, offline restart and process death. Physical scope requires actual delivery per approved source/version and device. No AT tests executed or source certified. Keep existing 9.24.04 evidence separate.
+
+NG-017/023a host complete. Dashboard shortcut, daily Geeta heading and navigation/integration expectations updated. Home/navigation/SQLite 40 passed, analyze clean, four changed Dart files formatted. Whole-tree format deferred to combined gate. No provider, database or session changes. Next NG-081/086, D10 Level 1 for Finance copy and hierarchy.

@@ -895,9 +895,9 @@ void main() {
     (tester) async {
       await harness.mount(tester, dashboard: true);
       expect(find.byType(DashboardScreen), findsOneWidget);
-      final expense = find.text('Expense');
+      final shortcut = find.text('Open Finance');
       await tester.scrollUntilVisible(
-        expense,
+        shortcut,
         200,
         scrollable: find
             .descendant(
@@ -906,7 +906,7 @@ void main() {
             )
             .first,
       );
-      await _tap(tester, expense);
+      await _tap(tester, shortcut);
       expect(find.text('No active accounts'), findsOneWidget);
       _expectSummary(0, active: 0, archived: 0);
 

@@ -1,6 +1,6 @@
 # Automatic financial transaction detection
 
-Owner priority recorded 2026-12-21. Finish the approved Home, Finance and Tasks slice and its combined physical gate first. Automatic tracking is next in the future-module queue, ahead of 9.30-B UPI initiation and all other future modules. AT-01 desk research is complete. All delivery work awaits owner approval.
+Owner priority recorded 2026-12-21. Finish the approved Home, Finance and Tasks slice and its combined physical gate first. Automatic tracking is next in the future-module queue, ahead of 9.30-B UPI initiation and all other future modules. The owner approved AT-01 and the review-only Android pilot (AT-02 through AT-05 and applicable AT-07 through AT-09) after the approved batch and combined physical QA gate. Qualify PhonePe first, Google Pay India second and YONO SBI third through consented physical Android trials using sanitized evidence. Use synthetic fixtures and transient local review. No raw sensitive payload storage, automatic posting, SMS ingestion or migration. After pilot verification, present one consolidated AT-06 durable inbox and recording proposal.
 
 ## Feasibility and supported-source matrix
 
@@ -12,9 +12,9 @@ Google Play treats financial information as sensitive. Disclose the background a
 
 | Source | Evidence today | Eligibility decision |
 |---|---|---|
-| [YONO SBI](https://play.google.com/store/apps/details?id=com.sbi.lotusintouch), com.sbi.lotusintouch | Official bank listing only | Assess bank-app debit and credit push separately. SMS-only delivery leaves that format unsupported. |
 | [PhonePe](https://play.google.com/store/apps/details?id=com.phonepe.app), com.phonepe.app | Official UPI listing only | Assess completed sent and received alerts separately. Reject requests, rewards promotions and pending updates. |
 | [Google Pay India](https://play.google.com/store/apps/details?id=com.google.android.apps.nbu.paisa.user&gl=IN), com.google.android.apps.nbu.paisa.user | Package listing only | Assess sent and received formats and availability of account, reference and event time. A missing account requires review. |
+| [YONO SBI](https://play.google.com/store/apps/details?id=com.sbi.lotusintouch), com.sbi.lotusintouch | Official bank listing only | Assess bank-app debit and credit push separately. SMS-only delivery leaves that format unsupported. |
 | Unknown package, SMS client, email, mirrored or grouped summary | Outside scope | Drop before reading text. |
 | iOS third-party alerts | No applicable public listener identified | Manual entry. |
 
@@ -47,6 +47,6 @@ All tasks are high priority in this future track. Suggested dates assume the exi
 | AT-08 Lifecycle and security | Demonstrate background behavior, process loss, offline restart, revocation, sign-out and A→B switches; inspect storage, backup, logs and traffic for unintended retention or transmission. | 2027-03-05 |
 | AT-09 Verification | Run full Flutter/SQLite regression, relevant integrations, analysis, formatting and whitespace checks; test migrations if approved, concurrency, manual collisions, balance accuracy and session isolation. Record release APK identity and real bank/UPI delivery per supported device/API, app version, locale and direction, including locked/background and missed delivery. | 2027-03-12 |
 
-## Consolidated implementation approval request
+## Approved pilot scope
 
-After the existing combined gate, may we implement a **review-only Android pilot** covering AT-02–05, the corresponding AT-07 screens, AT-08 safeguards and AT-09 verification, starting with synthetic in-memory fixtures and device qualification of the three candidates? This authorizes only the disclosed Android listener access for opted-in testing. Keep the production allowlist empty pending source evidence. Persistent inbox and mappings require explicit approval of the migration design, retention and replay window. Reserve AT-06 until the owner approves the demonstrated deduplication, manual reconciliation, special-case accounting and atomic-write contract. SMS, cloud processing, payment initiation and publishing remain outside this request.
+The owner approved AT-01 and the review-only Android pilot (AT-02 through AT-05 and applicable AT-07 through AT-09) after the approved batch and combined physical QA gate. Qualify PhonePe first, Google Pay India second and YONO SBI third through consented physical Android trials using sanitized evidence. Use synthetic fixtures and transient local review. No raw sensitive payload storage, automatic posting, SMS ingestion or migration. After pilot verification, present one consolidated AT-06 durable inbox and recording proposal.

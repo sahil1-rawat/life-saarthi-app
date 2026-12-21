@@ -22,10 +22,12 @@ class DailyGeetaCard extends StatelessWidget {
               children: [
                 const Icon(Icons.auto_awesome, size: 20, color: AppColors.gold),
                 const SizedBox(width: 8),
-                Text(
-                  'आज का सार',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                Flexible(
+                  child: Text(
+                    'आज का सार',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
