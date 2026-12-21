@@ -157,3 +157,7 @@ The new counts suite covers loading, empty, archived, retry, pagination, denomin
 - 9.24.04 D · L2 related presentation audit. Confirmed stale profile/task validation and blocked Categories Refresh. Use field-local revalidation on existing errors and a bounded category status area. No changes to credentials, session lifecycle, repositories or v11. Host qa-d 275 passed, qa-d2 43 passed after brace cleanup and repeat dismissal coverage. Changed Dart formatted, analysis clean. Physical pending. Next Level 3 release verification.
 
 - 9.24.04 · 2026-12-18 · D10 Level 3 release candidate c3ab6e9bb176761280d61d8f31df18be1424fd21. Full Flutter 811 passed including SQLite integration. Targeted reconciliation 1, benchmark 3, Firestore emulator 28 and Python 2 passed. Analysis clean, lib/test format verification 259 files unchanged, Git whitespace clean. Local QA only. Owner Android retesting pending using QA_ANDROID_9_24.md. PF-13/14 physical checks deferred.
+
+## Automatic transaction detection · planned coverage
+
+[AT-09 verification](AUTOMATIC_TRANSACTION_DETECTION.md) is pending. Host scope includes synthetic parser fixtures, consent and mapping UI, concurrent manual and automatic reconciliation, exact balances, SQLite rollback and session retirement. Emulator scope includes listener settings, revocation, offline restart and process death. Physical scope requires actual delivery per approved source/version and device. No AT tests executed or source certified. Keep existing 9.24.04 evidence separate.

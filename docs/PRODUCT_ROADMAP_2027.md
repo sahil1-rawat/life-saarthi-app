@@ -4,7 +4,7 @@
 
 [Future module roadmap](FUTURE_MODULES_ROADMAP.md) expands the register without renumbering it. The owner approved the permanent 145-item roadmap and coordinated light/dark direction. Implementation authorization covers only the first slice (Home cleanup and shortcuts NG-017/023a, Finance empty and archive states NG-081/086, task cards and details NG-033/051, related reusable components, NG-131/132 verification). Remaining 9.24.04 Android cases move to that combined release gate. Keep 9.24.04 open, retain all defect evidence, and record no physical passes. Cash UI stays deferred. The subsequent FM planning request leaves the slice first in queue, with no source edits started.
 
-**Owner priority · 2026-12-18.** [9.30-B UPI feasibility and architecture](UPI_MILESTONE_9_30_B.md) (FM-04 / NG-145) is the highest-priority future module. First finish the authorized Home, Finance and Tasks slice and its combined physical gate, including the deferred 9.24.04 cases. Keep 9.24.04 open pending evidence. Then conduct formal UPI feasibility before any other new major module. Only the planning priority changed. Payment implementation, integrations, permissions, spending and schema changes remain unapproved. The original NG-145 Deferred classification below records the baseline. Feasibility is now prioritized and implementation remains deferred.
+**Owner priority · 2026-12-21.** Complete the approved Home, Finance and Tasks slice and combined physical gate, including outstanding 9.24.04 cases. [Automatic financial transaction detection, AT-01–09](AUTOMATIC_TRANSACTION_DETECTION.md) takes first priority after that gate, followed by 9.30-B UPI feasibility and the other future modules. AT-01 desk research is complete. Implementation, notification access, migration beyond v11 and automatic ledger posting await approval.
 
 ## Evidence and scope at original planning
 
@@ -259,7 +259,7 @@ Effort in developer days — S 0.25–0.5, M 1–2, L 3–5, X 6–10, XL 11–2
 
 ### Future modules • evaluation only
 
-NG-145 is first for post-gate investigation. See [9.30-B](UPI_MILESTONE_9_30_B.md) before using the original register order.
+NG-145 follows automatic financial transaction detection. See [9.30-B](UPI_MILESTONE_9_30_B.md) before using the original register order.
 
 | ID | Purpose | Status | Priority | D10 | Effort | Dependencies | Acceptance |
 |---|---|---|---|---|---|---|---|

@@ -1171,6 +1171,10 @@ The owner approved the permanent 145-item roadmap and coordinated light/dark dir
 
 ## 9.30-B · UPI priority revision
 
-**Owner priority · 2026-12-18.** [9.30-B UPI feasibility and architecture](UPI_MILESTONE_9_30_B.md) (FM-04 / NG-145) is the highest-priority future module. First finish the authorized Home, Finance and Tasks slice and its combined physical gate, including the deferred 9.24.04 cases. Keep 9.24.04 open pending evidence. Then conduct formal UPI feasibility before any other new major module. Only the planning priority changed. Payment implementation, integrations, permissions, spending and schema changes remain unapproved.
+**Historical priority · superseded 2026-12-21.** [9.30-B UPI feasibility and architecture](UPI_MILESTONE_9_30_B.md) (FM-04 / NG-145) is the highest-priority future module. First finish the authorized Home, Finance and Tasks slice and its combined physical gate, including the deferred 9.24.04 cases. Keep 9.24.04 open pending evidence. Then conduct formal UPI feasibility before any other new major module. Only the planning priority changed. Payment implementation, integrations, permissions, spending and schema changes remain unapproved.
 
 The existing 9.30-B learning checklist maps to the dedicated twenty-item planning register. Keep external initiation, user-approved ledger reconciliation, direct payment processing and automatic bank feeds distinct. No verified status from a launch or client return. No PIN handling, automatic posting or new Finance sync. The existing v11 contract stands. Desk review from dede436 covers NPCI, RBI, banks, mobile platforms and payment-provider documentation. No live tests or application changes.
+
+## Automatic transaction detection · 2026-12-21
+
+**Owner priority · 2026-12-21.** Complete the approved Home, Finance and Tasks slice and combined physical gate, including outstanding 9.24.04 cases. [Automatic financial transaction detection, AT-01–09](AUTOMATIC_TRANSACTION_DETECTION.md) takes first priority after that gate, followed by 9.30-B UPI feasibility and the other future modules. AT-01 desk research is complete. Implementation, notification access, migration beyond v11 and automatic ledger posting await approval.

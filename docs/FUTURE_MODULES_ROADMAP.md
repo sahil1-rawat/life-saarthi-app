@@ -6,14 +6,14 @@ The owner approved the permanent 145-item roadmap and coordinated light/dark dir
 
 The FM identifiers expand existing proposals. They never renumber NG, M or 9.x work. For each FM entry, **.1** identifies the MVP and **.2** the advanced scope. FM-04 uses **.A**, **.B** and **.C** instead. Numbers are permanent, independent of delivery order. An accepted roadmap would authorize sequencing only.
 
-**Owner priority · 2026-12-18.** [9.30-B UPI feasibility and architecture](UPI_MILESTONE_9_30_B.md) (FM-04 / NG-145) is the highest-priority future module. First finish the authorized Home, Finance and Tasks slice and its combined physical gate, including the deferred 9.24.04 cases. Keep 9.24.04 open pending evidence. Then conduct formal UPI feasibility before any other new major module. Only the planning priority changed. Payment implementation, integrations, permissions, spending and schema changes remain unapproved.
+**Owner priority · 2026-12-21.** Complete the approved Home, Finance and Tasks slice and combined physical gate, including outstanding 9.24.04 cases. [Automatic financial transaction detection, AT-01–09](AUTOMATIC_TRANSACTION_DETECTION.md) takes first priority after that gate, followed by 9.30-B UPI feasibility and the other future modules. AT-01 desk research is complete. Implementation, notification access, migration beyond v11 and automatic ledger posting await approval.
 
 ## What to build first, if approved later
 
 | Milestone | Order and priority | Deliverable and dependency | Exit decision |
 |---|---|---|---|
 | Current | Approved first slice, high | Complete the recorded scope and combine old and new physical cases on one verified build. | Owner records results. No FM work is part of this release. |
-| 9.30-B | FM-04, highest after current gate | [UPI role and access review](UPI_MILESTONE_9_30_B.md) ahead of FM-M1–M6. | Separate decisions on handoff, reconciliation, processing and ingestion. |
+| 9.30-B | FM-04, after automatic transaction detection | [UPI role and access review](UPI_MILESTONE_9_30_B.md) ahead of FM-M1–M6. | Separate decisions on handoff, reconciliation, processing and ingestion. |
 | FM-M1 | FM-06.1 → FM-01.1, high | Demonstrate restart-safe Focus, then habit tracking. Use existing session and task IDs. Start each through a single More entry. | Review the two local data contracts separately. Validate restart, clock changes and account switching. |
 | FM-M2 | FM-07.1 → FM-02.1, high | Compose a read-only agenda before creating events. Add plain notes once draft recovery and retention are defined. | Prove bounded reads, recovery and link isolation. |
 | FM-M3 | FM-15.1 → FM-09.1 → FM-10.1, medium | Add discovery when three destinations work, then optional spiritual and trip workflows using existing components. | Verify opt-in visibility and broken-link behavior. |
@@ -80,7 +80,7 @@ Use the session navigator, lazy route creation, Back to origin, and typed refere
 
 ### FM-04 · UPI and Finance · NG-145, 9.30-B
 
-Highest future priority. [9.30-B](UPI_MILESTONE_9_30_B.md) refines the preliminary A/B/C scope, estimates and access restrictions below. Its twenty items govern planning.
+Follows automatic transaction detection. [9.30-B](UPI_MILESTONE_9_30_B.md) refines the preliminary A/B/C scope, estimates and access restrictions below. Its twenty items govern planning.
 
 **Story and reuse.** I want a convenient way to pay and later record the correct entry exactly once. Preserve MoneyUtils, integer paise, local-date checks, historical references and existing active-account selection. External app choice does not prove which bank account funded a payment. Never collect PINs, payment credentials or SMS. Keep raw callbacks and payment details out of logs.
 
@@ -210,6 +210,6 @@ Highest future priority. [9.30-B](UPI_MILESTONE_9_30_B.md) refines the prelimina
 
 ## Consolidated owner decision
 
-The owner prioritized UPI feasibility after the approved slice and physical gate. FM-M1 through FM-M6 remain subsequent proposals. No module implementation decision is implied.
+The owner placed automatic transaction detection ahead of UPI feasibility after the approved slice and physical gate. FM-M1 through FM-M6 remain subsequent proposals. No module implementation decision is implied.
 
 Approval of this document grants no implementation, permissions, schema versions, sync changes, provider onboarding, spending, deployment or data collection. Before each selected module, group its open decisions above into one bounded design request. Require fresh platform, licensing, security and regulatory review before committing to integrations. Keep separate sign-offs for FM-04.A/B/C and private, health, notification, AI and backup boundaries.
