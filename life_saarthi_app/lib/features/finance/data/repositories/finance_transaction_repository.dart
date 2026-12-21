@@ -91,6 +91,54 @@ class FinanceTransactionRepository {
     );
   }
 
+  /// Generates the ID once. Reuse the returned draft to retry a create.
+  FinanceTransaction newRefundDraft({
+    required String accountId,
+    required String categoryId,
+    required String referenceTransactionId,
+    required int amountPaise,
+    required DateTime transactionDate,
+    String? note,
+  }) {
+    final now = _clock();
+    return FinanceTransaction(
+      id: const Uuid().v4(),
+      accountId: accountId,
+      categoryId: categoryId,
+      referenceTransactionId: referenceTransactionId,
+      type: FinanceTransactionType.expenseRefund,
+      amountPaise: amountPaise,
+      transactionDate: transactionDate,
+      createdAt: now,
+      updatedAt: now,
+      note: note,
+    );
+  }
+
+  /// Generates the ID once. Reuse the returned draft to retry a create.
+  FinanceTransaction newReversalDraft({
+    required String accountId,
+    required String categoryId,
+    required String referenceTransactionId,
+    required int amountPaise,
+    required DateTime transactionDate,
+    String? note,
+  }) {
+    final now = _clock();
+    return FinanceTransaction(
+      id: const Uuid().v4(),
+      accountId: accountId,
+      categoryId: categoryId,
+      referenceTransactionId: referenceTransactionId,
+      type: FinanceTransactionType.incomeReversal,
+      amountPaise: amountPaise,
+      transactionDate: transactionDate,
+      createdAt: now,
+      updatedAt: now,
+      note: note,
+    );
+  }
+
   /// A repeated command with the same stored payload returns the committed row.
   /// The UUID belongs to the draft and is retained across uncertain retries.
   Future<FinanceTransaction> createTransfer(FinanceTransaction draft) async {
@@ -298,6 +346,154 @@ class FinanceTransactionRepository {
       conflictAlgorithm: ConflictAlgorithm.abort,
     );
     return saved;
+  }
+
+  /// Creates an expense refund against an eligible ordinary expense
+  /// original. The refund keeps the original's account and category and
+  /// may never push cumulative corrections beyond the original amount.
+  Future<FinanceTransaction> createRefund(FinanceTransaction draft) async {
+    _requireCorrectionType(FinanceTransactionType.expenseRefund, draft);
+    _requireLive(draft);
+    return _runOperation(
+      (db) =>
+          db.transaction((txn) => insertCorrectionInTransaction(txn, draft)),
+    );
+  }
+
+  /// Creates an income reversal against an eligible ordinary income
+  /// original, with the same account, category and cumulative-headroom
+  /// rules as refunds.
+  Future<FinanceTransaction> createReversal(FinanceTransaction draft) async {
+    _requireCorrectionType(FinanceTransactionType.incomeReversal, draft);
+    _requireLive(draft);
+    return _runOperation(
+      (db) =>
+          db.transaction((txn) => insertCorrectionInTransaction(txn, draft)),
+    );
+  }
+
+  /// Insert a refund or reversal inside the caller's transaction so a
+  /// recording can commit atomically with linked inbox state. Every rule
+  /// runs here, reusing the shared transaction-aware validation helpers:
+  /// the correction type is pinned, an identical retried command resolves
+  /// to the committed row (the createTransfer precedent), the original
+  /// entry must exist, be live, and be the required ordinary direction
+  /// (transfers, adjustments and other corrections are ineligible
+  /// originals — refunding a transfer stays review-only), the correction
+  /// must stay on the original's active account and category, cumulative
+  /// corrections may never exceed the original amount, and the
+  /// opening-date and future-date rules apply. Never opens a nested
+  /// transaction; exceptions propagate to the caller's transaction, which
+  /// rolls them back.
+  Future<FinanceTransaction> insertCorrectionInTransaction(
+    Transaction txn,
+    FinanceTransaction draft,
+  ) async {
+    final isRefund = draft.type == FinanceTransactionType.expenseRefund;
+    if (!isRefund && draft.type != FinanceTransactionType.incomeReversal) {
+      throw const FinanceTransactionError(
+        FinanceTransactionIssue.unsupportedType,
+      );
+    }
+    final existing = await _findRow(txn, _table, draft.id);
+    if (existing != null) {
+      final saved = FinanceTransaction.fromMap(existing);
+      _requireLive(saved);
+      if (saved.type == draft.type &&
+          saved.accountId == draft.accountId &&
+          saved.categoryId == draft.categoryId &&
+          saved.referenceTransactionId == draft.referenceTransactionId &&
+          saved.amountPaise == draft.amountPaise &&
+          saved.transactionDate.millisecondsSinceEpoch ==
+              draft.transactionDate.millisecondsSinceEpoch &&
+          saved.note == draft.note) {
+        return saved;
+      }
+      throw const FinanceTransactionError(FinanceTransactionIssue.duplicate);
+    }
+    final referenceId = draft.referenceTransactionId;
+    if (referenceId == null || referenceId == draft.id) {
+      throw const FinanceTransactionError(FinanceTransactionIssue.missing);
+    }
+    final originalRow = await _findRow(txn, _table, referenceId);
+    if (originalRow == null) {
+      throw const FinanceTransactionError(FinanceTransactionIssue.missing);
+    }
+    final original = FinanceTransaction.fromMap(originalRow);
+    if (original.isDeleted) {
+      throw const FinanceTransactionError(FinanceTransactionIssue.deleted);
+    }
+    // Direction integrity: a refund offsets an expense, a reversal
+    // offsets income. Any other original type (including another
+    // correction) is ineligible, which also makes correction chains and
+    // circular references impossible by construction.
+    final originalType = isRefund
+        ? FinanceTransactionType.expense
+        : FinanceTransactionType.income;
+    if (original.type != originalType) {
+      throw const FinanceTransactionError(
+        FinanceTransactionIssue.ineligibleOriginal,
+      );
+    }
+    if (draft.accountId != original.accountId) {
+      throw const FinanceTransactionError(
+        FinanceTransactionIssue.accountMismatch,
+      );
+    }
+    final account = await _requireActiveAccount(txn, draft.accountId);
+    if (draft.categoryId != original.categoryId) {
+      throw const FinanceTransactionError(
+        FinanceTransactionIssue.categoryTypeMismatch,
+      );
+    }
+    await _requireEligibleReferences(txn, draft, categoryType: originalType);
+    _requireOpeningDate(draft, account);
+    await _requireCorrectionHeadroom(txn, draft, original);
+    final now = _writeTimestamp(draft, validateCompletedDate: true);
+    final values = draft.toMap()
+      ..['created_at_ms'] = now
+      ..['updated_at_ms'] = now;
+    final saved = FinanceTransaction.fromMap(values);
+    await txn.insert(
+      _table,
+      values,
+      conflictAlgorithm: ConflictAlgorithm.abort,
+    );
+    return saved;
+  }
+
+  /// Cumulative refunds/reversals may never exceed the original amount.
+  /// SQLite serializes writers, so this check-then-insert stays atomic
+  /// inside the caller's transaction.
+  static Future<void> _requireCorrectionHeadroom(
+    Transaction txn,
+    FinanceTransaction draft,
+    FinanceTransaction original,
+  ) async {
+    final rows = await txn.query(
+      _table,
+      columns: ['COALESCE(SUM(amount_paise), 0) AS total_paise'],
+      where: 'reference_transaction_id = ? AND transaction_type = ?',
+      whereArgs: [original.id, draft.type.name],
+    );
+    final used = BigInt.from(rows.single['total_paise'] as int);
+    final limit = BigInt.from(original.amountPaise);
+    if (used + BigInt.from(draft.amountPaise) > limit) {
+      throw const FinanceTransactionError(
+        FinanceTransactionIssue.correctionLimitExceeded,
+      );
+    }
+  }
+
+  static void _requireCorrectionType(
+    FinanceTransactionType expected,
+    FinanceTransaction draft,
+  ) {
+    if (draft.type != expected) {
+      throw const FinanceTransactionError(
+        FinanceTransactionIssue.unsupportedType,
+      );
+    }
   }
 
   /// The draft carries the original version returned by a prior read.
@@ -813,6 +1009,7 @@ class FinanceTransactionRepository {
     Transaction txn,
     FinanceTransaction draft, {
     bool allowArchived = false,
+    FinanceTransactionType? categoryType,
   }) async {
     final account = await _requireActiveAccount(
       txn,
@@ -825,7 +1022,9 @@ class FinanceTransactionRepository {
       draft.categoryId!,
     );
     final status = evaluateOrdinaryTransactionCategory(
-      transactionType: draft.type,
+      // Corrections evaluate against the original entry's ordinary type;
+      // the default keeps every existing caller's behavior unchanged.
+      transactionType: categoryType ?? draft.type,
       allowArchived: allowArchived,
       category: categoryRow == null
           ? null

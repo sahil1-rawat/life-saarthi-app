@@ -15,6 +15,16 @@ enum FinanceTransactionIssue {
   referenced,
   balanceUnavailable,
   balanceOutOfRange,
+
+  /// The referenced original entry is not eligible for this correction
+  /// (wrong direction, or a transfer/adjustment/correction original).
+  ineligibleOriginal,
+
+  /// The correction must stay on the original entry's account.
+  accountMismatch,
+
+  /// Cumulative refunds/reversals would exceed the original amount.
+  correctionLimitExceeded,
 }
 
 class FinanceTransactionError implements Exception {
