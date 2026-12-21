@@ -15,6 +15,20 @@ Candidate source is local checkpoint 5ec4a20. Physical verification is pending. 
 
 The signer differs from the recorded c3ab6e9 signer. Compare the installed certificate before any installation. If different, preserve the existing installation and data. A separate compatible QA device can cover fresh-install cases; upgrade-continuity cases require a compatible signed candidate and remain pending.
 
+### Upgrade signer check · 2026-12-21
+
+**Blocked for data-preserving upgrade of the historical QA installation.** Source checkpoint 5ec4a20 and verification checkpoint 65b398f have identical application trees, including dependency lockfiles and Android configuration. The configured release signing report and the alternate local Android debug keystore both yielded the current candidate certificate. No matching historical QA signing identity was found in the checked Android, project or backup locations.
+
+| Certificate or artifact | Verified SHA-256 |
+|---|---|
+| Required signer, recorded for c3ab6e9 | 8f8766358fea4b1f1145d1cdeb570f134d031d1834006f1cc7b881528fb47c8a |
+| Configured signer, alternate local signer and existing candidate signer | b7d590875ffbc742822cccc5ec921f49f311b4beabcb69859ab2d0db33a1e049 |
+| Existing 5ec4a20 APK, rehashed | BA0AF33988D76EDBFEDCACBDEE0FA4BB51C52926B8F434F854F377F91FA3B579 |
+
+Android Build Tools 35.0.0 verified the existing APK v2 signature and 16 KiB alignment. The manifest identifies com.lifesaarthi.app 1.0.0 (code 1), minimum SDK 24 and target SDK 36. No rebuild, installation or device operation took place. Prior Level 3 regression remains tied to 65b398f.
+
+**Next action:** rebuild 5ec4a20 on the original QA workstation after confirming its release signing report matches the required signer above. Verify the new APK certificate, manifest, alignment and file digest; register the new digest and compare the installed package, version and signer before attempting an in-place update. Keep the existing installation and data intact.
+
 | Cases | Exercise on this candidate | Acceptance |
 |---|---|---|
 | NG-017/023a | Open Home at narrow width and 2× text, then tap Task and Open Finance, return and switch tabs. | Greeting and date remain readable; shlok heading wraps. Both shortcuts reach their intended destinations once. |
