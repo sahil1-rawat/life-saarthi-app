@@ -1,6 +1,6 @@
 # AT-06 durable inbox and automatic recording — architecture proposal (refined)
 
-**Status: APPROVED for controlled, host-side implementation (decision register D12 — final owner decisions 2026-12-21). Sub-step 1 (additive schema v11→v12 migration and verification) is implemented and host-verified in the checkpoint series after `4e21a90`. The installed application remains v11 — no physical-install migration, no ingestion activation, no APK. Real notification sources remain disabled; certificate pins remain empty (fail closed).**
+**Status: APPROVED for controlled, host-side implementation (decision register D12 — final owner decisions 2026-12-21). Sub-step 1 (additive schema v11→v12 migration and verification) and sub-step 2 (behavior-preserving `insertInTransaction` extraction + composition tests) are implemented and host-verified in the checkpoint series after `4e21a90`. The installed application remains v11 — no physical-install migration, no ingestion activation, no APK. Real notification sources remain disabled; certificate pins remain empty (fail closed).**
 
 ### 0.1 Final D12 owner decisions (2026-12-21)
 
@@ -378,8 +378,8 @@ Would require: `android:dataExtractionRules` + `android:fullBackupContent` point
 
 ## 16. Implementation sub-step plan (at final D12 authorization)
 
-1. **Schema v12**: `FinanceSchema.addReviewInbox` + `_onCreate`/`_onUpgrade` wiring + migration fixtures (criteria 1–4) — **Level 3** (migration).
-2. **Repository extraction**: behavior-preserving `insertInTransaction` refactor of `createTransaction` + composition tests (criterion 5 groundwork) — **Level 3** (financial integrity path; full regression required).
+1. **Schema v12**: `FinanceSchema.addReviewInbox` + `_onCreate`/`_onUpgrade` wiring + migration fixtures (criteria 1–4) — **Level 3** (migration). ✅ Complete, host-verified 2026-12-21 (checkpoint after `4e21a90`).
+2. **Repository extraction**: behavior-preserving `insertInTransaction` refactor of `createTransaction` + composition tests (criterion 5 groundwork) — **Level 3** (financial integrity path; full regression required). ✅ Complete, host-verified 2026-12-21 (checkpoint series; 11 composition tests; full regression 850/850).
 3. **Durable repository**: admission, dedup, key reuse, mapping, claim-first recording transaction, re-review, derived trashed/edited states, tombstones, retention, purge (criteria 5–14) — **Level 3**.
 4. **Notifier migration behind the feature flag** (transient default preserved) + unit/widget regression — **Level 2**.
 5. **Recording UI**: confirmation flow, refund candidate selection, re-review actions, trashed/edited hints, purge/retention controls — **Level 2** (both themes, 2× text, semantics, insets per AGENTS §16).
@@ -392,13 +392,14 @@ No sub-step starts without explicit final D12 authorization. Sub-steps 1–3 are
 
 1. ~~Backup resolution~~ **RESOLVED**: owner approved Option A (accept inclusion) with the conditions recorded in §0.1 item 1 — including verifying actual backup/restore behavior before production release (a production-gate item) and registering encryption as a separate future security task.
 2. ~~Tombstone purge mode and TTL~~ **RESOLVED**: 120-day retention approved; guards survive normal inbox purge; complete privacy-data deletion remains a distinct, explicit action; retention starts at `recorded_at_ms`.
-3. **`insertInTransaction` extraction (§8.1)**: approved in its designated sub-step; requires the full-regression sub-step at implementation time — a process gate, not an open question. Sub-step 1 is complete; sub-step 2 is next.
+3. ~~`insertInTransaction` extraction (§8.1)~~ **RESOLVED (sub-step 2 complete)**: the behavior-preserving extraction is implemented — `createTransaction` is a thin wrapper (same guards, same `_runOperation` + `db.transaction` structure) over the public `insertInTransaction(Transaction txn, FinanceTransaction draft)` containing the former transaction body verbatim; no nested transaction; exceptions propagate to the caller's transaction. Verified by 11 composition tests plus the untouched existing suite; full Level 3 regression 850/850.
 4. ~~Refund candidate scope~~ **RESOLVED**: 7-day window approved as a default suggestion with manual search for older entries.
-5. **Standing owner-level items**: NG-132 signer blocker; step 9.24.04 physical gate; consented physical trials AT-P1–P7; owner-supplied verified publisher certificate digests; production-release backup/restore verification (Option A condition). Sources remain UNQUALIFIED until then.
+5. **NEW (found during sub-step 2, source-verified)**: no public creation path exists for `expenseRefund`, `incomeReversal` or `balanceAdjustment` — `_requireEligibleReferences` rejects non-ordinary types (`notApplicable` → `unsupportedType`), and current tests create those rows via raw fixture inserts. §8.2 step 2 therefore needs an owner decision before sub-step 3: either extend the insertion path with type-specific validation (refund/reversal reference rules, adjustment direction rules) or add dedicated creation methods. The verbatim extraction deliberately did not change this behavior.
+6. **Standing owner-level items**: NG-132 signer blocker; step 9.24.04 physical gate; consented physical trials AT-P1–P7; owner-supplied verified publisher certificate digests; production-release backup/restore verification (Option A condition). Sources remain UNQUALIFIED until then.
 
 ## 18. Related documents
 
 - [Automatic transaction detection milestone](AUTOMATIC_TRANSACTION_DETECTION.md) — AT-01–09 scope and pilot status.
-- [Decision register](DECISIONS.md) — D12 (conditionally approved architecture).
+- [Decision register](DECISIONS.md) — D12 (approved for controlled host-side implementation).
 - [Combined Android checklist](QA_ANDROID_9_24.md) — AT-P1–P7 pending physical cases.
 - [Test coverage matrix](TEST_COVERAGE_MATRIX.md) — current host coverage and gaps.

@@ -80,7 +80,7 @@ Prefer reliable, maintainable, offline-first functionality over unnecessary comp
 ## 5. Database and data integrity
 
 - SQLite is the local source of truth.
-- The current database schema version is 9.
+- Source database schema version: 12 (AT-06 sub-step 1 checkpoint). Existing physical installation: v11. Device migration: pending an approved release.
 - Preserve existing user data during upgrades.
 - Never use destructive migrations without explicit approval.
 - Use DatabaseService.runOperation() for repository database operations.

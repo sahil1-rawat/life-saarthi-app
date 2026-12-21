@@ -266,27 +266,38 @@ class FinanceTransactionRepository {
     _requireOrdinary(draft.type);
     _requireLive(draft);
     return _runOperation(
-      (db) => db.transaction((txn) async {
-        if (await _findRow(txn, _table, draft.id) != null) {
-          throw const FinanceTransactionError(
-            FinanceTransactionIssue.duplicate,
-          );
-        }
-        final account = await _requireEligibleReferences(txn, draft);
-        _requireOpeningDate(draft, account);
-        final now = _writeTimestamp(draft, validateCompletedDate: true);
-        final values = draft.toMap()
-          ..['created_at_ms'] = now
-          ..['updated_at_ms'] = now;
-        final saved = FinanceTransaction.fromMap(values);
-        await txn.insert(
-          _table,
-          values,
-          conflictAlgorithm: ConflictAlgorithm.abort,
-        );
-        return saved;
-      }),
+      (db) => db.transaction((txn) => insertInTransaction(txn, draft)),
     );
+  }
+
+  /// Insert inside the caller's transaction so a recording can commit
+  /// atomically with linked inbox state. Every existing validation runs
+  /// here, unchanged: duplicate-id guard, account eligibility,
+  /// opening-date rule, future-date validation, paise bounds and schema
+  /// CHECK constraints. Never opens a nested transaction - sqflite's
+  /// database lock is non-reentrant - and lets exceptions propagate to
+  /// the caller's transaction, which rolls them back. Follows the
+  /// established [readLedgerBalance] precedent.
+  Future<FinanceTransaction> insertInTransaction(
+    Transaction txn,
+    FinanceTransaction draft,
+  ) async {
+    if (await _findRow(txn, _table, draft.id) != null) {
+      throw const FinanceTransactionError(FinanceTransactionIssue.duplicate);
+    }
+    final account = await _requireEligibleReferences(txn, draft);
+    _requireOpeningDate(draft, account);
+    final now = _writeTimestamp(draft, validateCompletedDate: true);
+    final values = draft.toMap()
+      ..['created_at_ms'] = now
+      ..['updated_at_ms'] = now;
+    final saved = FinanceTransaction.fromMap(values);
+    await txn.insert(
+      _table,
+      values,
+      conflictAlgorithm: ConflictAlgorithm.abort,
+    );
+    return saved;
   }
 
   /// The draft carries the original version returned by a prior read.
