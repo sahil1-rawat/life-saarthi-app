@@ -352,8 +352,9 @@ void main() {
       final progress = await budgets.getProgress(month);
       final total = progress.singleWhere((row) => row.budget.isOverall);
       final specific = progress.singleWhere((row) => !row.budget.isOverall);
+      // The default summary nets corrections event-period style (section
+      // 18), matching the correction-aware budget snapshot exactly.
       final summary = await ledger.getSummary(
-        type: FinanceTransactionType.expense,
         fromInclusive: bounds.fromInclusive,
         beforeExclusive: bounds.beforeExclusive,
       );
@@ -364,21 +365,22 @@ void main() {
     }
 
     final (all, food) = await figures();
-    expect(all.spentPaise, BigInt.from(930));
-    expect(food.spentPaise, BigInt.from(800));
-    expect(food.status, FinanceBudgetStatus.nearLimit);
+    // 930 gross expenses minus the 75-paise groceries refund.
+    expect(all.spentPaise, BigInt.from(855));
+    expect(food.spentPaise, BigInt.from(725));
+    expect(food.status, FinanceBudgetStatus.withinLimit);
     final removed = await ledger.deleteTransaction(
       extra.id,
       expectedUpdatedAt: extra.updatedAt,
     );
     final (reduced, reducedFood) = await figures();
-    expect(reduced.spentPaise, BigInt.from(929));
+    expect(reduced.spentPaise, BigInt.from(854));
     expect(reducedFood.status, FinanceBudgetStatus.withinLimit);
     await ledger.restoreTransaction(
       removed.id,
       expectedUpdatedAt: removed.updatedAt,
     );
-    expect((await figures()).$2.spentPaise, BigInt.from(800));
+    expect((await figures()).$2.spentPaise, BigInt.from(725));
     expect(await budgets.getProgress(DateTime(2027, 1)), isEmpty);
   });
 

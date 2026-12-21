@@ -498,10 +498,10 @@ void main() {
         ),
       );
 
-      // Refund, reversal and adjustment: no public creation method exists yet
-      // (recorded finding for sub-step 3); the caller-transaction pattern
-      // carries them through the schema constraints, matching the existing
-      // raw-fixture precedent in the repository tests.
+      // Refund, reversal and adjustment: raw fixtures carry them through
+      // the schema constraints inside the caller transaction (the 3A
+      // createRefund/createReversal paths are covered by their own suite;
+      // this test pins the composition pattern for all six ledger types).
       await service.runOperation(
         (db) => db.transaction((txn) async {
           await txn.insert(
@@ -560,10 +560,12 @@ void main() {
         isEmpty,
       );
 
-      // Summary rules unchanged: ordinary types only.
+      // Correction-aware summary (sub-step 3C, proposal section 18): the
+      // refund and reversal net into their event-period totals; the
+      // adjustment stays excluded (fail-closed, unchanged).
       expect(await repository.getSummary(), (
-        incomePaise: 40000,
-        expensePaise: 15000,
+        incomePaise: 32000,
+        expensePaise: 10000,
       ));
       expect(await repository.hasHistoricalDependents('c-expense'), isTrue);
       expect(await repository.hasHistoricalDependents('c-income'), isTrue);

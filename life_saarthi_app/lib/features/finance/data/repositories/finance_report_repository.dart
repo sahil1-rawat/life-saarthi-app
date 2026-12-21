@@ -143,8 +143,20 @@ class FinanceReportRepository {
                 if (incoming != outgoing) {
                   ledgerBalance += incoming ? amount : -amount;
                 }
+              // Event-period netting (proposal section 18): a refund
+              // returns money to the account and reduces the period's
+              // eligible expenses in the correction's own category; a
+              // reversal takes income back. Neither becomes ordinary
+              // income or expense, and the closing identity
+              // opening + capital + income - expense + incoming - outgoing
+              // stays consistent because both totals are netted. Balance
+              // adjustments remain unsupported (fail-closed, unchanged).
               case FinanceTransactionType.expenseRefund:
+                ledgerBalance += amount;
+                current?.reduceExpense(row['category_id'] as String, amount);
               case FinanceTransactionType.incomeReversal:
+                ledgerBalance -= amount;
+                if (current != null) current.income -= amount;
               case FinanceTransactionType.balanceAdjustment:
                 unsupported++;
                 if (current != null) current.unsupportedEntries++;
@@ -215,6 +227,20 @@ class _ReportAccumulator {
       categoryId,
       (subtotal) => subtotal + amount,
       ifAbsent: () => amount,
+    );
+  }
+
+  /// Event-period netting (proposal section 18): a refund in this period
+  /// reduces the period's eligible expenses and the category subtotal.
+  /// A subtotal may net negative when refunds exceed the period's spending
+  /// for that category; the exact figure stays visible here while budget
+  /// progress clamps at zero.
+  void reduceExpense(String categoryId, BigInt amount) {
+    expense -= amount;
+    _expenseByCategory.update(
+      categoryId,
+      (subtotal) => subtotal - amount,
+      ifAbsent: () => -amount,
     );
   }
 

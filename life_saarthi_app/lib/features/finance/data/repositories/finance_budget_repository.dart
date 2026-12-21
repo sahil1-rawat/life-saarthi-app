@@ -45,37 +45,55 @@ class FinanceBudgetRepository {
         };
         final cursor = await txn.queryCursor(
           FinanceSchema.transactionsTable,
-          columns: ['category_id', 'amount_paise'],
+          columns: ['transaction_type', 'category_id', 'amount_paise'],
           where: [
-            'transaction_type = ?',
+            'transaction_type IN (?, ?)',
             FinanceSchema.liveTransactions,
             ...dates.conditions,
           ].join(' AND '),
-          whereArgs: [FinanceTransactionType.expense.name, ...dates.arguments],
+          whereArgs: [
+            FinanceTransactionType.expense.name,
+            FinanceTransactionType.expenseRefund.name,
+            ...dates.arguments,
+          ],
           bufferSize: 128,
         );
         try {
           while (await cursor.moveNext()) {
             final row = cursor.current;
             final amount = BigInt.from(row['amount_paise'] as int);
-            if (hasOverall) overall += amount;
+            // Event-period netting (proposal section 18): refunds in the
+            // budget month reduce eligible spending; they are never income.
+            final signed =
+                row['transaction_type'] ==
+                    FinanceTransactionType.expenseRefund.name
+                ? -amount
+                : amount;
+            if (hasOverall) overall += signed;
             final category = row['category_id'] as String;
             if (expenses[category] case final subtotal?) {
-              expenses[category] = subtotal + amount;
+              expenses[category] = subtotal + signed;
             }
           }
         } finally {
           await cursor.close();
         }
-        return List.unmodifiable([
-          for (final budget in budgets)
+        // A refund larger than the month's spending zeros the consumption
+        // rather than reporting negative spending; the excess stays visible
+        // in history, reports and balances (section 18).
+        final progress = <FinanceBudgetProgress>[];
+        for (final budget in budgets) {
+          final spent = budget.isOverall
+              ? overall
+              : expenses[budget.categoryId]!;
+          progress.add(
             FinanceBudgetProgress(
               budget: budget,
-              spentPaise: budget.isOverall
-                  ? overall
-                  : expenses[budget.categoryId]!,
+              spentPaise: spent.isNegative ? BigInt.zero : spent,
             ),
-        ]);
+          );
+        }
+        return List.unmodifiable(progress);
       }),
     );
   }

@@ -19,8 +19,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 // section 17 item 5): dedicated type-specific creation paths for expense
 // refunds and income reversals. Balance adjustments remain explicit manual
 // corrections with no public creation path. Existing ordinary and transfer
-// behavior, ledger reporting and fail-closed balance semantics must be
-// preserved. Isolated host test databases only.
+// behavior and the fail-closed balance semantics for genuinely unsupported
+// states (balance adjustments) are preserved. Sub-step 3C (owner-directed
+// 2026-12-21) then made refunds/reversals correction-aware across
+// summaries, history, balances and reports with event-period semantics
+// (proposal section 18); the tests below cover both layers. Isolated host
+// test databases only.
 
 final _date = DateTime(2026, 4, 12, 12);
 final _opening = DateTime.utc(2026, 4, 12);
@@ -709,31 +713,45 @@ void main() {
     expect(await rows(), hasLength(2));
   });
 
-  test('corrections stay immutable through the existing APIs', () async {
-    final original = await createExpenseOriginal('original');
-    final refund = await repository.createRefund(
-      repository.newRefundDraft(
-        accountId: original.accountId,
-        categoryId: original.categoryId!,
-        referenceTransactionId: original.id,
-        amountPaise: 100,
-        transactionDate: _date,
-      ),
-    );
+  test(
+    'corrections cannot be edited and delete softly with a lifecycle',
+    () async {
+      final original = await createExpenseOriginal('original');
+      final refund = await repository.createRefund(
+        repository.newRefundDraft(
+          accountId: original.accountId,
+          categoryId: original.categoryId!,
+          referenceTransactionId: original.id,
+          amountPaise: 100,
+          transactionDate: _date,
+        ),
+      );
 
-    await expectLater(
-      repository.updateTransaction(refund),
-      _issue(FinanceTransactionIssue.unsupportedType),
-    );
-    await expectLater(
-      repository.deleteTransaction(
+      // Corrections stay immutable through the edit API (unchanged).
+      await expectLater(
+        repository.updateTransaction(refund),
+        _issue(FinanceTransactionIssue.unsupportedType),
+      );
+
+      // Sub-step 3C: corrections delete softly like ordinary rows. The
+      // trashed row still references the original, so the original stays
+      // protected until the correction is truly gone (fail-closed: the
+      // trashed correction remains restorable and must never orphan).
+      final trashed = await repository.deleteTransaction(
         refund.id,
         expectedUpdatedAt: refund.updatedAt,
-      ),
-      _issue(FinanceTransactionIssue.unsupportedType),
-    );
-    expect(await rows(), hasLength(2));
-  });
+      );
+      expect(trashed.isDeleted, isTrue);
+      await expectLater(
+        repository.deleteTransaction(
+          original.id,
+          expectedUpdatedAt: original.updatedAt,
+        ),
+        _issue(FinanceTransactionIssue.referenced),
+      );
+      expect(await rows(), hasLength(2));
+    },
+  );
 
   // ==========================================
   // TYPE PINNING AND ADJUSTMENT BOUNDARY
@@ -879,64 +897,62 @@ void main() {
   );
 
   // ==========================================
-  // REPORTING AND BALANCE SEMANTICS PRESERVED
+  // CORRECTION-AWARE REPORTING AND BALANCES
   // ==========================================
 
-  test('reporting and fail-closed balance semantics are preserved', () async {
-    final original = await createExpenseOriginal('original', amount: 10000);
-    await repository.createRefund(
-      repository.newRefundDraft(
-        accountId: original.accountId,
-        categoryId: original.categoryId!,
-        referenceTransactionId: original.id,
-        amountPaise: 4000,
-        transactionDate: _date,
-      ),
-    );
+  test(
+    'corrections net into summaries, history, balances and reports',
+    () async {
+      final original = await createExpenseOriginal('original', amount: 10000);
+      await repository.createRefund(
+        repository.newRefundDraft(
+          accountId: original.accountId,
+          categoryId: original.categoryId!,
+          referenceTransactionId: original.id,
+          amountPaise: 4000,
+          transactionDate: _date,
+        ),
+      );
 
-    // Summaries exclude corrections (refunds are never ordinary income
-    // and never reduce ordinary expense totals).
-    expect(await repository.getSummary(accountId: 'cash'), (
-      incomePaise: 0,
-      expensePaise: 10000,
-    ));
+      // The refund reduces the period's eligible expenses and is never
+      // ordinary income (proposal section 18 event-period semantics).
+      expect(await repository.getSummary(), (
+        incomePaise: 0,
+        expensePaise: 6000,
+      ));
 
-    // The default history API keeps excluding correction rows, and an
-    // explicit correction-type filter is rejected (existing behavior).
-    expect(
-      (await repository.getHistory(accountId: 'cash')).entries,
-      hasLength(1),
-    );
-    await expectLater(
-      repository.getHistory(type: FinanceTransactionType.expenseRefund),
-      _issue(FinanceTransactionIssue.unsupportedType),
-    );
+      // History shows both rows and supports an explicit correction-type
+      // filter (sub-step 3C supersedes the 3A exclusion behavior).
+      final history = await repository.getHistory(accountId: 'cash');
+      expect(history.entries, hasLength(2));
+      final refunds = await repository.getHistory(
+        type: FinanceTransactionType.expenseRefund,
+      );
+      expect(refunds.entries.single.type, FinanceTransactionType.expenseRefund);
 
-    // Derived balances stay fail-closed while corrections exist.
-    await expectLater(
-      repository.getAccountBalancePaise('cash'),
-      _issue(FinanceTransactionIssue.balanceUnavailable),
-    );
+      // Derived balances include the refund: 100000 - 10000 + 4000.
+      expect(await repository.getAccountBalancePaise('cash'), 94000);
 
-    // Reports count the correction as an unsupported entry and null the
-    // derived closing balance, exactly as before this sub-step.
-    final report =
-        await FinanceReportRepository(
-          databaseService: service,
-          clock: () => _now,
-        ).getReport((
-          period: FinanceReportPeriod.containing(
-            FinancePeriodKind.month,
-            _date,
-          ),
-          accountId: 'cash',
-        ));
+      // Reports count the correction as supported, so the derived closing
+      // balance stays consistent with the account balance.
+      final report =
+          await FinanceReportRepository(
+            databaseService: service,
+            clock: () => _now,
+          ).getReport((
+            period: FinanceReportPeriod.containing(
+              FinancePeriodKind.month,
+              _date,
+            ),
+            accountId: 'cash',
+          ));
 
-    expect(report.unsupportedEntries, 1);
-    expect(report.expensePaise, BigInt.from(10000));
-    expect(report.closingBalancePaise, isNull);
-    expect(report.entryCount, 2);
-  });
+      expect(report.unsupportedEntries, 0);
+      expect(report.expensePaise, BigInt.from(6000));
+      expect(report.closingBalancePaise, BigInt.from(94000));
+      expect(report.entryCount, 2);
+    },
+  );
 
   // ==========================================
   // PUBLIC PATHS UNCHANGED

@@ -75,11 +75,28 @@ class FinanceAnalyticsRepository {
         });
 
     // Budget spending uses this report's exact expense snapshot. Fetch only
-    // the saved limits, since both features use the same monthly expense scope.
+    // the saved limits, since both features use the same monthly expense
+    // scope. Refunds net into the snapshot (section 18), so a refund-heavy
+    // period can net negative; progress clamps at zero while the analytics
+    // totals keep the exact netted figures.
     final budgetLimits =
         request.accountId == null && period.kind == FinancePeriodKind.month
         ? await _budgets.getBudgets(period.firstDate)
         : null;
+    final budgetProgress = <FinanceBudgetProgress>[];
+    if (budgetLimits != null) {
+      for (final budget in budgetLimits) {
+        final spent = budget.isOverall
+            ? expense
+            : distribution[budget.categoryId] ?? BigInt.zero;
+        budgetProgress.add(
+          FinanceBudgetProgress(
+            budget: budget,
+            spentPaise: spent.isNegative ? BigInt.zero : spent,
+          ),
+        );
+      }
+    }
     return FinanceAnalytics(
       period: period,
       incomePaise: income,
@@ -87,17 +104,7 @@ class FinanceAnalyticsRepository {
       previous: previous == null ? null : reports.first,
       trend: List.unmodifiable(trend),
       spendingByCategory: List.unmodifiable(categorySpending),
-      budgets: budgetLimits == null
-          ? null
-          : List.unmodifiable([
-              for (final budget in budgetLimits)
-                FinanceBudgetProgress(
-                  budget: budget,
-                  spentPaise: budget.isOverall
-                      ? expense
-                      : distribution[budget.categoryId] ?? BigInt.zero,
-                ),
-            ]),
+      budgets: budgetLimits == null ? null : List.unmodifiable(budgetProgress),
       futureDatedEntries: futureDated,
     );
   }

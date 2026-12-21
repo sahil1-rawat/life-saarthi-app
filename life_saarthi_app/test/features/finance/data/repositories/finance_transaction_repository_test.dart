@@ -826,7 +826,7 @@ void main() {
     );
 
     test(
-      'existing transfers affect both balances and other special rows stay unavailable',
+      'transfers move both balances, corrections net event-period style, and adjustments stay unavailable',
       () async {
         final original = await repository.createTransaction(_draft('original'));
         for (final type in [
@@ -867,18 +867,36 @@ void main() {
           if (row.isTransfer) {
             expect(await repository.getAccountBalancePaise('cash'), -128);
             expect(await repository.getAccountBalancePaise('bank'), 3);
+          } else if (row.type == FinanceTransactionType.expenseRefund) {
+            // The refund returns 3 paise to the account (section 18).
+            expect(await repository.getAccountBalancePaise('cash'), -122);
+            expect(await repository.getAccountBalancePaise('bank'), 0);
+          } else if (row.type == FinanceTransactionType.incomeReversal) {
+            // The reversal takes 3 paise back (section 18).
+            expect(await repository.getAccountBalancePaise('cash'), -128);
+            expect(await repository.getAccountBalancePaise('bank'), 0);
           } else {
+            // Balance adjustments remain fail-closed (unchanged).
             await expectLater(
               repository.getAccountBalancePaise('cash'),
               _issue(FinanceTransactionIssue.balanceUnavailable),
             );
             expect(await repository.getAccountBalancePaise('bank'), 0);
           }
+          // Lookup by ID stays ordinary-only; corrections are immutable
+          // outside the delete/restore lifecycle.
           expect(await repository.getTransactionById(row.id), isNull);
-          expect(
-            (await repository.getHistory()).entries.single.id,
-            original.id,
+          final historyIds = (await repository.getHistory()).entries.map(
+            (entry) => entry.id,
           );
+          expect(historyIds, contains(original.id));
+          if (row.type == FinanceTransactionType.expenseRefund ||
+              row.type == FinanceTransactionType.incomeReversal) {
+            // Corrections are visible in the default history (section 18).
+            expect(historyIds, contains(row.id));
+          } else {
+            expect(historyIds, [original.id]);
+          }
           expect(
             await rows(),
             unorderedEquals([original.toMap(), row.toMap()]),

@@ -40,8 +40,15 @@ class FinanceTransactionRepository {
 
   static const _table = FinanceSchema.transactionsTable;
   static const _ordinaryTypes = "transaction_type IN ('income', 'expense')";
-  static const _ledgerTypes =
-      "transaction_type IN ('income', 'expense', 'transfer')";
+  // History and summaries include corrections (proposal section 18): a
+  // refund offsets eligible expenses and a reversal offsets eligible income
+  // in the correction's own event period; neither is ever ordinary income or
+  // expense. Balance adjustments stay excluded from every read path
+  // (fail-closed, unchanged).
+  static const _historyTypes =
+      "transaction_type IN ('income', 'expense', 'expenseRefund', 'incomeReversal')";
+  static const _ledgerHistoryTypes =
+      "transaction_type IN ('income', 'expense', 'transfer', 'expenseRefund', 'incomeReversal')";
   final DatabaseService _databaseService;
   final DateTime Function() _clock;
   final bool Function()? _isSessionClosing;
@@ -477,8 +484,12 @@ class FinanceTransactionRepository {
   }
 
   /// Cumulative refunds/reversals may never exceed the original amount.
-  /// SQLite serializes writers, so this check-then-insert stays atomic
-  /// inside the caller's transaction.
+  /// Only live corrections consume headroom: a trashed correction frees its
+  /// amount (otherwise a fully-used refund could never be replaced), and
+  /// restoring a correction re-checks headroom with the trashed rows
+  /// excluded, so live corrections can never exceed the original amount
+  /// across trash/restore sequences. SQLite serializes writers, so this
+  /// check-then-insert stays atomic inside the caller's transaction.
   static Future<void> _requireCorrectionHeadroom(
     Transaction txn,
     FinanceTransaction draft,
@@ -487,7 +498,9 @@ class FinanceTransactionRepository {
     final rows = await txn.query(
       _table,
       columns: ['COALESCE(SUM(amount_paise), 0) AS total_paise'],
-      where: 'reference_transaction_id = ? AND transaction_type = ?',
+      where:
+          'reference_transaction_id = ? AND transaction_type = ? '
+          'AND deleted_at_ms IS NULL',
       whereArgs: [original.id, draft.type.name],
     );
     final used = BigInt.from(rows.single['total_paise'] as int);
@@ -497,6 +510,45 @@ class FinanceTransactionRepository {
         FinanceTransactionIssue.correctionLimitExceeded,
       );
     }
+  }
+
+  /// Restoring a correction re-validates every creation rule against the
+  /// current ledger state (fail-closed): the original must still exist, be
+  /// live, and carry the required ordinary direction; account and category
+  /// eligibility follow the other restore paths (archived-tolerant); the
+  /// opening-date rule applies; and the cumulative headroom is re-checked
+  /// with trashed rows excluded, so live corrections can never exceed the
+  /// original amount across trash/restore sequences.
+  static Future<void> _requireCorrectionRestorable(
+    Transaction txn,
+    FinanceTransaction correction,
+  ) async {
+    final referenceId = correction.referenceTransactionId;
+    if (referenceId == null) {
+      throw const FinanceTransactionError(FinanceTransactionIssue.missing);
+    }
+    final originalRow = await _findRow(txn, _table, referenceId);
+    if (originalRow == null) {
+      throw const FinanceTransactionError(FinanceTransactionIssue.missing);
+    }
+    final original = FinanceTransaction.fromMap(originalRow);
+    _requireLive(original);
+    final requiredType = correction.type == FinanceTransactionType.expenseRefund
+        ? FinanceTransactionType.expense
+        : FinanceTransactionType.income;
+    if (original.type != requiredType) {
+      throw const FinanceTransactionError(
+        FinanceTransactionIssue.ineligibleOriginal,
+      );
+    }
+    final account = await _requireEligibleReferences(
+      txn,
+      correction,
+      allowArchived: true,
+      categoryType: requiredType,
+    );
+    _requireOpeningDate(correction, account);
+    await _requireCorrectionHeadroom(txn, correction, original);
   }
 
   static void _requireCorrectionType(
@@ -627,7 +679,11 @@ class FinanceTransactionRepository {
           throw const FinanceTransactionError(FinanceTransactionIssue.missing);
         }
         final original = FinanceTransaction.fromMap(row);
-        if (!original.isTransfer) _requireOrdinary(original.type);
+        // Transfers and corrections are deletable; balance adjustments
+        // remain unsupported (fail-closed, unchanged).
+        if (!original.isTransfer && !original.isReversal) {
+          _requireOrdinary(original.type);
+        }
         final version = original.updatedAt.millisecondsSinceEpoch;
         if (expectedUpdatedAt.millisecondsSinceEpoch != version) {
           throw const FinanceTransactionError(FinanceTransactionIssue.stale);
@@ -646,6 +702,8 @@ class FinanceTransactionRepository {
             checkOpeningDate: true,
             allowArchived: true,
           );
+        } else if (original.isReversal) {
+          await _requireCorrectionRestorable(txn, original);
         } else {
           final account = await _requireEligibleReferences(
             txn,
@@ -688,7 +746,9 @@ class FinanceTransactionRepository {
       final rows = await db.query(
         _table,
         where:
-            'deleted_at_ms IS NOT NULL AND $_ledgerTypes'
+            // Deleted corrections stay restorable and visible (proposal
+            // section 18); balance adjustments remain out (unchanged).
+            'deleted_at_ms IS NOT NULL AND $_ledgerHistoryTypes'
             '${after == null ? '' : ' AND deleted_at_ms <= ? AND (deleted_at_ms < ? OR id < ?)'}',
         whereArgs: after == null
             ? null
@@ -798,9 +858,10 @@ class FinanceTransactionRepository {
   }) {
     if (accountId != null) _requireNonblankId(accountId, 'accountId');
     if (categoryId != null) _requireNonblankId(categoryId, 'categoryId');
-    if (type != null &&
-        !(includeTransfers && type == FinanceTransactionType.transfer)) {
-      _requireOrdinary(type);
+    if (type != null && !_isQueryableHistoryType(type, includeTransfers)) {
+      throw const FinanceTransactionError(
+        FinanceTransactionIssue.unsupportedType,
+      );
     }
     final dates = FinanceSchema.transactionDateBounds(
       fromInclusive: fromInclusive,
@@ -814,7 +875,7 @@ class FinanceTransactionRepository {
     final conditions = [
       FinanceSchema.liveTransactions,
       if (type == null)
-        includeTransfers ? _ledgerTypes : _ordinaryTypes
+        includeTransfers ? _ledgerHistoryTypes : _historyTypes
       else
         'transaction_type = ?',
       if (accountId != null)
@@ -842,7 +903,13 @@ class FinanceTransactionRepository {
     return (conditions: conditions, arguments: arguments);
   }
 
-  /// Totals across all matching ordinary rows, independent of the page cursor.
+  /// Totals across all matching history rows, independent of the page
+  /// cursor. Corrections net in the correction's own event period (proposal
+  /// section 18): refunds reduce the period's expenses and reversals reduce
+  /// the period's income; neither becomes ordinary income or expense. A
+  /// negative net is possible when refunds or reversals exceed the period's
+  /// gross totals; the totals stay within [MoneyUtils.maxAbsPaise] in
+  /// magnitude or surface as null.
   Future<FinanceTransactionTotals> getSummary({
     String? accountId,
     String? categoryId,
@@ -874,10 +941,25 @@ class FinanceTransactionRepository {
           while (await cursor.moveNext()) {
             final row = cursor.current;
             final amount = BigInt.from(row['amount_paise'] as int);
-            if (row['transaction_type'] == 'income') {
-              income += amount;
-            } else {
-              expense += amount;
+            switch (row['transaction_type'] as String) {
+              case 'income':
+                income += amount;
+              case 'expense':
+                expense += amount;
+              // Event-period netting (proposal section 18): a refund reduces
+              // eligible expenses and a reversal reduces eligible income in
+              // the correction's own period. Neither type is ever counted as
+              // ordinary income or expense.
+              case 'expenseRefund':
+                expense -= amount;
+              case 'incomeReversal':
+                income -= amount;
+              default:
+                // The predicate set and this accumulator must stay in sync;
+                // a future type must never be silently dropped.
+                throw const FinanceTransactionError(
+                  FinanceTransactionIssue.unsupportedType,
+                );
             }
           }
         } finally {
@@ -885,8 +967,8 @@ class FinanceTransactionRepository {
         }
         final limit = BigInt.from(MoneyUtils.maxAbsPaise);
         return (
-          incomePaise: income <= limit ? income.toInt() : null,
-          expensePaise: expense <= limit ? expense.toInt() : null,
+          incomePaise: income.abs() <= limit ? income.toInt() : null,
+          expensePaise: expense.abs() <= limit ? expense.toInt() : null,
         );
       }),
     );
@@ -945,6 +1027,16 @@ class FinanceTransactionRepository {
             total -= amount;
           case 'transfer':
             total += row['incoming'] == 1 ? amount : -amount;
+          // A refund returns money to the account (the original expense
+          // already reduced it); a reversal takes income back. Both remain
+          // correction types and are never ordinary income or expense
+          // (proposal section 18).
+          case 'expenseRefund':
+            total += amount;
+          case 'incomeReversal':
+            total -= amount;
+          // Balance adjustments stay fail-closed: they remain a manual
+          // ledger state with no derived-balance semantics.
           default:
             throw const FinanceTransactionError(
               FinanceTransactionIssue.balanceUnavailable,
@@ -990,6 +1082,18 @@ class FinanceTransactionRepository {
   static bool _isOrdinary(FinanceTransactionType type) =>
       type == FinanceTransactionType.income ||
       type == FinanceTransactionType.expense;
+
+  /// History and summary queries accept the correction-aware types;
+  /// transfers only in the transfer-aware view. Balance adjustments stay
+  /// rejected (fail-closed, unchanged).
+  static bool _isQueryableHistoryType(
+    FinanceTransactionType type,
+    bool includeTransfers,
+  ) =>
+      _isOrdinary(type) ||
+      type == FinanceTransactionType.expenseRefund ||
+      type == FinanceTransactionType.incomeReversal ||
+      (includeTransfers && type == FinanceTransactionType.transfer);
 
   static void _requireOrdinary(FinanceTransactionType type) {
     if (!_isOrdinary(type)) {

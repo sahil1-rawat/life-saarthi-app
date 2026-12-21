@@ -14,6 +14,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 const _ledgerTable = FinanceSchema.transactionsTable;
 final _today = DateTime(2026, 12, 29, 12);
 
+// Finance performance benchmark at 1k / 10k / 100k rows. Since sub-step 3C
+// the seed includes realistic correction records (partial refunds against
+// live expenses and partial reversals against live income), and every
+// expected total nets corrections event-period style (proposal section 18).
+// SELECT-count and query-plan assertions pin the correction-aware query
+// shapes; accounts' correction-free behaviour is pinned by the module
+// suites (identical figures with zero correction rows).
+
 void main() {
   sqfliteFfiInit();
   sqflite.databaseFactory = databaseFactoryFfi;
@@ -31,6 +39,10 @@ void main() {
       });
       final db = await database.database;
       final expected = await _seed(db, size);
+      stdout.writeln(
+        '$size correction fixtures: refunds=${expected.refunds} '
+        'reversals=${expected.reversals}',
+      );
       final ledger = FinanceTransactionRepository(
         databaseService: database,
         clock: () => _today,
@@ -144,10 +156,8 @@ Future<void> _sample(
   );
 }
 
-Future<({int bank, int wallet, int monthExpense})> _seed(
-  Database db,
-  int size,
-) async {
+Future<({int bank, int wallet, int monthExpense, int refunds, int reversals})>
+_seed(Database db, int size) async {
   final timestamp = _today.millisecondsSinceEpoch;
   final initial = db.batch();
   for (final (id, type, amount) in [
@@ -180,8 +190,15 @@ Future<({int bank, int wallet, int monthExpense})> _seed(
   await initial.commit(noResult: true);
   final totals = {'bank': 1000000, 'wallet': 100000};
   var monthExpense = 0;
+  var refunds = 0;
+  var reversals = 0;
   for (var first = 0; first < size; first += 500) {
     final batch = db.batch();
+    // Realistic correction records (sub-step 3C): partial refunds against
+    // live ordinary expenses and partial reversals against live income
+    // originals, each dated after every ordinary row (the originals span
+    // 2026-01-01..2026-12-12; corrections land 2026-12-13..27).
+    final corrections = <(String, String, String?, int, String, int)>[];
     for (var i = first; i < size && i < first + 500; i++) {
       final date = DateTime(2026, 1, 1 + i % 345, 12);
       final source = i % 10 == 0 ? 'wallet' : 'bank';
@@ -220,6 +237,54 @@ Future<({int bank, int wallet, int monthExpense})> _seed(
       } else if (!income && date.month == 12) {
         monthExpense += amount;
       }
+      final eligible = i % 17 != 0 && i % 7 != 0;
+      if (eligible && i % 97 == 0 && i % 4 != 0) {
+        corrections.add((
+          'refund-$i',
+          source,
+          i.isEven ? 'food' : 'transport',
+          amount ~/ 2,
+          'tx-$i',
+          i,
+        ));
+      } else if (eligible && i % 97 == 31 && i % 4 == 0) {
+        corrections.add((
+          'reversal-$i',
+          source,
+          'pay',
+          amount ~/ 2,
+          'tx-$i',
+          i,
+        ));
+      }
+    }
+    for (final (id, account, category, amount, reference, i) in corrections) {
+      final isRefund = id.startsWith('refund');
+      final correctionDate = DateTime(2026, 12, 13 + (i % 15), 12);
+      batch.insert(_ledgerTable, {
+        'id': id,
+        'account_id': account,
+        'destination_account_id': null,
+        'category_id': category,
+        'reference_transaction_id': reference,
+        'transaction_type': isRefund ? 'expenseRefund' : 'incomeReversal',
+        'amount_paise': amount,
+        'transaction_date_ms': correctionDate.millisecondsSinceEpoch,
+        'note': null,
+        'created_at_ms': timestamp,
+        'updated_at_ms': timestamp,
+        'deleted_at_ms': null,
+      });
+      // Corrections net event-period style: refunds return money to the
+      // account and reduce the month's expenses; reversals take income
+      // back without touching expense totals.
+      totals[account] = totals[account]! + (isRefund ? amount : -amount);
+      if (isRefund) {
+        monthExpense -= amount;
+        refunds++;
+      } else {
+        reversals++;
+      }
     }
     await batch.commit(noResult: true);
   }
@@ -227,6 +292,8 @@ Future<({int bank, int wallet, int monthExpense})> _seed(
     bank: totals['bank']!,
     wallet: totals['wallet']!,
     monthExpense: monthExpense,
+    refunds: refunds,
+    reversals: reversals,
   );
 }
 
@@ -237,9 +304,15 @@ Future<void> _plans(Database db, int size, FinanceReportPeriod period) async {
   final queries = [
     (
       'history',
-      'SELECT * FROM $_ledgerTable WHERE $live AND transaction_type IN (?, ?, ?) '
+      'SELECT * FROM $_ledgerTable WHERE $live AND transaction_type IN (?, ?, ?, ?, ?) '
           'ORDER BY transaction_date_ms DESC, id DESC LIMIT 51',
-      <Object>['income', 'expense', 'transfer'],
+      <Object>[
+        'income',
+        'expense',
+        'transfer',
+        'expenseRefund',
+        'incomeReversal',
+      ],
     ),
     (
       'balance',
@@ -251,9 +324,10 @@ Future<void> _plans(Database db, int size, FinanceReportPeriod period) async {
     ),
     (
       'budget',
-      'SELECT category_id, amount_paise FROM $_ledgerTable WHERE transaction_type = ? '
+      'SELECT transaction_type, category_id, amount_paise FROM $_ledgerTable '
+          'WHERE transaction_type IN (?, ?) '
           'AND $live AND transaction_date_ms >= ? AND transaction_date_ms < ?',
-      <Object>['expense', start, end],
+      <Object>['expense', 'expenseRefund', start, end],
     ),
     (
       'report',

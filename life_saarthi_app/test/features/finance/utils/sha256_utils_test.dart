@@ -8,6 +8,12 @@ import 'package:life_saarthi_app/features/finance/utils/sha256_utils.dart';
 // so the pure-Dart implementation is pinned here against FIPS 180-4 /
 // widely published known-answer vectors. Determinism across calls stands in
 // for the native replay-verification protocol (§6.1) at this layer.
+// Sub-step 3C (owner-directed security review, 2026-12-21) extends the
+// pinning with multi-block padding-boundary transitions, long inputs and
+// Unicode known-answer vectors, all independently cross-verified against
+// the host .NET SHA-256 provider (Get-FileHash). Standard conformance is
+// also the native interoperability contract: a platform MessageDigest
+// ("SHA-256") over the same UTF-8 bytes must agree byte for byte.
 void main() {
   final format = RegExp(r'^[0-9a-f]{64}$');
 
@@ -100,5 +106,61 @@ void main() {
       Sha256Utils.hexOfString(message),
       isNot(Sha256Utils.hexOfString('$message ')),
     );
+  });
+
+  test('multi-block padding-boundary messages match host-verified digests', () {
+    // Transitions around the 64-byte block boundary: 119 bytes (pads to
+    // two blocks), 128 (exactly two), 1000 and 10000 (long inputs). All
+    // digests independently confirmed against the host .NET SHA-256
+    // provider (Get-FileHash) on 2026-12-21.
+    expect(
+      Sha256Utils.hexOfString('a' * 119),
+      '31eba51c313a5c08226adf18d4a359cfdfd8d2e816b13f4af952f7ea6584dcfb',
+    );
+    expect(
+      Sha256Utils.hexOfString('a' * 128),
+      '6836cf13bac400e9105071cd6af47084dfacad4e5e302c94bfed24e013afb73e',
+    );
+    expect(
+      Sha256Utils.hexOfString('a' * 1000),
+      '41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3',
+    );
+    expect(
+      Sha256Utils.hexOfString('a' * 10000),
+      '27dd1f61b867b6a0f6e9d8a41c43231de52107e53ae424de8f847b821db4b711',
+    );
+  });
+
+  test('Unicode messages match host-verified UTF-8 digests', () {
+    // The contract is byte-exact: the UTF-8 encoding of the string is
+    // hashed as-is. Confirmed against the host .NET SHA-256 provider
+    // (Get-FileHash) on 2026-12-21.
+    expect(
+      Sha256Utils.hexOfString('转账 ₹100'),
+      'febacd5ee6d612078eae381b54365c7a9028182e33e8b946902fd4d21e9752de',
+    );
+    // Precomposed U+00E9, built from code points so the exact byte
+    // sequence cannot drift with editor or file normalization.
+    final precomposed = String.fromCharCodes([0x63, 0x61, 0x66, 0x00E9]);
+    expect(
+      Sha256Utils.hexOfString(precomposed),
+      '850f7dc43910ff890f8879c0ed26fe697c93a067ad93a7d50f466a7028a9bf4e',
+    );
+  });
+
+  test('hashing is byte-exact without Unicode normalization', () {
+    // Two visually identical strings with different Unicode encodings
+    // must produce different digests: identity derivation never merges
+    // distinct byte sequences (the fail-safe direction — under-merging
+    // is recoverable, silent merging is not). Documented for the
+    // sub-step 6 native delivery-key derivation, which must agree on
+    // this contract.
+    final precomposed = String.fromCharCodes([0x63, 0x61, 0x66, 0x00E9]);
+    final decomposed = String.fromCharCodes([0x63, 0x61, 0x66, 0x0065, 0x0301]);
+    expect(
+      Sha256Utils.hexOfString(precomposed),
+      isNot(Sha256Utils.hexOfString(decomposed)),
+    );
+    expect(Sha256Utils.hexOfString(precomposed), matches(format));
   });
 }
