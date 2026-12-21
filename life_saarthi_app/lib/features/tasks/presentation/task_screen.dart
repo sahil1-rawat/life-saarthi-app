@@ -551,6 +551,7 @@ class _TaskTile extends StatelessWidget {
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
 
         leading: IconButton(
+          tooltip: task.isCompleted ? 'Mark pending' : 'Mark complete',
           onPressed: isMutating ? null : onToggle,
           icon: isMutating
               ? const SizedBox(
@@ -584,16 +585,6 @@ class _TaskTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (task.description != null && task.description!.isNotEmpty)
-                Text(
-                  task.description!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-
-              if (task.description != null && task.description!.isNotEmpty)
-                const SizedBox(height: 8),
-
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -621,6 +612,14 @@ class _TaskTile extends StatelessWidget {
                     ),
                 ],
               ),
+              if (task.description != null && task.description!.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  task.description!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ],
           ),
         ),

@@ -391,3 +391,6 @@ NG-017/023a host complete. Dashboard shortcut, daily Geeta heading and navigatio
 NG-081/086 report and archive copy implemented. Focused run 94 passed, one new zero-net fixture selected the previous period. Corrected current-period fixture; rerun pending.
 
 NG-081/086 host complete from 30f6842. Report and analytics empty guidance, zero-net notice and explicit archived row labels. Updated four Finance display files and their four test files. Focused 95/95, eight changed Dart files formatted, analysis clean. No ledger calculations, callbacks or queries changed. Device and whole-tree verification pending combined gate. Next NG-033/051 (D10 Level 1, task presentation only).
+NG-033/051 from 2e5e2a0. Prioritized due/status above description, named the completion control, marked details title as a heading. Running focused responsive/task tests, scoped formatting and static analysis; existing task storage and sync untouched.
+
+NG-033/051 host complete. Task cards put due and priority above description and label the toggle; details expose a heading and pending/completed status. Responsive test targets a reachable description after reordering. Focused 53/53, three changed Dart files formatted, analysis clean. Next NG-131/132 Level 3 major release gate; run full suite, benchmark, backend, Firestore emulator, format and APK checks serially. Device pending.

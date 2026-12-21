@@ -128,7 +128,7 @@ void main() {
           brightness: bottom == 48 ? Brightness.dark : Brightness.light,
         );
         final description = find.text('Description');
-        await tester.scrollUntilVisible(description, 160);
+        await tester.scrollUntilVisible(description.hitTestable(), 120);
         expect(description.hitTestable(), findsOneWidget);
         for (final (label, expectedStatus) in [
           ('Mark as Complete', TaskStatus.completed),
@@ -307,6 +307,11 @@ void main() {
       matching: find.text(TaskDateUtils.formatTaskDueDate(last)),
     );
     expect(tester.widget<Text>(date).maxLines, isNull);
+    final toggle = find.descendant(
+      of: lastTile,
+      matching: find.byTooltip('Mark complete'),
+    );
+    expect(toggle.hitTestable(), findsOneWidget);
     await tester.tap(lastTile);
     await tester.pumpAndSettle();
     expect(find.byType(TaskDetailsScreen), findsOneWidget);

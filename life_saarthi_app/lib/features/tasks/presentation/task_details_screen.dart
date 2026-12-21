@@ -97,13 +97,16 @@ class TaskDetailsScreen extends ConsumerWidget {
           padding: const EdgeInsets.all(20),
           children: [
             // Task title
-            Text(
-              currentTask.title,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                decoration: currentTask.isCompleted
-                    ? TextDecoration.lineThrough
-                    : null,
+            Semantics(
+              header: true,
+              child: Text(
+                currentTask.title,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  decoration: currentTask.isCompleted
+                      ? TextDecoration.lineThrough
+                      : null,
+                ),
               ),
             ),
 
@@ -117,38 +120,11 @@ class TaskDetailsScreen extends ConsumerWidget {
               children: [
                 TaskPriorityBadge(priority: currentTask.priority),
 
-                if (currentTask.isCompleted) ...[
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.check_circle, size: 18),
-                      const SizedBox(width: 4),
-                      const Flexible(child: Text('Completed')),
-                    ],
-                  ),
-                ],
+                Text(currentTask.isCompleted ? 'Completed' : 'Pending'),
               ],
             ),
 
             const SizedBox(height: 24),
-
-            // Description
-            if (currentTask.description != null &&
-                currentTask.description!.isNotEmpty) ...[
-              Text(
-                'Description',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-
-              const SizedBox(height: 8),
-
-              Text(
-                currentTask.description!,
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-
-              const SizedBox(height: 24),
-            ],
 
             // Due date
             if (currentTask.dueDate != null) ...[
@@ -176,6 +152,24 @@ class TaskDetailsScreen extends ConsumerWidget {
                     ),
                   ),
                 ],
+              ),
+
+              const SizedBox(height: 24),
+            ],
+
+            // Description
+            if (currentTask.description != null &&
+                currentTask.description!.isNotEmpty) ...[
+              Text(
+                'Description',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+
+              const SizedBox(height: 8),
+
+              Text(
+                currentTask.description!,
+                style: Theme.of(context).textTheme.bodyLarge,
               ),
 
               const SizedBox(height: 24),
