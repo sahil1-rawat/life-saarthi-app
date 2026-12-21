@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +30,11 @@ void main() {
   late List<Map<String, Object?>> batch;
   late bool granted;
   Completer<void>? drainDelay;
+  bool overflowFlag = false,
+      beginFails = false,
+      drainFails = false,
+      untrusted = false;
+  Completer<void>? previewDelay;
   final calls = <String>[];
   Map<String, Object?> fields({
     String? pkg,
@@ -53,11 +59,59 @@ void main() {
     );
   }
 
+  // scrollUntilVisible stops once the label is built and ensureVisible only
+  // aligns leading edges, so at 2x text an action can still straddle the
+  // fold. Move the scroll until the full action bounds are on-screen,
+  // assert reachability, then exercise the tap (AGENTS.md §16).
+  Future<void> tapReachable(
+    WidgetTester tester,
+    Finder target, {
+    bool tap = true,
+  }) async {
+    final height =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    for (var step = 0; step < 24; step++) {
+      if (target.evaluate().isEmpty) {
+        await tester.drag(find.byType(ListView), const Offset(0, -200));
+        await tester.pumpAndSettle();
+        continue;
+      }
+      final rect = tester.getRect(target);
+      if (rect.top >= 0 && rect.bottom <= height) break;
+      await tester.drag(
+        find.byType(ListView),
+        Offset(0, rect.bottom > height ? -100 : 100),
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(target, findsOneWidget);
+    final rect = tester.getRect(target);
+    expect(
+      rect.top,
+      greaterThanOrEqualTo(0),
+      reason: 'action must be reachable',
+    );
+    expect(
+      rect.bottom,
+      lessThanOrEqualTo(height),
+      reason: 'action must be reachable',
+    );
+    if (tap) {
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+  }
+
   setUp(() {
     calls.clear();
     granted = true;
     batch = [];
     drainDelay = null;
+    overflowFlag = false;
+    beginFails = false;
+    drainFails = false;
+    untrusted = false;
+    previewDelay = null;
     session = ProviderContainer(
       overrides: [
         financeAccountRepositoryProvider.overrideWithValue(_Accounts()),
@@ -67,14 +121,21 @@ void main() {
       calls.add(call.method);
       switch (call.method) {
         case 'status':
-          return {'trusted': true, 'granted': granted, 'connected': granted};
+          return {
+            'trusted': !untrusted,
+            'granted': granted,
+            'connected': granted,
+          };
         case 'begin':
+          if (beginFails) throw PlatformException(code: 'unavailable');
           token = call.arguments['token'] as String;
           return granted;
         case 'drain':
           await drainDelay?.future;
-          return granted ? {'alerts': batch, 'overflow': false} : null;
+          if (drainFails) throw PlatformException(code: 'unavailable');
+          return granted ? {'alerts': batch, 'overflow': overflowFlag} : null;
         case 'preview':
+          await previewDelay?.future;
           return [fields(), fields()];
         default:
           return null;
@@ -271,48 +332,320 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(calls, isNot(contains('begin')));
-      // scrollUntilVisible stops once the label is built and ensureVisible only
-      // aligns leading edges, so at 2x text an action can still straddle the
-      // fold. Move the scroll until the full action bounds are on-screen,
-      // assert reachability, then exercise the tap.
-      Future<void> tapReachable(Finder target) async {
-        final height =
-            tester.view.physicalSize.height / tester.view.devicePixelRatio;
-        for (var step = 0; step < 24; step++) {
-          if (target.evaluate().isEmpty) {
-            await tester.drag(find.byType(ListView), const Offset(0, -200));
-            await tester.pumpAndSettle();
-            continue;
-          }
-          final rect = tester.getRect(target);
-          if (rect.top >= 0 && rect.bottom <= height) break;
-          await tester.drag(
-            find.byType(ListView),
-            Offset(0, rect.bottom > height ? -100 : 100),
-          );
-          await tester.pumpAndSettle();
-        }
-        expect(target, findsOneWidget);
-        final rect = tester.getRect(target);
-        expect(
-          rect.top,
-          greaterThanOrEqualTo(0),
-          reason: 'action must be reachable',
-        );
-        expect(
-          rect.bottom,
-          lessThanOrEqualTo(height),
-          reason: 'action must be reachable',
-        );
-        await tester.tap(target);
-        await tester.pumpAndSettle();
-      }
-
-      await tapReachable(find.text('Try synthetic alerts'));
+      await tapReachable(tester, find.text('Try synthetic alerts'));
       expect(session.read(reviewPilotProvider), hasLength(1));
-      await tapReachable(find.text('Stop and clear inbox'));
+      await tapReachable(tester, find.text('Stop and clear inbox'));
       expect(session.read(reviewPilotProvider), isEmpty);
       expect(calls, isNot(contains('settings')));
+      expect(tester.takeException(), isNull);
+    },
+  );
+  test(
+    'start guards reject double activation, synthetic runs and unknown sources',
+    () async {
+      final pilot = session.read(reviewPilotProvider.notifier);
+      expect(await pilot.start(source), isTrue);
+      // A second source cannot start while one generation is active.
+      expect(await pilot.start(bank), isFalse);
+      // Preview is ignored while live intake is active.
+      await pilot.preview(bank);
+      expect(session.read(reviewPilotProvider), isEmpty);
+      pilot.stop();
+      expect(pilot.active, isFalse);
+      // Synthetic preview occupies the pilot until it is cleared.
+      await pilot.preview(source);
+      expect(session.read(reviewPilotProvider), hasLength(1));
+      expect(await pilot.start(source), isFalse);
+      // Unknown sources are rejected for both start and preview.
+      expect(await pilot.start('com.example.other'), isFalse);
+      pilot.clear();
+      await pilot.preview('com.example.other');
+      expect(session.read(reviewPilotProvider), isEmpty);
+    },
+  );
+  test(
+    'begin and drain failures stop intake instead of failing silently',
+    () async {
+      final pilot = session.read(reviewPilotProvider.notifier);
+      beginFails = true;
+      expect(await pilot.start(source), isFalse);
+      expect(pilot.active, isFalse);
+      beginFails = false;
+      expect(await pilot.start(source), isTrue);
+      drainFails = true;
+      batch = [fields()];
+      await event(token, 'available');
+      expect(pilot.active, isFalse);
+      expect(session.read(reviewPilotProvider), isEmpty);
+    },
+  );
+  test(
+    'native stopped event detaches and repeat drains never duplicate admissions',
+    () async {
+      final pilot = session.read(reviewPilotProvider.notifier);
+      expect(await pilot.start(source), isTrue);
+      batch = [fields()];
+      await event(token, 'available');
+      expect(session.read(reviewPilotProvider), hasLength(1));
+      // Re-delivering the same delivery key never duplicates an admission.
+      await event(token, 'available');
+      expect(session.read(reviewPilotProvider), hasLength(1));
+      // A native stop detaches intake; a fresh generation can start again.
+      await event(token, 'stopped');
+      expect(pilot.active, isFalse);
+      expect(await pilot.start(source), isTrue);
+    },
+  );
+  test(
+    'native overflow flag marks clipping while the batch is admitted',
+    () async {
+      final pilot = session.read(reviewPilotProvider.notifier);
+      expect(await pilot.start(source), isTrue);
+      overflowFlag = true;
+      batch = [fields(), fields(ref: '000000000002', delivery: 'k2')];
+      await event(token, 'available');
+      expect(pilot.clipped, isTrue);
+      expect(session.read(reviewPilotProvider), hasLength(2));
+      pilot.clear();
+      expect(pilot.clipped, isFalse);
+    },
+  );
+  test('inbox caps at one hundred alerts and skips the rest', () async {
+    final pilot = session.read(reviewPilotProvider.notifier);
+    expect(await pilot.start(source), isTrue);
+    batch = [
+      for (var i = 0; i < 101; i++)
+        fields(ref: i.toString().padLeft(12, '0'), delivery: 'd$i'),
+    ];
+    await event(token, 'available');
+    expect(session.read(reviewPilotProvider), hasLength(100));
+    expect(pilot.clipped, isTrue);
+    pilot.clear();
+    expect(session.read(reviewPilotProvider), isEmpty);
+  });
+  test('clearing a suffix mapping leaves later alerts unmapped', () async {
+    final pilot = session.read(reviewPilotProvider.notifier);
+    expect(await pilot.start(source), isTrue);
+    batch = [fields()];
+    await event(token, 'available');
+    final id = session.read(reviewPilotProvider).first.alert.id;
+    pilot.mapAccount(id, 'account-A', reuse: true);
+    pilot.mapAccount(id, 'account-A', reuse: false);
+    // The removed mapping must not apply to future admissions.
+    batch = [fields(ref: '000000000002', delivery: 'k2')];
+    await event(token, 'available');
+    final later = session.read(reviewPilotProvider).first;
+    expect(later.account, isNull);
+    expect(later.status, ReviewStatus.reviewRequired);
+  });
+  test('preview completing after session close publishes nothing', () async {
+    final pilot = session.read(reviewPilotProvider.notifier);
+    previewDelay = Completer<void>();
+    final pending = pilot.preview(source);
+    await Future<void>.delayed(Duration.zero);
+    session.read(userSessionLifecycleProvider).beginClose();
+    previewDelay!.complete();
+    await pending;
+    expect(session.read(reviewPilotProvider), isEmpty);
+    expect(pilot.synthetic, isFalse);
+  });
+  testWidgets(
+    'dark theme keeps pilot actions and review controls reachable at 320x550 and 2x text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 550);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: session,
+          child: MaterialApp(
+            theme: ThemeData.light(),
+            darkTheme: ThemeData.dark(),
+            themeMode: ThemeMode.dark,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const ReviewPilotScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        Theme.of(tester.element(find.byType(ReviewPilotScreen))).brightness,
+        Brightness.dark,
+      );
+      // Touch targets stay at least 40 px tall at 2x text. The button sits
+      // below the fold at this geometry, so bring it on-screen first.
+      await tapReachable(
+        tester,
+        find.widgetWithText(TextButton, 'Refresh status'),
+        tap: false,
+      );
+      expect(
+        tester
+            .getSize(find.widgetWithText(TextButton, 'Refresh status'))
+            .height,
+        greaterThanOrEqualTo(40),
+      );
+      await tapReachable(tester, find.text('Try synthetic alerts'));
+      expect(session.read(reviewPilotProvider), hasLength(1));
+      // The review action is reachable, labeled and exposes a tap action.
+      await tapReachable(
+        tester,
+        find.widgetWithText(TextButton, 'Ignore'),
+        tap: false,
+      );
+      final ignoreData = tester
+          .getSemantics(find.widgetWithText(TextButton, 'Ignore'))
+          .getSemanticsData();
+      expect(ignoreData.label, 'Ignore');
+      expect(ignoreData.hasAction(SemanticsAction.tap), isTrue);
+      expect(find.text('Choose Finance account'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Ignore'));
+      await tester.pumpAndSettle();
+      expect(
+        session.read(reviewPilotProvider).first.status,
+        ReviewStatus.ignored,
+      );
+      expect(find.text('Return to review'), findsOneWidget);
+      // The clear action sits at the top of the list and was evicted from
+      // the cache extent while the card was on-screen; sweep back up until
+      // it is built again, then align and tap it.
+      final clearButton = find.widgetWithText(
+        TextButton,
+        'Stop and clear inbox',
+      );
+      for (var step = 0; step < 30 && clearButton.evaluate().isEmpty; step++) {
+        await tester.drag(find.byType(ListView), const Offset(0, 300));
+        await tester.pumpAndSettle();
+      }
+      await tapReachable(tester, clearButton);
+      expect(session.read(reviewPilotProvider), isEmpty);
+      handle.dispose();
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'activation requires explicit consent and exposes accessible stop control',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: session,
+          child: MaterialApp(home: const ReviewPilotScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final start = find.widgetWithText(FilledButton, 'Start detection');
+      expect(tester.widget<FilledButton>(start).onPressed, isNull);
+      expect(
+        tester.getSemantics(start).getSemanticsData().label,
+        'Start detection',
+      );
+      // The detected-transactions landmark is exposed to screen readers.
+      expect(
+        tester
+            .getSemantics(find.text('Detected transactions'))
+            .getSemanticsData()
+            .label,
+        'Detected transactions',
+      );
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(calls, isNot(contains('begin')));
+      expect(calls, isNot(contains('settings')));
+      await tester.tap(find.byType(Checkbox));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+      expect(
+        tester
+            .getSemantics(start)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(calls, contains('begin'));
+      expect(session.read(reviewPilotProvider.notifier).active, isTrue);
+      final stop = find.widgetWithText(OutlinedButton, 'Stop detection');
+      expect(
+        tester
+            .getSemantics(stop)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      await tester.tap(stop);
+      await tester.pumpAndSettle();
+      expect(session.read(reviewPilotProvider.notifier).active, isFalse);
+      handle.dispose();
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'unverified publisher certificate fails closed and blocks activation',
+    (tester) async {
+      untrusted = true;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: session,
+          child: MaterialApp(home: const ReviewPilotScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Source unavailable or publisher certificate unverified for this build.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byType(Checkbox));
+      await tester.pumpAndSettle();
+      final start = find.widgetWithText(FilledButton, 'Start detection');
+      expect(tester.widget<FilledButton>(start).onPressed, isNull);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(calls, isNot(contains('begin')));
+      expect(session.read(reviewPilotProvider.notifier).active, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'native overflow surfaces a capacity notice that clearing resets',
+    (tester) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: session,
+          child: MaterialApp(home: const ReviewPilotScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Checkbox));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Start detection'));
+      await tester.pumpAndSettle();
+      expect(session.read(reviewPilotProvider.notifier).active, isTrue);
+      overflowFlag = true;
+      batch = [fields()];
+      await event(token, 'available');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Inbox capacity reached. Some alerts were skipped.'),
+        findsOneWidget,
+      );
+      expect(session.read(reviewPilotProvider), hasLength(1));
+      await tester.tap(find.widgetWithText(TextButton, 'Stop and clear inbox'));
+      await tester.pumpAndSettle();
+      expect(session.read(reviewPilotProvider), isEmpty);
+      expect(
+        find.text('Inbox capacity reached. Some alerts were skipped.'),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     },
   );

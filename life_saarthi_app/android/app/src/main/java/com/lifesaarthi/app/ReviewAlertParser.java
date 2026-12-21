@@ -41,5 +41,15 @@ public final class ReviewAlertParser {
         return result;
     }
 
+    // Fail-closed publisher pin verification. An absent, blank or non-matching
+    // pin never trusts a source; pins are exact lowercase SHA-256 hex digests.
+    public static boolean pinTrusted(String configuredPin, String observedDigest) {
+        if (configuredPin == null || configuredPin.isEmpty()
+                || observedDigest == null || observedDigest.isEmpty()) {
+            return false;
+        }
+        return configuredPin.equals(observedDigest);
+    }
+
     private ReviewAlertParser() {}
 }

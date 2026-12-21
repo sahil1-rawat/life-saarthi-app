@@ -42,7 +42,7 @@ internal object ReviewIntake {
 
     @Suppress("DEPRECATION")
     fun trusted(context: Context, pkg: String): Boolean {
-        val pin = pins[pkg]?.takeIf { it.isNotEmpty() } ?: return false
+        val pin = pins[pkg] ?: return false
         return try {
             val signatures = if (Build.VERSION.SDK_INT >= 28) {
                 context.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
@@ -52,7 +52,7 @@ internal object ReviewIntake {
             }
             val signer = signatures?.singleOrNull() ?: return false
             val bytes = MessageDigest.getInstance("SHA-256").digest(signer.toByteArray())
-            bytes.joinToString("") { "%02x".format(it) } == pin
+            ReviewAlertParser.pinTrusted(pin, bytes.joinToString("") { "%02x".format(it) })
         } catch (_: PackageManager.NameNotFoundException) { false }
     }
 

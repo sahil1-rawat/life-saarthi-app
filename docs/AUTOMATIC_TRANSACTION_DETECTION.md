@@ -70,4 +70,15 @@ The review-only pilot for AT-02 through AT-05 and applicable AT-07 through AT-09
 
 **Blocked:** source qualification requires (1) the compatible QA signing identity (NG-132 blocker) for device builds and (2) owner-supplied verified publisher certificate digests. PhonePe, Google Pay India and YONO SBI remain unqualified.
 
-**Remaining work:** AT-06 durable inbox and automatic recording stay pending a separate owner-approved contract and migration proposal after pilot verification. No schema change was made (v11 stands).
+**Remaining work:** the consolidated [AT-06 durable inbox and automatic recording proposal](AT06_RECORDING_PROPOSAL.md) is prepared for owner review (decision register **D12, Proposed**). No implementation, migration or schema change has been performed; v11 stands.
+
+## Phase A host-gap closure · 2026-12-21 (host-verified)
+
+The owner accepted `29c38e2` as the baseline and approved host-side gap closure (D10 Level 3). Review-only behavior is unchanged; nothing below claims device evidence.
+
+- **Explicit dark-theme coverage.** A widget test now pumps the pilot under `ThemeMode.dark` at 320×550 with 2× text, asserts the inherited theme brightness, verifies ≥40 px touch targets and exercises preview, the Ignore review action and clear with zero layout exceptions. Light theme remains covered by the original narrow 2× test.
+- **Accessibility semantics.** Verified through the semantics tree: the 'Detected transactions' landmark label; 'Start detection' and 'Stop detection' button labels with tap actions; the 'Ignore' review-action label with tap action. Reachability asserts full action bounds on-screen before tapping; disabled states are asserted via `onPressed` null and absence of channel calls.
+- **Bounded queue and inbox overflow.** The native overflow flag on a drain batch sets clipping and shows the capacity notice; clearing resets both. The inbox caps at 100 rows and skips the rest with the notice. Repeat drains of the same delivery batch never duplicate admissions.
+- **Fail-closed pins.** The publisher pin comparison is now the shared `ReviewAlertParser.pinTrusted` (called by `ReviewIntake.trusted`), host-verified with 8 new fixture checks: null/empty/blank configured pin, missing observed digest, mismatch, case-sensitive exact match and valid match all fail closed as designed. The Dart UI path is verified: untrusted status disables activation even with consent and issues no begin call. Generated BuildConfig still confirms empty pins.
+- **Lifecycle/revocation/duplicate strengthening.** New unit coverage: double-activation and unknown-source guards, preview blocked while active/synthetic/unknown, begin and drain `PlatformException` stopping intake, the native 'stopped' event detaching with restartable generations, suffix-mapping removal leaving later admissions unmapped, and preview completing after session close publishing nothing.
+- **Host gates (Phase A):** parser fixtures **98/98**; pilot focused suite **16/16**; full Level 3 regression **828/828** (817 + 11 new); `flutter analyze` clean; whole-tree `dart format` 262 files unchanged; `git diff --check` clean; Android manifest/Kotlin/Java compile BUILD SUCCESSFUL with the compile tasks executing on the changed files; BuildConfig pins verified empty. Logs: `life_saarthi_app/build/at_gap_*.log`.

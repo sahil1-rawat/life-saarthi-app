@@ -36,6 +36,16 @@ public final class ReviewAlertParserFixtures {
             check(ReviewAlertParser.parse(source, "Transaction alert", body + " balance INR 1") == null);
             check(ReviewAlertParser.parse("com.example.messages", "Transaction successful", body) == null);
         }
+        // Fail-closed publisher certificate pin verification.
+        String digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        check(!ReviewAlertParser.pinTrusted(null, digest));
+        check(!ReviewAlertParser.pinTrusted("", digest));
+        check(!ReviewAlertParser.pinTrusted("   ", digest));
+        check(!ReviewAlertParser.pinTrusted(digest, null));
+        check(!ReviewAlertParser.pinTrusted(digest, ""));
+        check(!ReviewAlertParser.pinTrusted("aaaaaaaa" + digest.substring(8), digest));
+        check(!ReviewAlertParser.pinTrusted(digest.toUpperCase(java.util.Locale.ROOT), digest));
+        check(ReviewAlertParser.pinTrusted(digest, digest));
         System.out.println(checks + " synthetic parser checks passed");
     }
 }
