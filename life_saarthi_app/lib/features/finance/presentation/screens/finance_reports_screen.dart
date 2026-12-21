@@ -138,7 +138,13 @@ class _FinanceReportsScreenState extends ConsumerState<FinanceReportsScreen> {
                     ),
                   ],
                   data: (report) => report.current.accountCount == 0
-                      ? [const Text('No recorded Finance accounts.')]
+                      ? [
+                          Text(
+                            _accountId == null
+                                ? 'Create a Finance account to see its report.'
+                                : 'This account is unavailable. Select another account.',
+                          ),
+                        ]
                       : [
                           _ReportFigures(comparison: report),
                           Align(
@@ -212,7 +218,17 @@ class _ReportFigures extends StatelessWidget {
                   'Includes ${report.futureDatedEntries} future-dated ${report.futureDatedEntries == 1 ? 'entry' : 'entries'}.',
                 ),
               if (report.entryCount == 0)
-                const Text('No recorded transactions for this period.'),
+                Text(
+                  report.accountId == null
+                      ? 'No transactions in this period. Try another period.'
+                      : 'No transactions for this account in this period. Change the account or period.',
+                ),
+              if (report.entryCount > 0 &&
+                  report.unsupportedEntries == 0 &&
+                  report.ordinarySurplusPaise == BigInt.zero)
+                const Text(
+                  'Activity recorded. Net income after expenses is zero.',
+                ),
               line('Opening balance', _money(report.openingBalancePaise)),
               line('Opening capital', _money(report.openingCapitalPaise)),
               line('Income', _money(report.incomePaise)),

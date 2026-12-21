@@ -271,7 +271,10 @@ class FinanceAccountCard extends ConsumerWidget {
                               horizontal: 8,
                               vertical: 2,
                             ),
-                            child: Text('Archived', style: detailsStyle),
+                            child: Text(
+                              'Archived account',
+                              style: detailsStyle,
+                            ),
                           ),
                         ),
                     ],

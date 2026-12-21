@@ -160,7 +160,9 @@ class _FinanceAnalyticsScreenState
         ),
       _section(context, 'Spending by category', [
         if (distribution.isEmpty)
-          const Text('No recorded expenses for this period.'),
+          const Text(
+            'No expenses in this period. Choose another period to explore spending.',
+          ),
         for (final category in distribution.take(_visibleCategories))
           _AmountBar(
             label: name(category.categoryId),

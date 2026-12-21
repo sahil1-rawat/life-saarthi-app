@@ -30,6 +30,7 @@ final _now = DateTime(2026, 12, 13, 12);
 class _Reports extends Fake implements FinanceReportRepository {
   final requests = <({List<FinanceReportPeriod> periods, String? accountId})>[];
   bool unsupported = false;
+  bool balanced = false;
   Completer<void>? pending;
 
   @override
@@ -48,7 +49,9 @@ class _Reports extends Fake implements FinanceReportRepository {
           openingBalancePaise: BigInt.from(50000),
           openingCapitalPaise: BigInt.from(2500),
           incomePaise: BigInt.from(index == 0 ? 20000 : 30000),
-          expensePaise: BigInt.from(index == 0 ? 10000 : 12000),
+          expensePaise: BigInt.from(
+            index == 0 ? 10000 : (balanced ? 30000 : 12000),
+          ),
           incomingTransfersPaise: BigInt.from(100),
           outgoingTransfersPaise: BigInt.from(300),
           closingBalancePaise: unsupported
@@ -252,6 +255,20 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('balanced activity remains visible in the report', (
+    tester,
+  ) async {
+    await _mount(tester, _Reports()..balanced = true, _Ledger());
+    expect(
+      find.text('Activity recorded. Net income after expenses is zero.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('No transactions in this period. Try another period.'),
+      findsNothing,
+    );
+  });
+
   testWidgets('report keeps its loaded scope during a ledger refresh', (
     tester,
   ) async {

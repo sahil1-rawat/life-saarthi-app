@@ -1067,7 +1067,7 @@ void main() {
     expect(
       find.descendant(
         of: _card(archivedIncome),
-        matching: find.text('Archived'),
+        matching: find.text('Archived category'),
       ),
       findsOneWidget,
     );

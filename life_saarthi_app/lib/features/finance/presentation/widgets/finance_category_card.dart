@@ -127,7 +127,7 @@ class FinanceCategoryCard extends StatelessWidget {
             spacing: 4,
             children: [
               Icon(Icons.archive_outlined, size: 14, color: colors.detail),
-              Flexible(child: Text('Archived', style: details)),
+              Flexible(child: Text('Archived category', style: details)),
             ],
           ),
       ],

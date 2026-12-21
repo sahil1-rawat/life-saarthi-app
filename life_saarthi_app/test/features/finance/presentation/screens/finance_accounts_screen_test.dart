@@ -328,7 +328,7 @@ void main() {
     await _select(tester, 'Archived (1)');
     expect(find.text('Everyday bank'), findsNothing);
     expect(_inCard('archived', find.text('Old bank')), findsOneWidget);
-    expect(_inCard('archived', find.text('Archived')), findsOneWidget);
+    expect(_inCard('archived', find.text('Archived account')), findsOneWidget);
 
     await _select(tester, 'Active (1)');
     expect(find.text('Everyday bank'), findsOneWidget);
@@ -787,7 +787,7 @@ void main() {
 
     await _select(tester, 'Archived (1)');
     expect(firstCard, findsNothing);
-    expect(_inCard('archived', find.text('Archived')), findsOneWidget);
+    expect(_inCard('archived', find.text('Archived account')), findsOneWidget);
     expect(
       tester.widget<FinanceAccountCard>(find.byType(FinanceAccountCard)).layout,
       FinanceAccountLayout.grid,

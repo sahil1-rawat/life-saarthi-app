@@ -93,7 +93,7 @@ void main() {
     expect(find.byIcon(FinanceCategoryIcons.fallback.icon), findsOneWidget);
     expect(find.text(category.name), findsOneWidget);
     expect(find.text('Default category'), findsOneWidget);
-    expect(find.text('Archived'), findsOneWidget);
+    expect(find.text('Archived category'), findsOneWidget);
     expect(find.byType(IconButton), findsNothing);
   });
 

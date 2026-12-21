@@ -388,3 +388,6 @@ AT-01 planning complete. Verified nine milestone IDs and four local dossier targ
 Home focused run 39 passed, one inset failure. Isolated to DailyGeetaCard heading overflowing 117 px at 2x; constrained its text and retained original test assertions. Next rerun focused gate.
 
 NG-017/023a host complete. Dashboard shortcut, daily Geeta heading and navigation/integration expectations updated. Home/navigation/SQLite 40 passed, analyze clean, four changed Dart files formatted. Whole-tree format deferred to combined gate. No provider, database or session changes. Next NG-081/086, D10 Level 1 for Finance copy and hierarchy.
+NG-081/086 report and archive copy implemented. Focused run 94 passed, one new zero-net fixture selected the previous period. Corrected current-period fixture; rerun pending.
+
+NG-081/086 host complete from 30f6842. Report and analytics empty guidance, zero-net notice and explicit archived row labels. Updated four Finance display files and their four test files. Focused 95/95, eight changed Dart files formatted, analysis clean. No ledger calculations, callbacks or queries changed. Device and whole-tree verification pending combined gate. Next NG-033/051 (D10 Level 1, task presentation only).
