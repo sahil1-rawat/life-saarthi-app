@@ -29,6 +29,8 @@ Android Build Tools 35.0.0 verified the existing APK v2 signature and 16 KiB ali
 
 **Next action:** rebuild 5ec4a20 on the original QA workstation after confirming its release signing report matches the required signer above. Verify the new APK certificate, manifest, alignment and file digest; register the new digest and compare the installed package, version and signer before attempting an in-place update. Keep the existing installation and data intact.
 
+**Recheck from b1bc340.** Offline Gradle verification found the same certificate in the configured release store and the alternate Android debug store. The latter contains a key entry. A fresh filename search of Android, project and backup locations found only these two QA candidates. The existing APK again passed signature, digest, manifest and alignment checks with the values above. The required signer remains unavailable in the checked locations. No replacement APK was built or installed.
+
 | Cases | Exercise on this candidate | Acceptance |
 |---|---|---|
 | NG-017/023a | Open Home at narrow width and 2× text, then tap Task and Open Finance, return and switch tabs. | Greeting and date remain readable; shlok heading wraps. Both shortcuts reach their intended destinations once. |

@@ -407,3 +407,6 @@ NG-131/132 host release gate passed on 5ec4a20 (Flutter 3.47.5, Dart 3.13.4). Fu
 NG-132 signer compatibility investigation from 65b398f, source 5ec4a20. D10 Level 3 release identity verification. Source and dependency diff empty. Rechecked existing APK manifest, signature, alignment and file digest. No device operations. Next compare available QA certificate fingerprints before deciding whether to rebuild.
 
 NG-132 upgrade signer blocked, 2026-12-21. Both available Android debug identities match the existing 5ec4a20 candidate, neither matches historical c3ab6e9. Rechecked file hash, manifest, v2 signature and 16 KiB alignment. No rebuild or device operations. Retain 65b398f regression evidence. Next rebuild on original QA workstation with matching certificate and register its artifact before in-place verification. See [candidate register](QA_ANDROID_9_24.md).
+
+NG-132 signer recheck from b1bc340. Release gate D10 Level 3, existing regression tied to 5ec4a20. Application diff empty. Verify current release signer and alternate QA certificate before building.
+NG-132 remains blocked after fresh checks. Both local signers mismatch the required certificate. Existing APK identity and alignment reverified. No app changes, regression rerun or device operation. Next use the original QA signing workstation and verify its public fingerprint before building 5ec4a20.
