@@ -1,5 +1,6 @@
 import '../../../../core/services/database_service.dart';
 import '../../utils/finance_date_utils.dart';
+import '../../utils/money_utils.dart';
 import '../database/finance_schema.dart';
 import '../models/finance_enums.dart';
 import '../models/finance_report.dart';
@@ -215,10 +216,26 @@ class _ReportAccumulator {
   int futureDatedEntries = 0;
   int unsupportedEntries = 0;
 
+  /// The supported magnitude shared by getSummary and readLedgerBalance
+  /// (decision D14): derived report balances fail closed to null beyond it.
+  static final _supportedLimit = BigInt.from(MoneyUtils.maxAbsPaise);
+
   void open(BigInt ledgerBalance, int unsupported) {
     if (_opened) return;
     _opened = true;
-    if (unsupported == 0) _opening = _capitalBefore + ledgerBalance;
+    if (unsupported == 0) {
+      // Supported-range policy (owner-approved 2026-12-22, decision D14;
+      // consistent with getSummary/readLedgerBalance): exact BigInt
+      // arithmetic first, then the supported-range check on the derived
+      // value. An opening beyond abs() <= maxAbsPaise fails closed to
+      // null so the UI renders Unavailable — never a genuine zero and
+      // never a clamped, truncated or wrapped figure. The running
+      // accumulator itself stays exact, so a period whose balance passes
+      // beyond the range mid-stream and returns still reports its valid
+      // derived values.
+      final derived = _capitalBefore + ledgerBalance;
+      if (derived.abs() <= _supportedLimit) _opening = derived;
+    }
   }
 
   void addExpense(String categoryId, BigInt amount) {
@@ -247,6 +264,16 @@ class _ReportAccumulator {
   FinanceReport finish(BigInt ledgerBalance, int unsupported) {
     open(ledgerBalance, unsupported);
     final opening = _opening;
+    // The closing identity stays exact BigInt arithmetic; the derived
+    // closing fails closed to null when it exceeds the supported range
+    // (decision D14) so the UI renders Unavailable — never a genuine
+    // zero and never a clamped, truncated or wrapped figure.
+    BigInt? closing;
+    if (opening != null && unsupportedEntries == 0) {
+      final derived =
+          opening + openingCapital + income - expense + incoming - outgoing;
+      if (derived.abs() <= _supportedLimit) closing = derived;
+    }
     return FinanceReport(
       period: period,
       accountId: accountId,
@@ -257,9 +284,7 @@ class _ReportAccumulator {
       expensePaise: expense,
       incomingTransfersPaise: incoming,
       outgoingTransfersPaise: outgoing,
-      closingBalancePaise: opening == null || unsupportedEntries > 0
-          ? null
-          : opening + openingCapital + income - expense + incoming - outgoing,
+      closingBalancePaise: closing,
       expenseByCategory: Map.unmodifiable(_expenseByCategory),
       entryCount: entryCount,
       futureDatedEntries: futureDatedEntries,

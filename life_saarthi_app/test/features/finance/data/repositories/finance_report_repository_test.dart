@@ -276,9 +276,17 @@ void main() {
       );
       final [first, last] = await reports.getReports([october, december]);
       final max = BigInt.from(MoneyUtils.maxAbsPaise);
-      expect(first.closingBalancePaise, max * BigInt.two);
-      expect(last.openingBalancePaise, max * BigInt.two - BigInt.from(10));
-      expect(last.closingBalancePaise, max * BigInt.from(3) - BigInt.from(10));
+      // D14 (owner-approved 2026-12-22): the exact flow totals stay
+      // accurate across disjoint periods, but derived balances beyond the
+      // supported range fail closed to null — October's closing (2x max)
+      // and December's opening/closing (2x max - 10 / 3x max - 10) are
+      // unsupported: never exact beyond the range, never clamped and
+      // never a genuine zero. The flow-based savings rate is unchanged.
+      expect(first.incomePaise, max);
+      expect(first.closingBalancePaise, isNull);
+      expect(last.incomePaise, max);
+      expect(last.openingBalancePaise, isNull);
+      expect(last.closingBalancePaise, isNull);
       expect(last.savingsRateHundredths, BigInt.from(10000));
       await expectLater(
         reports.getReports([december, december]),

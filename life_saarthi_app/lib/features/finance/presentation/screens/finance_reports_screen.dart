@@ -210,8 +210,13 @@ class _ReportFigures extends StatelessWidget {
                 prominent: true,
               ),
               if (report.closingBalancePaise == null)
-                const Text(
-                  'Legacy entries prevent full balance reconciliation.',
+                Text(
+                  // Cause-accurate: unsupported (legacy) entries and a
+                  // derived balance beyond the supported amount range are
+                  // distinct reasons; neither ever renders as a zero.
+                  report.unsupportedEntries > 0
+                      ? 'Legacy entries prevent full balance reconciliation.'
+                      : 'The balance exceeds the supported amount range.',
                 ),
               if (report.futureDatedEntries > 0)
                 Text(

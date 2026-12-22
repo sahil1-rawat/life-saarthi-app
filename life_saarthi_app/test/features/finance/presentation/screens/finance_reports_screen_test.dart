@@ -24,6 +24,7 @@ import 'package:life_saarthi_app/features/finance/presentation/providers/finance
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_analytics_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_reports_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_transactions_screen.dart';
+import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
 
 final _now = DateTime(2026, 12, 13, 12);
 
@@ -31,6 +32,13 @@ class _Reports extends Fake implements FinanceReportRepository {
   final requests = <({List<FinanceReportPeriod> periods, String? accountId})>[];
   bool unsupported = false;
   bool balanced = false;
+
+  /// Phase 6A (D14): a derived closing beyond the supported range fails
+  /// closed to null with NO unsupported entries — the range-reason note.
+  bool overflow = false;
+
+  /// A genuine zero closing must render as zero, never as Unavailable.
+  bool zero = false;
   Completer<void>? pending;
 
   @override
@@ -54,7 +62,9 @@ class _Reports extends Fake implements FinanceReportRepository {
           ),
           incomingTransfersPaise: BigInt.from(100),
           outgoingTransfersPaise: BigInt.from(300),
-          closingBalancePaise: unsupported
+          closingBalancePaise: zero
+              ? BigInt.zero
+              : unsupported || overflow
               ? null
               : BigInt.from(index == 0 ? 62300 : 70300),
           expenseByCategory: const {},
@@ -487,4 +497,44 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'an out-of-range closing balance renders Unavailable with the range note, never a zero',
+    (tester) async {
+      // Phase 6A (D14): the derived closing fails closed beyond the
+      // supported range; the note stays cause-accurate (range, not legacy
+      // entries) and a genuine zero never replaces the unsupported figure.
+      await _mount(tester, _Reports()..overflow = true, _Ledger());
+      expect(find.text('Unavailable'), findsOneWidget);
+      expect(
+        find.text('The balance exceeds the supported amount range.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Legacy entries prevent full balance reconciliation.'),
+        findsNothing,
+      );
+      expect(
+        find.text(MoneyUtils.formatAggregatePaise(BigInt.zero)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a genuine zero closing balance still renders as zero', (
+    tester,
+  ) async {
+    await _mount(tester, _Reports()..zero = true, _Ledger());
+    expect(
+      find.text(MoneyUtils.formatAggregatePaise(BigInt.zero)),
+      findsWidgets,
+    );
+    expect(find.text('Unavailable'), findsNothing);
+    expect(
+      find.text('The balance exceeds the supported amount range.'),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
