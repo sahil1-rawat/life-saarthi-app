@@ -308,6 +308,120 @@ void main() {
     expect(await rows(), hasLength(1));
   });
 
+  test(
+    'the correction headroom read mirrors the write-path liveness rule',
+    () async {
+      final original = await createExpenseOriginal('original', amount: 10000);
+      final incomeOriginal = await createIncomeOriginal('income-original');
+
+      // No corrections yet: nothing applied for either correction type.
+      expect(
+        await repository.getCorrectionAppliedPaise(
+          original.id,
+          FinanceTransactionType.expenseRefund,
+        ),
+        0,
+      );
+      expect(
+        await repository.getCorrectionAppliedPaise(
+          original.id,
+          FinanceTransactionType.incomeReversal,
+        ),
+        0,
+      );
+
+      final first = await repository.createRefund(
+        repository.newRefundDraft(
+          accountId: original.accountId,
+          categoryId: original.categoryId!,
+          referenceTransactionId: original.id,
+          amountPaise: 4000,
+          transactionDate: _date,
+        ),
+      );
+      final second = await repository.createRefund(
+        repository.newRefundDraft(
+          accountId: original.accountId,
+          categoryId: original.categoryId!,
+          referenceTransactionId: original.id,
+          amountPaise: 3000,
+          transactionDate: _date,
+        ),
+      );
+
+      // Live refunds sum per correction type; the income original's future
+      // reversal is counted there, never against the expense original.
+      expect(
+        await repository.getCorrectionAppliedPaise(
+          original.id,
+          FinanceTransactionType.expenseRefund,
+        ),
+        7000,
+      );
+      expect(
+        await repository.getCorrectionAppliedPaise(
+          original.id,
+          FinanceTransactionType.incomeReversal,
+        ),
+        0,
+      );
+      await repository.createReversal(
+        repository.newReversalDraft(
+          accountId: incomeOriginal.accountId,
+          categoryId: incomeOriginal.categoryId!,
+          referenceTransactionId: incomeOriginal.id,
+          amountPaise: 3000,
+          transactionDate: _date,
+        ),
+      );
+      expect(
+        await repository.getCorrectionAppliedPaise(
+          incomeOriginal.id,
+          FinanceTransactionType.incomeReversal,
+        ),
+        3000,
+      );
+      expect(
+        await repository.getCorrectionAppliedPaise(
+          original.id,
+          FinanceTransactionType.incomeReversal,
+        ),
+        0,
+      );
+
+      // A trashed correction frees its amount — the same liveness rule the
+      // write path enforces — so the read never overstates headroom usage.
+      await repository.deleteTransaction(
+        second.id,
+        expectedUpdatedAt: second.updatedAt,
+      );
+      expect(first.isDeleted, isFalse);
+      expect(
+        await repository.getCorrectionAppliedPaise(
+          original.id,
+          FinanceTransactionType.expenseRefund,
+        ),
+        4000,
+      );
+
+      // Guard rails: correction types only, non-blank original id.
+      await expectLater(
+        repository.getCorrectionAppliedPaise(
+          original.id,
+          FinanceTransactionType.expense,
+        ),
+        _issue(FinanceTransactionIssue.unsupportedType),
+      );
+      await expectLater(
+        repository.getCorrectionAppliedPaise(
+          ' ',
+          FinanceTransactionType.expenseRefund,
+        ),
+        throwsArgumentError,
+      );
+    },
+  );
+
   test('concurrent corrections cannot exceed the eligible amount', () async {
     final original = await createExpenseOriginal('original', amount: 10000);
 

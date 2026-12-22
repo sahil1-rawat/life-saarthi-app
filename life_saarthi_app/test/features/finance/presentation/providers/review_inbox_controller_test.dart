@@ -586,6 +586,56 @@ void main() {
     },
   );
 
+  test('mappings are readable without consent; removal is consent-gated and '
+      'touches only the mapping table', () async {
+    final entry = await admitOne(_alert(suffix: '1234'));
+    await repository.mapAccount(entry.id, 'cash');
+    final other = await admitOne(_alert(suffix: '9999', key: 'delivery-2'));
+    await repository.mapAccount(other.id, 'bank');
+
+    // Reads stay available without consent (privacy/mapping settings must
+    // not depend on review consent) but keep the feature gate.
+    final mappings = await controller.accountMappings();
+    expect(mappings, hasLength(2));
+    expect(
+      mappings.map((mapping) => '${mapping.source}/${mapping.suffix}').toList(),
+      ['com.phonepe.app/1234', 'com.phonepe.app/9999'],
+    );
+
+    // Removal is consent-gated.
+    await expectLater(
+      controller.removeMapping(source: 'com.phonepe.app', suffix: '1234'),
+      _stateError('Review inbox consent is not granted.'),
+    );
+
+    controller.setConsent(true);
+    await controller.removeMapping(source: 'com.phonepe.app', suffix: '1234');
+
+    // Only the targeted mapping is gone; the other survives.
+    expect(
+      (await controller.accountMappings()).map((mapping) => mapping.suffix),
+      ['9999'],
+    );
+    // Entries keep their mapped outcomes; the inbox stays intact.
+    expect(state().entries, hasLength(2));
+    expect(
+      state().entries.firstWhere((item) => item.id == entry.id).accountId,
+      'cash',
+    );
+    // Future admissions for the removed suffix are unmapped.
+    final future = await admitOne(_alert(suffix: '1234', key: 'delivery-3'));
+    expect(future.status, ReviewInboxStatus.reviewRequired);
+    expect(future.accountId, isNull);
+    expect(state().lastIssue, isNull);
+
+    // Blank keys are rejected without leaking an in-flight action.
+    await expectLater(
+      controller.removeMapping(source: ' ', suffix: '1234'),
+      throwsArgumentError,
+    );
+    expect(state().activeEntryId, isNull);
+  });
+
   // ==========================================
   // F. DUPLICATE AND CORRECTION CANDIDATES
   // ==========================================
@@ -611,6 +661,58 @@ void main() {
         controller.duplicateCandidates('missing-id'),
         _issue(ReviewInboxIssue.entryMissing),
       );
+    },
+  );
+
+  test(
+    'linkMatched is an explicit consent-gated annotation, never a merge',
+    () async {
+      final first = await admitOne(_alert(key: 'l1', reference: 'REF-9'));
+      final second = await admitOne(_alert(key: 'l2', reference: 'REF-9'));
+
+      // Operator annotation requires consent (like every mapping/status
+      // write); notification access is not involved.
+      await expectLater(
+        controller.linkMatched(first.id, second.id),
+        _stateError('Review inbox consent is not granted.'),
+      );
+
+      controller.setConsent(true);
+      final linked = await controller.linkMatched(first.id, second.id);
+
+      expect(linked.matchedId, second.id);
+      // The published state reflects the annotation after the reload...
+      expect(
+        state().entries.firstWhere((item) => item.id == first.id).matchedId,
+        second.id,
+      );
+      // ...and both rows stay independently reviewable: no merge, no
+      // automatic status change, and the matched side is untouched.
+      expect(await count(_inboxTable), 2);
+      expect(
+        state().entries.firstWhere((item) => item.id == second.id).matchedId,
+        isNull,
+      );
+      expect(state().lastIssue, isNull);
+
+      // A conflicting amount violates the exact-match join condition; the
+      // issue surfaces for operator feedback and the inbox stays honest.
+      final conflict = await admitOne(
+        _alert(key: 'l3', reference: 'REF-9', amount: 61000),
+      );
+      await expectLater(
+        controller.linkMatched(first.id, conflict.id),
+        _issue(ReviewInboxIssue.invalidMatch),
+      );
+      expect(state().lastIssue, ReviewInboxIssue.invalidMatch);
+
+      // Missing entries surface entryMissing.
+      await expectLater(
+        controller.linkMatched(first.id, 'missing-id'),
+        _issue(ReviewInboxIssue.entryMissing),
+      );
+      expect(state().lastIssue, ReviewInboxIssue.entryMissing);
+      expect(state().activeEntryId, isNull);
     },
   );
 

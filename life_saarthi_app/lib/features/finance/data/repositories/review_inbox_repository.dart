@@ -20,6 +20,17 @@ typedef ReviewRetentionSweep = ({
   int tombstonesExpired,
 });
 
+/// One persisted (source, suffix) account mapping (review table only —
+/// never ledger data). Mappings outlive individual inbox rows, which the
+/// retention policy expires.
+typedef ReviewAccountMapping = ({
+  String source,
+  String suffix,
+  String accountId,
+  DateTime createdAt,
+  DateTime updatedAt,
+});
+
 /// Durable review-inbox repository (AT-06 sub-step 3 Phase 3B, D12).
 ///
 /// Persists only minimized parsed fields and SHA-256 hashes — never raw
@@ -615,6 +626,52 @@ class ReviewInboxRepository {
         );
       }),
     );
+  }
+
+  /// Read-only view of the persisted (source, suffix) account mappings for
+  /// the review settings control (AT-06 sub-step 5). Reads the mapping
+  /// table directly because mappings outlive individual inbox rows. Never
+  /// returns ledger data.
+  Future<List<ReviewAccountMapping>> getAccountMappings() async {
+    return _runOperation((db) async {
+      final rows = await db.query(_mappings, orderBy: 'source ASC, suffix ASC');
+      return rows
+          .map(
+            (row) => (
+              source: row['source'] as String,
+              suffix: row['suffix'] as String,
+              accountId: row['account_id'] as String,
+              createdAt: DateTime.fromMillisecondsSinceEpoch(
+                row['created_at_ms'] as int,
+                isUtc: true,
+              ),
+              updatedAt: DateTime.fromMillisecondsSinceEpoch(
+                row['updated_at_ms'] as int,
+                isUtc: true,
+              ),
+            ),
+          )
+          .toList();
+    });
+  }
+
+  /// Deletes one persisted mapping by its (source, suffix) key. Only the
+  /// review mapping table is touched: inbox rows, ledger entries and
+  /// tombstones are unaffected; future admissions for the suffix stay
+  /// unmapped (section 3.2).
+  Future<void> removeAccountMappingFor({
+    required String source,
+    required String suffix,
+  }) async {
+    _requireNonblankId(source, 'source');
+    _requireNonblankId(suffix, 'suffix');
+    await _runOperation((db) async {
+      await db.delete(
+        _mappings,
+        where: 'source = ? AND suffix = ?',
+        whereArgs: [source, suffix],
+      );
+    });
   }
 
   // ==========================================

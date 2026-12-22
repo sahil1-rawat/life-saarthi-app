@@ -226,14 +226,20 @@ class _FinanceTrashedTransactionsScreenState
   }
 
   static String _entryAmount(FinanceTransaction entry) {
+    // Corrections keep their proper labels and balance direction: a refund
+    // returns money (+), a reversal takes income back (-). They are never
+    // presented as ordinary income or expense (proposal section 18.2).
     final money = MoneyUtils.formatPaise(
-      entry.type == FinanceTransactionType.expense
+      entry.type == FinanceTransactionType.expense ||
+              entry.type == FinanceTransactionType.incomeReversal
           ? -entry.amountPaise
           : entry.amountPaise,
     );
     return switch (entry.type) {
       FinanceTransactionType.income => 'Income · +$money',
       FinanceTransactionType.expense => 'Expense · $money',
+      FinanceTransactionType.expenseRefund => 'Expense refund · +$money',
+      FinanceTransactionType.incomeReversal => 'Income reversal · $money',
       _ => money,
     };
   }

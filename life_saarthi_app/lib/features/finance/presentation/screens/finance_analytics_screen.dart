@@ -152,6 +152,18 @@ class _FinanceAnalyticsScreenState
       BigInt.zero,
       (largest, amount) => amount.abs() > largest ? amount.abs() : largest,
     );
+    // Category-bar denominator: largest magnitude, mirroring largestTrend.
+    // A refund-netted (all-negative) distribution previously passed the
+    // signed first amount, so every bar compared against a negative limit
+    // and rendered full-width error red. Purely visual: exact nets stay
+    // displayed, negative values stay error-colored, and no netting,
+    // clamping or total semantics change (proposal section 18).
+    final largestCategoryMagnitude = distribution.fold(
+      BigInt.zero,
+      (largest, category) => category.amountPaise.abs() > largest
+          ? category.amountPaise.abs()
+          : largest,
+    );
     final budgets = analytics.budgets;
     return [
       if (analytics.futureDatedEntries > 0)
@@ -167,7 +179,7 @@ class _FinanceAnalyticsScreenState
           _AmountBar(
             label: name(category.categoryId),
             value: category.amountPaise,
-            largest: distribution.first.amountPaise,
+            largest: largestCategoryMagnitude,
             onTap: _openingHistory
                 ? null
                 : () => _viewExpenses(

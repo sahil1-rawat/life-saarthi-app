@@ -18,6 +18,7 @@ import 'package:life_saarthi_app/features/finance/presentation/providers/finance
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_accounts_screen.dart';
 import 'package:life_saarthi_app/features/finance/presentation/screens/finance_transactions_screen.dart';
 import 'package:life_saarthi_app/features/finance/utils/finance_date_utils.dart';
+import 'package:life_saarthi_app/features/finance/utils/money_utils.dart';
 
 final _date = DateTime(2026, 12, 12);
 
@@ -1517,5 +1518,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.requestedAccountIds, ['cash', 'cash']);
     expect(find.text('No transactions found'), findsOneWidget);
+  });
+
+  testWidgets('corrections keep their labels and balance direction', (
+    tester,
+  ) async {
+    final repo = _Transactions();
+    repo.entries = [
+      FinanceTransaction(
+        id: 'refund-row',
+        accountId: 'cash',
+        categoryId: 'Groceries',
+        type: FinanceTransactionType.expenseRefund,
+        amountPaise: 100000,
+        referenceTransactionId: 'orig-row',
+        transactionDate: _date,
+        createdAt: _date,
+        updatedAt: _date,
+      ),
+      FinanceTransaction(
+        id: 'reversal-row',
+        accountId: 'cash',
+        categoryId: 'Salary',
+        type: FinanceTransactionType.incomeReversal,
+        amountPaise: 60000,
+        referenceTransactionId: 'orig-income',
+        transactionDate: _date,
+        createdAt: _date,
+        updatedAt: _date,
+      ),
+    ];
+    await _mount(tester, repo, const FinanceTransactionsScreen());
+    await tester.pumpAndSettle();
+
+    // A refund returns money (plus, income tone); a reversal takes income
+    // back (minus, expense tone). Never ordinary income/expense (proposal
+    // section 18.2). Corrections remain visible in the default list; the
+    // type filter chips are deliberately not extended for them (PF-03).
+    expect(
+      find.text('Expense refund · +${MoneyUtils.formatPaise(100000)}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Income reversal · ${MoneyUtils.formatPaise(-60000)}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Income · +${MoneyUtils.formatPaise(100000)}'),
+      findsNothing,
+    );
+    expect(
+      find.text('Expense · ${MoneyUtils.formatPaise(-60000)}'),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
   });
 }

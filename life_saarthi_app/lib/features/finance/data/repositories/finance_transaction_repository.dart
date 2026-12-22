@@ -495,15 +495,9 @@ class FinanceTransactionRepository {
     FinanceTransaction draft,
     FinanceTransaction original,
   ) async {
-    final rows = await txn.query(
-      _table,
-      columns: ['COALESCE(SUM(amount_paise), 0) AS total_paise'],
-      where:
-          'reference_transaction_id = ? AND transaction_type = ? '
-          'AND deleted_at_ms IS NULL',
-      whereArgs: [original.id, draft.type.name],
+    final used = BigInt.from(
+      await _sumCorrectionPaise(txn, original.id, draft.type),
     );
-    final used = BigInt.from(rows.single['total_paise'] as int);
     final limit = BigInt.from(original.amountPaise);
     if (used + BigInt.from(draft.amountPaise) > limit) {
       throw const FinanceTransactionError(
@@ -773,6 +767,44 @@ class FinanceTransactionRepository {
   Future<bool> hasHistoricalDependents(String id) async {
     _requireNonblankId(id, 'id');
     return _runOperation((db) => _hasHistoricalDependents(db, id));
+  }
+
+  /// Read-only correction headroom (AT-06 sub-step 5): the total of LIVE
+  /// corrections referencing [originalId] of [correctionType]. A trashed
+  /// correction frees its amount (the same liveness rule the write path
+  /// enforces), so this figure plus a new correction can never exceed the
+  /// original amount. Presentation-only: the authoritative enforcement
+  /// remains the in-transaction check in the creation/restore paths.
+  Future<int> getCorrectionAppliedPaise(
+    String originalId,
+    FinanceTransactionType correctionType,
+  ) async {
+    _requireNonblankId(originalId, 'originalId');
+    if (correctionType != FinanceTransactionType.expenseRefund &&
+        correctionType != FinanceTransactionType.incomeReversal) {
+      throw const FinanceTransactionError(
+        FinanceTransactionIssue.unsupportedType,
+      );
+    }
+    return _runOperation(
+      (db) => _sumCorrectionPaise(db, originalId, correctionType),
+    );
+  }
+
+  static Future<int> _sumCorrectionPaise(
+    DatabaseExecutor db,
+    String originalId,
+    FinanceTransactionType correctionType,
+  ) async {
+    final rows = await db.query(
+      _table,
+      columns: ['COALESCE(SUM(amount_paise), 0) AS total_paise'],
+      where:
+          'reference_transaction_id = ? AND transaction_type = ? '
+          'AND deleted_at_ms IS NULL',
+      whereArgs: [originalId, correctionType.name],
+    );
+    return rows.single['total_paise'] as int;
   }
 
   static Future<bool> _hasHistoricalDependents(

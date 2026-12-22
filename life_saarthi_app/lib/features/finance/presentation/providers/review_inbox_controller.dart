@@ -438,6 +438,15 @@ class ReviewInboxController extends Notifier<ReviewInboxControllerState> {
     }
   }
 
+  /// Read-only persisted (source, suffix) account mappings for the review
+  /// settings control (AT-06 sub-step 5). Reads stay available without
+  /// consent — privacy and mapping settings must not depend on review
+  /// consent — but keep the feature-gate and session checks.
+  Future<List<ReviewAccountMapping>> accountMappings() async {
+    _requireFeature();
+    return ref.read(reviewInboxRepositoryProvider).getAccountMappings();
+  }
+
   // ==========================================
   // ADMISSION (FAIL-CLOSED; NEVER SYNTHETIC)
   // ==========================================
@@ -498,6 +507,29 @@ class ReviewInboxController extends Notifier<ReviewInboxControllerState> {
     }
   }
 
+  /// Removes one persisted mapping by its (source, suffix) key (settings
+  /// control, AT-06 sub-step 5). Only the review mapping table is touched;
+  /// inbox rows, ledger entries and tombstones are unaffected.
+  Future<void> removeMapping({
+    required String source,
+    required String suffix,
+  }) async {
+    _requireConsent();
+    _beginAction('mapping:$source:$suffix');
+    try {
+      await ref
+          .read(reviewInboxRepositoryProvider)
+          .removeAccountMappingFor(source: source, suffix: suffix);
+      await _reloadInbox();
+      _publishSuccess();
+    } on ReviewInboxError catch (error) {
+      _publishIssue(error.issue);
+      rethrow;
+    } finally {
+      _endAction();
+    }
+  }
+
   /// Marks an unrecorded entry ignored (idempotent).
   Future<ReviewInboxEntry> ignore(String entryId) => _requireConsentAndRun(
     entryId,
@@ -518,6 +550,17 @@ class ReviewInboxController extends Notifier<ReviewInboxControllerState> {
     entryId,
     (repository) => repository.reReview(entryId),
   );
+
+  /// Explicit duplicate link (proposal section 7, AT-06 sub-step 5):
+  /// annotates this entry with [matchedEntryId] after the repository
+  /// re-verifies the exact-match join condition (reference, amount,
+  /// direction and local day, both ordinary). Candidates are never merged
+  /// and never auto-statused — only this explicit operator action links.
+  Future<ReviewInboxEntry> linkMatched(String entryId, String matchedEntryId) =>
+      _requireConsentAndRun(
+        entryId,
+        (repository) => repository.linkMatched(entryId, matchedEntryId),
+      );
 
   /// User-confirmed recording (D12 decision 6 — never unattended). The
   /// action-pinned classification commits atomically with the claim; affected

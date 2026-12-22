@@ -806,6 +806,11 @@ class _TransactionRow extends StatelessWidget {
     final type = switch (transaction.type) {
       FinanceTransactionType.income => 'Income',
       FinanceTransactionType.expense => 'Expense',
+      // Corrections keep their proper labels and balance direction: a
+      // refund returns money (income tone), a reversal takes income back
+      // (expense tone). Never ordinary income/expense (proposal 18.2).
+      FinanceTransactionType.expenseRefund => 'Expense refund',
+      FinanceTransactionType.incomeReversal => 'Income reversal',
       FinanceTransactionType.transfer =>
         scopedAccountId == null
             ? 'Transfer'
@@ -815,8 +820,8 @@ class _TransactionRow extends StatelessWidget {
       _ => 'Transaction',
     };
     final tone = switch (type) {
-      'Income' || 'Received' => FinanceTone.income,
-      'Expense' || 'Sent' => FinanceTone.expense,
+      'Income' || 'Received' || 'Expense refund' => FinanceTone.income,
+      'Expense' || 'Sent' || 'Income reversal' => FinanceTone.expense,
       _ => FinanceTone.neutral,
     };
     final paise = tone == FinanceTone.expense

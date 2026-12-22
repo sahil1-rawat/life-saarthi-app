@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'review_pilot_screen.dart';
+import 'review_inbox_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/session/user_session_lifecycle.dart';
@@ -30,7 +31,15 @@ import 'finance_reports_screen.dart';
 import 'finance_analytics_screen.dart';
 import 'finance_savings_goals_screen.dart';
 
-enum _FinanceTool { budgets, reports, analytics, savingsGoals, cash, tracking }
+enum _FinanceTool {
+  budgets,
+  reports,
+  analytics,
+  savingsGoals,
+  cash,
+  tracking,
+  reviewInbox,
+}
 
 class FinanceAccountsScreen extends ConsumerStatefulWidget {
   const FinanceAccountsScreen({super.key});
@@ -93,6 +102,7 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
         MaterialPageRoute(
           builder: (_) => switch (tool) {
             _FinanceTool.tracking => const ReviewPilotScreen(),
+            _FinanceTool.reviewInbox => const ReviewInboxScreen(),
             _FinanceTool.cash => const FinanceCashScreen(),
             _FinanceTool.budgets => const FinanceBudgetsScreen(),
             _FinanceTool.reports => const FinanceReportsScreen(),
@@ -539,6 +549,10 @@ class _FinanceAccountsScreenState extends ConsumerState<FinanceAccountsScreen> {
                 value: _FinanceTool.tracking,
                 child: Text('Automatic tracking'),
               ),
+            const PopupMenuItem(
+              value: _FinanceTool.reviewInbox,
+              child: Text('Review inbox'),
+            ),
             const PopupMenuItem(
               value: _FinanceTool.budgets,
               child: Text('Budgets'),

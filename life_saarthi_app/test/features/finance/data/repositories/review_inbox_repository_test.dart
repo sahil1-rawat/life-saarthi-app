@@ -682,6 +682,78 @@ void main() {
     },
   );
 
+  test(
+    'getAccountMappings lists persisted mappings deterministically',
+    () async {
+      expect(await repository.getAccountMappings(), isEmpty);
+
+      await seedMapping('com.phonepe.app', '1234', 'cash');
+      await seedMapping('com.sbi.lotusintouch', '0001', 'bank');
+      await seedMapping('com.phonepe.app', '9999', 'cash');
+
+      final mappings = await repository.getAccountMappings();
+
+      expect(mappings, hasLength(3));
+      // Sorted by source then suffix; timestamps round-trip as UTC.
+      expect(
+        mappings
+            .map((mapping) => '${mapping.source}/${mapping.suffix}')
+            .toList(),
+        [
+          'com.phonepe.app/1234',
+          'com.phonepe.app/9999',
+          'com.sbi.lotusintouch/0001',
+        ],
+      );
+      expect(mappings.first.accountId, 'cash');
+      expect(mappings.first.createdAt, now);
+      expect(mappings.first.updatedAt, now);
+    },
+  );
+
+  test('removeAccountMappingFor deletes only the targeted mapping', () async {
+    final entry = await admitOne(_alert(suffix: '1234'));
+    await repository.mapAccount(entry.id, 'cash');
+    await seedMapping('com.sbi.lotusintouch', '0001', 'bank');
+
+    await repository.removeAccountMappingFor(
+      source: 'com.phonepe.app',
+      suffix: '1234',
+    );
+
+    final remaining = await repository.getAccountMappings();
+    expect(remaining, hasLength(1));
+    expect(remaining.single.source, 'com.sbi.lotusintouch');
+    expect(remaining.single.accountId, 'bank');
+
+    // Future admissions for the removed suffix are unmapped; the existing
+    // entry keeps its mapped outcome.
+    final future = await admitOne(_alert(suffix: '1234', key: 'delivery-2'));
+    expect(future.status, ReviewInboxStatus.reviewRequired);
+    expect(future.accountId, isNull);
+    expect((await getEntry(entry.id)).accountId, 'cash');
+
+    // Only the mapping table is touched: no inbox, ledger or tombstone
+    // rows are affected. Removing a non-existent key is a no-op.
+    expect(await ledgerRows(), isEmpty);
+    expect(await tombstoneRows(), isEmpty);
+    await repository.removeAccountMappingFor(
+      source: 'com.missing.app',
+      suffix: '0000',
+    );
+    expect(await repository.getAccountMappings(), hasLength(1));
+
+    // Blank keys are rejected.
+    await expectLater(
+      repository.removeAccountMappingFor(source: ' ', suffix: '1234'),
+      throwsArgumentError,
+    );
+    await expectLater(
+      repository.removeAccountMappingFor(source: 'com.phonepe.app', suffix: ''),
+      throwsArgumentError,
+    );
+  });
+
   test('admission revalidates mappings against archived accounts', () async {
     await seedMapping('com.phonepe.app', '1234', 'cash');
     await service.runOperation(
