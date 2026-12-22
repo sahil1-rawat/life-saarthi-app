@@ -14,6 +14,7 @@ import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repo
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_sync_controller.dart';
 import 'package:life_saarthi_app/features/auth/presentation/providers/profile_providers.dart';
 
+import '../../features/finance/presentation/providers/review_inbox_controller.dart';
 import '../../features/finance/presentation/providers/review_pilot.dart';
 import 'user_session_lifecycle.dart';
 
@@ -115,6 +116,17 @@ class UserSession {
         createdContainer
             .read(financeCategoryInitializationProvider.notifier)
             .retry(),
+      );
+      // AT-06 sub-step 4: startup retention scheduling for the durable
+      // review inbox. The feature gate is disabled by default, so this
+      // performs no work in production; when enabled it runs the bounded
+      // catch-up behind the at-most-once-daily guard. Failures are handled
+      // inside the controller and never block session startup or unrelated
+      // Finance functionality.
+      unawaited(
+        createdContainer
+            .read(reviewInboxControllerProvider.notifier)
+            .startSession(),
       );
       return session;
     } catch (_) {

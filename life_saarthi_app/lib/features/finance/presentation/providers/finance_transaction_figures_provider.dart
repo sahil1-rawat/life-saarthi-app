@@ -39,3 +39,22 @@ void refreshAfterTransactionRecovery(WidgetRef ref, FinanceTransaction entry) {
     ref.invalidate(financeCurrentBalanceProvider(destination));
   }
 }
+
+/// Notifier-side twin of [refreshAfterTransactionRecovery] for controller-
+/// driven recording (AT-06 sub-step 4). Keeps the identical invalidation set
+/// so a user-confirmed review recording refreshes exactly the same Finance
+/// consumers as an ordinary screen commit: the ledger revision (reports,
+/// analytics and budgets), history, deleted history, the non-transfer
+/// summary and both affected account balances. Call ONLY after a successful
+/// transaction commit — a failed or rolled-back recording must not publish
+/// refreshed financial state.
+void refreshFinanceAfterRecordedTransaction(Ref ref, FinanceTransaction entry) {
+  ref.read(financeLedgerRevisionProvider.notifier).recordChange(entry.type);
+  ref.invalidate(financeTransactionHistoryProvider);
+  ref.invalidate(financeDeletedHistoryProvider);
+  if (!entry.isTransfer) ref.invalidate(financeTransactionSummaryProvider);
+  ref.invalidate(financeCurrentBalanceProvider(entry.accountId));
+  if (entry.destinationAccountId case final destination?) {
+    ref.invalidate(financeCurrentBalanceProvider(destination));
+  }
+}
