@@ -102,8 +102,10 @@ internal object ReviewIntake {
         if (title.length > 60 || body.length > 240) return
         val alert = ReviewAlertParser.parse(pkg, title.toString(), body.toString()) ?: return
         alert["posted"] = item.postTime
-        // Never export the publisher's notification tag or raw delivery key.
-        alert["delivery"] = java.util.UUID.nameUUIDFromBytes(item.key.toByteArray()).toString()
+        // Never export the publisher's notification tag or raw delivery key:
+        // only the versioned SHA-256 derived identity (section 6.1, D14)
+        // crosses this boundary.
+        alert["delivery"] = ReviewDeliveryKeys.of(pkg, item.key)
         if (queue.size < 64) queue.addLast(alert) else overflow = true
         if (!notified) {
             notified = true

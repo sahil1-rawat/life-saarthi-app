@@ -452,7 +452,10 @@ void main() {
     await grantFullGates();
 
     // The pilot's transient UUIDv3-style key (36 characters, MD5-based)
-    // never satisfies the 64-hex SHA-256 contract until sub-step 6.
+    // never satisfies the permanent 64-hex SHA-256 admission contract.
+    // Sub-step 6 (D14) refined the native emitter to produce conforming
+    // versioned keys; this guard stays valid for any malformed or legacy
+    // shaped identity.
     const uuidV3Style = '550e8400-e29b-41d4-a716-446655440000';
     await expectLater(
       controller.admitBatch([
@@ -487,9 +490,11 @@ void main() {
       'pilot shares no admission path', () async {
     await grantFullGates();
 
-    // Synthetic pilot alerts carry UUIDv3-style delivery keys; the durable
-    // repository rejects them before any write (contract above), and the
-    // controller exposes no path from the transient pilot into storage.
+    // Synthetic previews never carry a conforming identity: the native
+    // preview emits a non-hex 'synthetic-N' marker, and any UUIDv3-style
+    // key (as below) is likewise rejected by the durable repository before
+    // any write (contract above). The controller exposes no path from the
+    // transient pilot into storage.
     await expectLater(
       controller.admitBatch([
         ReviewAdmission(
