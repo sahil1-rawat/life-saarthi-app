@@ -103,23 +103,41 @@ class TaskSyncQueueSummary {
 }
 
 class TaskSyncQueueRepository {
-  TaskSyncQueueRepository({required DatabaseService databaseService})
-    : _databaseService = databaseService;
+  TaskSyncQueueRepository({
+    required DatabaseService databaseService,
+    bool Function()? isSessionClosing,
+  }) : _databaseService = databaseService,
+       _isSessionClosing = isSessionClosing;
 
   final DatabaseService _databaseService;
+
+  // Signals shutdown while the session still owns an open database. New
+  // operations are rejected at admission; accepted work drains (QA-C09 Phase
+  // 1, mirroring the QA-C01.02 TaskRepository contract).
+  final bool Function()? _isSessionClosing;
+
+  // Admits the operation before yielding so DatabaseService drains accepted
+  // work at session shutdown. The rejection contract matches DatabaseService.
+  Future<T> _runOperation<T>(Future<T> Function(Database db) operation) async {
+    if (_isSessionClosing?.call() ?? false) {
+      throw StateError('Database session is closed.');
+    }
+
+    return _databaseService.runOperation(operation);
+  }
 
   // =========================================
   // RECOVER INTERRUPTED OPERATIONS
   // =========================================
 
   Future<void> recoverInterruptedOperations() async {
-    final db = await _databaseService.database;
-
-    await db.update(
-      'task_sync_outbox',
-      {'status': 'pending'},
-      where: 'status = ?',
-      whereArgs: ['in_flight'],
+    await _runOperation(
+      (db) => db.update(
+        'task_sync_outbox',
+        {'status': 'pending'},
+        where: 'status = ?',
+        whereArgs: ['in_flight'],
+      ),
     );
   }
 
@@ -127,11 +145,10 @@ class TaskSyncQueueRepository {
   // CLAIM NEXT ELIGIBLE MUTATION
   // =========================================
 
-  Future<TaskSyncMutation?> claimNext() async {
-    final db = await _databaseService.database;
-
-    return db.transaction<TaskSyncMutation?>((txn) async {
-      final rows = await txn.rawQuery('''
+  Future<TaskSyncMutation?> claimNext() {
+    return _runOperation(
+      (db) => db.transaction<TaskSyncMutation?>((txn) async {
+        final rows = await txn.rawQuery('''
           SELECT current.*
           FROM task_sync_outbox AS current
 
@@ -154,23 +171,24 @@ class TaskSyncQueueRepository {
           LIMIT 1
         ''');
 
-      if (rows.isEmpty) return null;
+        if (rows.isEmpty) return null;
 
-      final mutation = TaskSyncMutation.fromDatabase(rows.first);
+        final mutation = TaskSyncMutation.fromDatabase(rows.first);
 
-      final affectedRows = await txn.update(
-        'task_sync_outbox',
-        {'status': 'in_flight'},
-        where: 'sequence_id = ? AND status = ?',
-        whereArgs: [mutation.sequenceId, 'pending'],
-      );
+        final affectedRows = await txn.update(
+          'task_sync_outbox',
+          {'status': 'in_flight'},
+          where: 'sequence_id = ? AND status = ?',
+          whereArgs: [mutation.sequenceId, 'pending'],
+        );
 
-      if (affectedRows != 1) {
-        throw StateError('Unable to claim synchronization mutation.');
-      }
+        if (affectedRows != 1) {
+          throw StateError('Unable to claim synchronization mutation.');
+        }
 
-      return mutation;
-    });
+        return mutation;
+      }),
+    );
   }
 
   // =========================================
@@ -200,79 +218,82 @@ class TaskSyncQueueRepository {
       throw StateError('Unexpected acknowledged cloud revision.');
     }
 
-    final db = await _databaseService.database;
+    await _runOperation(
+      (db) => db.transaction((txn) async {
+        await _requireClaimedMutation(txn, mutation);
 
-    await db.transaction((txn) async {
-      await _requireClaimedMutation(txn, mutation);
+        final cloudRecord = result.cloudRecord;
 
-      final cloudRecord = result.cloudRecord;
-
-      if (cloudRecord != null &&
-          (cloudRecord.id != mutation.taskId ||
-              cloudRecord.revision != result.cloudRevision ||
-              cloudRecord.mutationId != mutation.mutationId ||
-              cloudRecord.isDeleted !=
-                  (mutation.operation == TaskSyncOperation.delete))) {
-        throw StateError('Cloud acknowledgement does not match mutation.');
-      }
-
-      // Update the last acknowledged cloud state.
-      final updatedMetadata = await txn.update(
-        'task_sync_metadata',
-        {
-          'cloud_revision': result.cloudRevision,
-
-          'cloud_mutation_id': nothingToDelete ? null : mutation.mutationId,
-
-          // A fresh transaction result may not contain
-          // the committed server timestamp yet.
-          'cloud_updated_at': cloudRecord?.updatedAt.toUtc().toIso8601String(),
-
-          'is_deleted':
-              mutation.operation == TaskSyncOperation.delete && !nothingToDelete
-              ? 1
-              : 0,
-        },
-        where: 'task_id = ? AND cloud_revision = ?',
-        whereArgs: [mutation.taskId, mutation.baseRevision],
-      );
-
-      if (updatedMetadata != 1) {
-        throw StateError('Synchronization metadata revision mismatch.');
-      }
-
-      // Remove only the acknowledged mutation.
-      await txn.delete(
-        'task_sync_outbox',
-        where: 'sequence_id = ? AND mutation_id = ?',
-        whereArgs: [mutation.sequenceId, mutation.mutationId],
-      );
-
-      // Find the next dependent operation for this task.
-      final nextRows = await txn.query(
-        'task_sync_outbox',
-        where: 'task_id = ?',
-        whereArgs: [mutation.taskId],
-        orderBy: 'sequence_id ASC',
-        limit: 1,
-      );
-
-      if (nextRows.isNotEmpty) {
-        final nextMutation = nextRows.first;
-
-        if (nextMutation['base_revision'] != null ||
-            nextMutation['status'] != 'pending') {
-          throw StateError('Invalid dependent mutation state.');
+        if (cloudRecord != null &&
+            (cloudRecord.id != mutation.taskId ||
+                cloudRecord.revision != result.cloudRevision ||
+                cloudRecord.mutationId != mutation.mutationId ||
+                cloudRecord.isDeleted !=
+                    (mutation.operation == TaskSyncOperation.delete))) {
+          throw StateError('Cloud acknowledgement does not match mutation.');
         }
 
-        await txn.update(
-          'task_sync_outbox',
-          {'base_revision': result.cloudRevision},
-          where: 'sequence_id = ?',
-          whereArgs: [nextMutation['sequence_id']],
+        // Update the last acknowledged cloud state.
+        final updatedMetadata = await txn.update(
+          'task_sync_metadata',
+          {
+            'cloud_revision': result.cloudRevision,
+
+            'cloud_mutation_id': nothingToDelete ? null : mutation.mutationId,
+
+            // A fresh transaction result may not contain
+            // the committed server timestamp yet.
+            'cloud_updated_at': cloudRecord?.updatedAt
+                .toUtc()
+                .toIso8601String(),
+
+            'is_deleted':
+                mutation.operation == TaskSyncOperation.delete &&
+                    !nothingToDelete
+                ? 1
+                : 0,
+          },
+          where: 'task_id = ? AND cloud_revision = ?',
+          whereArgs: [mutation.taskId, mutation.baseRevision],
         );
-      }
-    });
+
+        if (updatedMetadata != 1) {
+          throw StateError('Synchronization metadata revision mismatch.');
+        }
+
+        // Remove only the acknowledged mutation.
+        await txn.delete(
+          'task_sync_outbox',
+          where: 'sequence_id = ? AND mutation_id = ?',
+          whereArgs: [mutation.sequenceId, mutation.mutationId],
+        );
+
+        // Find the next dependent operation for this task.
+        final nextRows = await txn.query(
+          'task_sync_outbox',
+          where: 'task_id = ?',
+          whereArgs: [mutation.taskId],
+          orderBy: 'sequence_id ASC',
+          limit: 1,
+        );
+
+        if (nextRows.isNotEmpty) {
+          final nextMutation = nextRows.first;
+
+          if (nextMutation['base_revision'] != null ||
+              nextMutation['status'] != 'pending') {
+            throw StateError('Invalid dependent mutation state.');
+          }
+
+          await txn.update(
+            'task_sync_outbox',
+            {'base_revision': result.cloudRevision},
+            where: 'sequence_id = ?',
+            whereArgs: [nextMutation['sequence_id']],
+          );
+        }
+      }),
+    );
   }
 
   // =========================================
@@ -283,13 +304,12 @@ class TaskSyncQueueRepository {
     required TaskSyncMutation mutation,
     required String errorCode,
   }) async {
-    final db = await _databaseService.database;
+    await _runOperation(
+      (db) => db.transaction((txn) async {
+        await _requireClaimedMutation(txn, mutation);
 
-    await db.transaction((txn) async {
-      await _requireClaimedMutation(txn, mutation);
-
-      await txn.rawUpdate(
-        '''
+        await txn.rawUpdate(
+          '''
         UPDATE task_sync_outbox
 
         SET status = 'pending',
@@ -299,9 +319,10 @@ class TaskSyncQueueRepository {
         WHERE sequence_id = ?
           AND mutation_id = ?
         ''',
-        [errorCode, mutation.sequenceId, mutation.mutationId],
-      );
-    });
+          [errorCode, mutation.sequenceId, mutation.mutationId],
+        );
+      }),
+    );
   }
 
   // =========================================
@@ -309,24 +330,23 @@ class TaskSyncQueueRepository {
   // =========================================
 
   Future<void> markConflict({required TaskSyncMutation mutation}) async {
-    final db = await _databaseService.database;
+    await _runOperation(
+      (db) => db.transaction((txn) async {
+        await _requireClaimedMutation(txn, mutation);
 
-    await db.transaction((txn) async {
-      await _requireClaimedMutation(txn, mutation);
-
-      await txn.update(
-        'task_sync_outbox',
-        {'status': 'conflict', 'last_error': 'cloud_revision_conflict'},
-        where: 'sequence_id = ? AND mutation_id = ?',
-        whereArgs: [mutation.sequenceId, mutation.mutationId],
-      );
-    });
+        await txn.update(
+          'task_sync_outbox',
+          {'status': 'conflict', 'last_error': 'cloud_revision_conflict'},
+          where: 'sequence_id = ? AND mutation_id = ?',
+          whereArgs: [mutation.sequenceId, mutation.mutationId],
+        );
+      }),
+    );
   }
 
   Future<TaskSyncQueueSummary> getQueueSummary() async {
-    final db = await _databaseService.database;
-
-    final rows = await db.rawQuery('''
+    final rows = await _runOperation(
+      (db) => db.rawQuery('''
     SELECT
 
       COUNT(
@@ -371,7 +391,8 @@ class TaskSyncQueueRepository {
       ) AS eligible_count
 
     FROM task_sync_outbox AS current
-  ''');
+  '''),
+    );
 
     final row = rows.first;
 
@@ -389,27 +410,27 @@ class TaskSyncQueueRepository {
   // =========================================
 
   Future<int> getPendingCount() async {
-    final db = await _databaseService.database;
-
-    final rows = await db.rawQuery('''
+    final rows = await _runOperation(
+      (db) => db.rawQuery('''
       SELECT COUNT(*) AS total
       FROM task_sync_outbox
 
       WHERE status IN ('pending', 'in_flight')
-    ''');
+    '''),
+    );
 
     return rows.first['total'] as int;
   }
 
   Future<int> getConflictCount() async {
-    final db = await _databaseService.database;
-
-    final rows = await db.rawQuery('''
+    final rows = await _runOperation(
+      (db) => db.rawQuery('''
       SELECT COUNT(*) AS total
       FROM task_sync_outbox
 
       WHERE status = 'conflict'
-    ''');
+    '''),
+    );
 
     return rows.first['total'] as int;
   }

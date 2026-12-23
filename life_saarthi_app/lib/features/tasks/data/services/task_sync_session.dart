@@ -66,6 +66,7 @@ class TaskSyncSession {
   static Future<TaskSyncSession> open({
     required String userId,
     required DatabaseService databaseService,
+    bool Function()? isSessionClosing,
   }) async {
     final firebaseAuth = FirebaseAuth.instance;
 
@@ -94,6 +95,7 @@ class TaskSyncSession {
     try {
       final queueRepository = TaskSyncQueueRepository(
         databaseService: databaseService,
+        isSessionClosing: isSessionClosing,
       );
 
       final remoteRepository = RemoteTaskRepository(
@@ -103,6 +105,7 @@ class TaskSyncSession {
 
       final cloudApplyRepository = TaskCloudApplyRepository(
         databaseService: databaseService,
+        isSessionClosing: isSessionClosing,
       );
 
       final engine = TaskSyncEngine(

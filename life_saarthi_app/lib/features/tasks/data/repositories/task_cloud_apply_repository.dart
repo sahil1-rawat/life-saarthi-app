@@ -29,10 +29,28 @@ class CloudApplyResult {
 }
 
 class TaskCloudApplyRepository {
-  TaskCloudApplyRepository({required DatabaseService databaseService})
-    : _databaseService = databaseService;
+  TaskCloudApplyRepository({
+    required DatabaseService databaseService,
+    bool Function()? isSessionClosing,
+  }) : _databaseService = databaseService,
+       _isSessionClosing = isSessionClosing;
 
   final DatabaseService _databaseService;
+
+  // Signals shutdown while the session still owns an open database. New
+  // operations are rejected at admission; accepted work drains (QA-C09
+  // Phase 1, mirroring the QA-C01.02 TaskRepository contract).
+  final bool Function()? _isSessionClosing;
+
+  // Admits the operation before yielding so DatabaseService drains accepted
+  // work at session shutdown. The rejection contract matches DatabaseService.
+  Future<T> _runOperation<T>(Future<T> Function(Database db) operation) async {
+    if (_isSessionClosing?.call() ?? false) {
+      throw StateError('Database session is closed.');
+    }
+
+    return _databaseService.runOperation(operation);
+  }
 
   // =========================================
   // APPLY CLOUD RECORDS
@@ -41,42 +59,42 @@ class TaskCloudApplyRepository {
   Future<CloudApplyResult> applyRecords(
     List<CloudTaskRecord> records, {
     bool trackDeferred = false,
-  }) async {
-    final db = await _databaseService.database;
+  }) {
+    return _runOperation(
+      (db) => db.transaction<CloudApplyResult>((txn) async {
+        final counts = <CloudApplyStatus, int>{
+          for (final status in CloudApplyStatus.values) status: 0,
+        };
 
-    return db.transaction<CloudApplyResult>((txn) async {
-      final counts = <CloudApplyStatus, int>{
-        for (final status in CloudApplyStatus.values) status: 0,
-      };
+        for (final record in records) {
+          final status = await _applyRecord(txn, record);
 
-      for (final record in records) {
-        final status = await _applyRecord(txn, record);
-
-        if (trackDeferred) {
-          if (status == CloudApplyStatus.deferred) {
-            await txn.insert('task_sync_deferred', {
-              'task_id': record.id,
-            }, conflictAlgorithm: ConflictAlgorithm.ignore);
-          } else {
-            await txn.delete(
-              'task_sync_deferred',
-              where: 'task_id = ?',
-              whereArgs: [record.id],
-            );
+          if (trackDeferred) {
+            if (status == CloudApplyStatus.deferred) {
+              await txn.insert('task_sync_deferred', {
+                'task_id': record.id,
+              }, conflictAlgorithm: ConflictAlgorithm.ignore);
+            } else {
+              await txn.delete(
+                'task_sync_deferred',
+                where: 'task_id = ?',
+                whereArgs: [record.id],
+              );
+            }
           }
+          counts[status] = counts[status]! + 1;
         }
-        counts[status] = counts[status]! + 1;
-      }
 
-      return CloudApplyResult(
-        inserted: counts[CloudApplyStatus.inserted]!,
-        updated: counts[CloudApplyStatus.updated]!,
-        deleted: counts[CloudApplyStatus.deleted]!,
-        unchanged: counts[CloudApplyStatus.unchanged]!,
-        stale: counts[CloudApplyStatus.stale]!,
-        deferred: counts[CloudApplyStatus.deferred]!,
-      );
-    });
+        return CloudApplyResult(
+          inserted: counts[CloudApplyStatus.inserted]!,
+          updated: counts[CloudApplyStatus.updated]!,
+          deleted: counts[CloudApplyStatus.deleted]!,
+          unchanged: counts[CloudApplyStatus.unchanged]!,
+          stale: counts[CloudApplyStatus.stale]!,
+          deferred: counts[CloudApplyStatus.deferred]!,
+        );
+      }),
+    );
   }
 
   // =========================================

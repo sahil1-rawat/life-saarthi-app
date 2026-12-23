@@ -22,11 +22,23 @@ import 'package:firebase_core_platform_interface/test.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_saarthi_app/core/session/user_session.dart';
+import 'package:life_saarthi_app/core/session/user_session_lifecycle.dart';
 import 'package:life_saarthi_app/features/tasks/data/models/task.dart';
+import 'package:life_saarthi_app/features/tasks/data/repositories/task_sync_queue_repository.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_notifier.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repository_provider.dart';
+import 'package:life_saarthi_app/features/tasks/presentation/providers/task_sync_status_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+// QA-C09 Phase 1: the gated sync repositories share the session lifecycle
+// instance, so the shutdown boundary rejects new sync work and the status
+// read path while accepted work drains through the full sign-out.
+final _sessionClosed = isA<StateError>().having(
+  (error) => error.message,
+  'message',
+  'Database session is closed.',
+);
 
 class _LocalAuth extends FirebaseAuthPlatform {
   @override
@@ -329,6 +341,93 @@ void main() {
       expect(saved, hasLength(1));
       expect(saved.single.id, 'boundary-A');
       expect(saved.single.title, 'Boundary update');
+      await reopened.close();
+    },
+  );
+
+  test(
+    'gated sync repositories and the status path honor the full sign-out boundary',
+    () async {
+      final session = await openSession('sync-signout-owner');
+      final repository = session.container.read(taskRepositoryProvider);
+
+      final task = _createTask('syncout-A');
+      await repository.insertTask(task);
+      await session.container.read(taskNotifierProvider.future);
+
+      // The status read path works through the session container before
+      // shutdown (QA-C09 Phase 1, OD-4).
+      final summary = await session.container.read(
+        taskSyncStatusProvider.future,
+      );
+      expect(summary.pendingCount, 1);
+
+      // Mirror the production wiring: the same lifecycle instance the
+      // session closes gates the sync queue repository.
+      final lifecycle = session.container.read(userSessionLifecycleProvider);
+      final queue = TaskSyncQueueRepository(
+        databaseService: session.databaseService,
+        isSessionClosing: () => lifecycle.isClosing,
+      );
+
+      // Simulate a killed session: the mutation was claimed but never
+      // completed, leaving interrupted work to recover.
+      await session.databaseService.runOperation(
+        (db) => db.update(
+          'task_sync_outbox',
+          {'status': 'in_flight'},
+          where: 'task_id = ?',
+          whereArgs: ['syncout-A'],
+        ),
+      );
+
+      // Hold the database writer so the recovery is accepted but cannot
+      // commit until the hold is released.
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final held = session.databaseService.runOperation(
+        (db) => db.transaction((_) async {
+          entered.complete();
+          await release.future;
+        }),
+      );
+      await entered.future;
+
+      final recovery = queue.recoverInterruptedOperations();
+      for (var turn = 0; turn < 5; turn++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      // Sign-out begins: operation admission closes synchronously.
+      final closing = session.close();
+      expect(session.isClosed, isTrue);
+
+      // Genuinely new sync operations and the status read are rejected at
+      // the boundary while the database is still open and draining.
+      await expectLater(queue.claimNext(), throwsA(_sessionClosed));
+      await expectLater(
+        session.container.read(taskSyncStatusProvider.future),
+        throwsA(_sessionClosed),
+      );
+
+      // The accepted recovery drains and commits during the full sign-out.
+      release.complete();
+      await recovery;
+      await closing;
+      await held;
+
+      // The drained recovery committed exactly once: the interrupted
+      // mutation is pending again and re-drivable by the next session.
+      final reopened = await openSession('sync-signout-owner');
+      final outboxRows = await reopened.databaseService.runOperation(
+        (db) => db.query(
+          'task_sync_outbox',
+          where: 'task_id = ?',
+          whereArgs: ['syncout-A'],
+        ),
+      );
+      expect(outboxRows, hasLength(1));
+      expect(outboxRows.single['status'], 'pending');
       await reopened.close();
     },
   );

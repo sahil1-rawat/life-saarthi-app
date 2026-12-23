@@ -44,6 +44,9 @@ class UserSession {
 
   static Future<UserSession> initialize({required String userId}) async {
     final databaseService = DatabaseService.forUser(userId);
+    // Created before the sync session so the Tasks sync repositories can be
+    // gated by the same lifecycle instance the session closes (QA-C09 Phase 1).
+    final sessionLifecycle = UserSessionLifecycle();
     TaskSyncSession? syncSession;
     ProviderContainer? container;
     TaskAutoSyncScheduler? scheduler;
@@ -70,6 +73,7 @@ class UserSession {
       final createdSyncSession = await TaskSyncSession.open(
         userId: userId,
         databaseService: databaseService,
+        isSessionClosing: () => sessionLifecycle.isClosing,
       );
       syncSession = createdSyncSession;
       final createdContainer = ProviderContainer(
@@ -77,6 +81,7 @@ class UserSession {
           databaseProvider.overrideWithValue(databaseService),
           profileSessionUidProvider.overrideWithValue(userId),
           taskSyncSessionProvider.overrideWithValue(createdSyncSession),
+          userSessionLifecycleProvider.overrideWithValue(sessionLifecycle),
         ],
       );
       container = createdContainer;
