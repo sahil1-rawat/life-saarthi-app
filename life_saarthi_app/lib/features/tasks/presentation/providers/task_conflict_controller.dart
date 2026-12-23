@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/providers/database_provider.dart';
+import '../../../../core/session/user_session_lifecycle.dart';
 import '../../data/models/task_conflict_comparison.dart';
 import '../../data/models/task_sync_conflict.dart';
 import '../../data/repositories/remote_task_repository.dart';
@@ -21,7 +22,15 @@ final taskConflictControllerProvider = Provider<TaskConflictController>((ref) {
   final db = ref.read(databaseProvider);
   final changes = ref.read(taskLocalChangesProvider);
   final auth = FirebaseAuth.instance;
-  final local = TaskSyncConflictRepository(databaseService: db);
+  // Shutdown boundary: the shared session lifecycle instance gates the
+  // conflict repository's database operations (QA-C09 Phase 2). The session
+  // container overrides this provider with the same instance UserSession
+  // closes, so no admission bypass exists in production.
+  final lifecycle = ref.watch(userSessionLifecycleProvider);
+  final local = TaskSyncConflictRepository(
+    databaseService: db,
+    isSessionClosing: () => lifecycle.isClosing,
+  );
   final remote = RemoteTaskRepository(
     userId: session.userId,
     firestore: FirebaseFirestore.instance,

@@ -4,17 +4,48 @@ import '../models/task.dart';
 import '../models/task_sync_conflict.dart';
 
 class TaskSyncConflictRepository {
-  TaskSyncConflictRepository({required DatabaseService databaseService})
-    : _openDatabase = (() => databaseService.database);
+  TaskSyncConflictRepository({
+    required DatabaseService databaseService,
+    bool Function()? isSessionClosing,
+  }) : _databaseService = databaseService,
+       _isSessionClosing = isSessionClosing,
+       _openDatabase = (() => databaseService.database);
 
   // Allows isolated in-memory SQLite integration tests.
-  const TaskSyncConflictRepository.withDatabase(this._openDatabase);
+  const TaskSyncConflictRepository.withDatabase(this._openDatabase)
+    : _databaseService = null,
+      _isSessionClosing = null;
+
+  final DatabaseService? _databaseService;
+  final bool Function()? _isSessionClosing;
   final Future<Database> Function() _openDatabase;
   Future<Database> get database => _openDatabase();
 
+  // Admits the operation at the session shutdown boundary and lets
+  // DatabaseService drain tracked work at session close (QA-C09 Phase 2,
+  // mirroring the QA-C01.02 contract). Conflict resolution keeps its
+  // ensureActive abort-on-close semantics (OD-2): an admitted resolution
+  // interrupted by shutdown rolls back instead of committing. The
+  // withDatabase constructor has no session; isolated tests run directly.
+  Future<T> runConflictOperation<T>(
+    Future<T> Function(Database db) operation,
+  ) async {
+    final service = _databaseService;
+
+    if (service == null) {
+      return operation(await _openDatabase());
+    }
+
+    if (_isSessionClosing?.call() ?? false) {
+      throw StateError('Database session is closed.');
+    }
+
+    return service.runOperation(operation);
+  }
+
   Future<List<TaskSyncConflict>> getConflicts() async {
-    final db = await database;
-    final rows = await db.rawQuery('''
+    final rows = await runConflictOperation(
+      (db) => db.rawQuery('''
       SELECT conflict.sequence_id, conflict.mutation_id, conflict.task_id,
         conflict.operation, conflict.base_revision, conflict.created_at,
         conflict.last_error, task.title AS local_task_title,
@@ -25,14 +56,16 @@ class TaskSyncConflictRepository {
       LEFT JOIN tasks AS task ON task.id = conflict.task_id
       WHERE conflict.status = 'conflict'
       ORDER BY conflict.sequence_id ASC
-    ''');
+    '''),
+    );
     return rows.map(_fromDatabase).toList(growable: false);
   }
 
   Future<int> getConflictCount() async {
-    final db = await database;
-    final rows = await db.rawQuery(
-      "SELECT COUNT(*) AS conflict_count FROM task_sync_outbox WHERE status = 'conflict'",
+    final rows = await runConflictOperation(
+      (db) => db.rawQuery(
+        "SELECT COUNT(*) AS conflict_count FROM task_sync_outbox WHERE status = 'conflict'",
+      ),
     );
     return rows.first['conflict_count'] as int;
   }
@@ -40,13 +73,14 @@ class TaskSyncConflictRepository {
   Future<TaskLocalConflictSnapshot> getLocalSnapshot({
     required String taskId,
     required String expectedMutationId,
-  }) async {
-    final db = await database;
-    return db.transaction(
-      (txn) => readSnapshotInTransaction(
-        txn,
-        taskId: taskId,
-        expectedMutationId: expectedMutationId,
+  }) {
+    return runConflictOperation(
+      (db) => db.transaction(
+        (txn) => readSnapshotInTransaction(
+          txn,
+          taskId: taskId,
+          expectedMutationId: expectedMutationId,
+        ),
       ),
     );
   }

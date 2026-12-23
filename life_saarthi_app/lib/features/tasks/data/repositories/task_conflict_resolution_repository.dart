@@ -51,128 +51,133 @@ class TaskConflictResolutionRepository {
       );
     }
     final cloud = freshCloud;
-    final db = await _conflicts.database;
     ensureActive();
-    return db.transaction<TaskConflictResolutionResult>((txn) async {
-      ensureActive();
-      final id = reviewed.taskId;
-      final current = await _conflicts.readSnapshotInTransaction(
-        txn,
-        taskId: id,
-        expectedMutationId: reviewed.localSnapshot.conflict.mutationId,
-      );
-      if (!reviewed.localSnapshot.matches(current)) {
-        throw StateError('Local version changed. Refresh and try again.');
-      }
-      final comparison = TaskConflictComparison(
-        localSnapshot: current,
-        cloudRecord: cloud,
-        fetchedAt: reviewed.fetchedAt,
-      );
-      if (!comparison.allowsResolution(resolution)) {
-        throw StateError('Resolution is no longer allowed.');
-      }
-      final metaRows = await txn.query(
-        'task_sync_metadata',
-        where: 'task_id = ?',
-        whereArgs: [id],
-        limit: 1,
-      );
-      if (metaRows.length != 1) throw StateError('Missing sync metadata.');
-      final meta = metaRows.single;
-      final revision = meta['cloud_revision'] as int;
-      if (revision != current.conflict.baseRevision ||
-          revision > cloud.revision ||
-          (meta['is_deleted'] == 1 && !cloud.isDeleted) ||
-          (revision == cloud.revision &&
-              (meta['cloud_mutation_id'] != cloud.mutationId ||
-                  (meta['is_deleted'] == 1) != cloud.isDeleted))) {
-        throw StateError('Local sync metadata is inconsistent.');
-      }
-      ensureActive();
+    // The resolution transaction runs under the conflict repository's
+    // lifecycle admission and drain tracking (QA-C09 Phase 2). The
+    // ensureActive checks below keep the approved abort-on-close semantics
+    // (OD-2): an interrupted resolution rolls back instead of committing.
+    return _conflicts.runConflictOperation(
+      (db) => db.transaction<TaskConflictResolutionResult>((txn) async {
+        ensureActive();
+        final id = reviewed.taskId;
+        final current = await _conflicts.readSnapshotInTransaction(
+          txn,
+          taskId: id,
+          expectedMutationId: reviewed.localSnapshot.conflict.mutationId,
+        );
+        if (!reviewed.localSnapshot.matches(current)) {
+          throw StateError('Local version changed. Refresh and try again.');
+        }
+        final comparison = TaskConflictComparison(
+          localSnapshot: current,
+          cloudRecord: cloud,
+          fetchedAt: reviewed.fetchedAt,
+        );
+        if (!comparison.allowsResolution(resolution)) {
+          throw StateError('Resolution is no longer allowed.');
+        }
+        final metaRows = await txn.query(
+          'task_sync_metadata',
+          where: 'task_id = ?',
+          whereArgs: [id],
+          limit: 1,
+        );
+        if (metaRows.length != 1) throw StateError('Missing sync metadata.');
+        final meta = metaRows.single;
+        final revision = meta['cloud_revision'] as int;
+        if (revision != current.conflict.baseRevision ||
+            revision > cloud.revision ||
+            (meta['is_deleted'] == 1 && !cloud.isDeleted) ||
+            (revision == cloud.revision &&
+                (meta['cloud_mutation_id'] != cloud.mutationId ||
+                    (meta['is_deleted'] == 1) != cloud.isDeleted))) {
+          throw StateError('Local sync metadata is inconsistent.');
+        }
+        ensureActive();
 
-      // The conflicting head prevents sync from claiming or downloading this
-      // task until this transaction commits. Only this task's queue is removed.
-      final removed = await txn.delete(
-        'task_sync_outbox',
-        where: 'task_id = ?',
-        whereArgs: [id],
-      );
-      if (removed != current.unresolvedOperationCount) {
-        throw StateError('Outbox changed.');
-      }
-      final changed = await txn.update(
-        'task_sync_metadata',
-        {
-          'cloud_revision': cloud.revision,
-          'cloud_updated_at': cloud.updatedAt.toUtc().toIso8601String(),
-          'cloud_mutation_id': cloud.mutationId,
-          'is_deleted': cloud.isDeleted ? 1 : 0,
-        },
-        where: 'task_id = ? AND cloud_revision = ?',
-        whereArgs: [id, revision],
-      );
-      if (changed != 1) throw StateError('Sync metadata changed.');
+        // The conflicting head prevents sync from claiming or downloading this
+        // task until this transaction commits. Only this task's queue is removed.
+        final removed = await txn.delete(
+          'task_sync_outbox',
+          where: 'task_id = ?',
+          whereArgs: [id],
+        );
+        if (removed != current.unresolvedOperationCount) {
+          throw StateError('Outbox changed.');
+        }
+        final changed = await txn.update(
+          'task_sync_metadata',
+          {
+            'cloud_revision': cloud.revision,
+            'cloud_updated_at': cloud.updatedAt.toUtc().toIso8601String(),
+            'cloud_mutation_id': cloud.mutationId,
+            'is_deleted': cloud.isDeleted ? 1 : 0,
+          },
+          where: 'task_id = ? AND cloud_revision = ?',
+          whereArgs: [id, revision],
+        );
+        if (changed != 1) throw StateError('Sync metadata changed.');
 
-      int queued = 0;
-      String? newId;
-      switch (resolution) {
-        case TaskConflictResolution.keepLocal:
-          // Existing Firestore createdAt is immutable. Keep all other local fields.
-          final data = _taskData(
-            current.localTask!,
-            createdAt: cloud.task!.createdAt,
-          );
-          await _saveTask(txn, data);
-          await _outbox.enqueueUpsert(txn: txn, taskData: data);
-          queued = 1;
-          break;
-        case TaskConflictResolution.confirmDeletion:
-          await txn.delete('tasks', where: 'id = ?', whereArgs: [id]);
-          await _outbox.enqueueDelete(txn: txn, taskId: id);
-          queued = 1;
-          break;
-        case TaskConflictResolution.useCloud:
-          await _applyCloud(txn, cloud);
-          break;
-        case TaskConflictResolution.keepBoth:
-        case TaskConflictResolution.saveLocalAsNew:
-          await _applyCloud(txn, cloud);
-          final copyId = const Uuid().v4();
-          final existing = await txn.query(
-            'task_sync_metadata',
-            where: 'task_id = ?',
-            whereArgs: [copyId],
-            limit: 1,
-          );
-          final existingQueue = await txn.query(
-            'task_sync_outbox',
-            where: 'task_id = ?',
-            whereArgs: [copyId],
-            limit: 1,
-          );
-          if (existing.isNotEmpty || existingQueue.isNotEmpty) {
-            throw StateError('New task identity collision.');
-          }
-          final data = _taskData(current.localTask!, id: copyId);
-          await txn.insert(
-            'tasks',
-            data,
-            conflictAlgorithm: ConflictAlgorithm.abort,
-          );
-          await _outbox.enqueueUpsert(txn: txn, taskData: data);
-          newId = copyId;
-          queued = 1;
-          break;
-      }
-      ensureActive(); // Throwing here rolls back all SQLite writes.
-      return TaskConflictResolutionResult(
-        taskId: id,
-        resolution: resolution,
-        queuedOperations: queued,
-        newTaskId: newId,
-      );
-    });
+        int queued = 0;
+        String? newId;
+        switch (resolution) {
+          case TaskConflictResolution.keepLocal:
+            // Existing Firestore createdAt is immutable. Keep all other local fields.
+            final data = _taskData(
+              current.localTask!,
+              createdAt: cloud.task!.createdAt,
+            );
+            await _saveTask(txn, data);
+            await _outbox.enqueueUpsert(txn: txn, taskData: data);
+            queued = 1;
+            break;
+          case TaskConflictResolution.confirmDeletion:
+            await txn.delete('tasks', where: 'id = ?', whereArgs: [id]);
+            await _outbox.enqueueDelete(txn: txn, taskId: id);
+            queued = 1;
+            break;
+          case TaskConflictResolution.useCloud:
+            await _applyCloud(txn, cloud);
+            break;
+          case TaskConflictResolution.keepBoth:
+          case TaskConflictResolution.saveLocalAsNew:
+            await _applyCloud(txn, cloud);
+            final copyId = const Uuid().v4();
+            final existing = await txn.query(
+              'task_sync_metadata',
+              where: 'task_id = ?',
+              whereArgs: [copyId],
+              limit: 1,
+            );
+            final existingQueue = await txn.query(
+              'task_sync_outbox',
+              where: 'task_id = ?',
+              whereArgs: [copyId],
+              limit: 1,
+            );
+            if (existing.isNotEmpty || existingQueue.isNotEmpty) {
+              throw StateError('New task identity collision.');
+            }
+            final data = _taskData(current.localTask!, id: copyId);
+            await txn.insert(
+              'tasks',
+              data,
+              conflictAlgorithm: ConflictAlgorithm.abort,
+            );
+            await _outbox.enqueueUpsert(txn: txn, taskData: data);
+            newId = copyId;
+            queued = 1;
+            break;
+        }
+        ensureActive(); // Throwing here rolls back all SQLite writes.
+        return TaskConflictResolutionResult(
+          taskId: id,
+          resolution: resolution,
+          queuedOperations: queued,
+          newTaskId: newId,
+        );
+      }),
+    );
   }
 
   Future<void> _applyCloud(Transaction txn, CloudTaskRecord cloud) async {

@@ -27,6 +27,7 @@ import 'package:life_saarthi_app/features/tasks/data/models/task.dart';
 import 'package:life_saarthi_app/features/tasks/data/repositories/task_sync_queue_repository.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_notifier.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_repository_provider.dart';
+import 'package:life_saarthi_app/features/tasks/presentation/providers/task_conflict_controller.dart';
 import 'package:life_saarthi_app/features/tasks/presentation/providers/task_sync_status_provider.dart';
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -428,6 +429,108 @@ void main() {
       );
       expect(outboxRows, hasLength(1));
       expect(outboxRows.single['status'], 'pending');
+      await reopened.close();
+    },
+  );
+
+  test(
+    'conflict operations drain safely through the full sign-out path',
+    () async {
+      final session = await openSession('conflict-signout-owner');
+      final repository = session.container.read(taskRepositoryProvider);
+
+      final task = _createTask('conflictout-A');
+      await repository.insertTask(task);
+      await session.container.read(taskNotifierProvider.future);
+
+      // Drive the task into conflict through the session lifecycle-gated
+      // sync queue (QA-C09 Phase 2 wiring).
+      final lifecycle = session.container.read(userSessionLifecycleProvider);
+      final queue = TaskSyncQueueRepository(
+        databaseService: session.databaseService,
+        isSessionClosing: () => lifecycle.isClosing,
+      );
+      await queue.markConflict(mutation: (await queue.claimNext())!);
+
+      // The session-owned conflict controller reads the conflict.
+      final controller = session.container.read(taskConflictControllerProvider);
+      expect(await controller.getConflicts(), hasLength(1));
+
+      // Hold the database writer so the conflict read is accepted but
+      // cannot complete until the hold is released.
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final held = session.databaseService.runOperation(
+        (db) => db.transaction((_) async {
+          entered.complete();
+          await release.future;
+        }),
+      );
+      await entered.future;
+
+      final read = controller.getConflicts();
+      for (var turn = 0; turn < 5; turn++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      // Sign-out begins: admission closes synchronously.
+      var closeCompleted = false;
+      final closing = session.close().then((_) => closeCompleted = true);
+      expect(session.isClosed, isTrue);
+      expect(
+        lifecycle.isClosing,
+        isTrue,
+        reason:
+            'The session shares its lifecycle with the conflict repository; '
+            'no admission bypass exists.',
+      );
+
+      // Genuinely new conflict work is rejected once sign-out begins.
+      await expectLater(
+        controller.getConflicts(),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'Conflict session is closed.',
+          ),
+        ),
+      );
+
+      // The accepted read drains at the database level: the full sign-out
+      // cannot complete until the held writer releases. The controller's
+      // staleness guard then reports the closed session to the caller
+      // instead of returning data across the boundary (pre-existing
+      // behavior, preserved by Phase 2).
+      for (var turn = 0; turn < 5; turn++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(
+        closeCompleted,
+        isFalse,
+        reason: 'Close must wait for the accepted conflict read to drain.',
+      );
+      release.complete();
+      await expectLater(
+        read,
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'Conflict session is closed.',
+          ),
+        ),
+      );
+      await closing;
+      await held;
+      expect(closeCompleted, isTrue);
+
+      // The conflict survives the sign-out, re-drivable by the next session.
+      final reopened = await openSession('conflict-signout-owner');
+      final reopenedController = reopened.container.read(
+        taskConflictControllerProvider,
+      );
+      expect(await reopenedController.getConflicts(), hasLength(1));
       await reopened.close();
     },
   );
