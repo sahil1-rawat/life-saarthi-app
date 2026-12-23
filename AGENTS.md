@@ -156,6 +156,8 @@ Classify every task before implementation. Perform dependency analysis before se
   - Authentication and session lifecycle changes.
   - Financial integrity changes.
   - High-risk shared architecture changes.
+  - Critical security changes (owner clarification 2026-12-23).
+  - Shared synchronization architecture changes (owner clarification 2026-12-23).
   - Major milestone completion.
   - Release readiness verification.
 
@@ -165,6 +167,14 @@ Classify every task before implementation. Perform dependency analysis before se
 
 **Escalation.** Escalate the verification level when dependency analysis reveals broader risks than anticipated, or when targeted tests fail unexpectedly. Record the escalation with its reason like any other classification.
 
+**Security, synchronization and uncertain-impact clarification (owner 2026-12-23; resolves the D16 review flag).**
+
+- Security and synchronization changes use this risk-based and dependency-aware verification. Isolated security or synchronization changes require targeted security or synchronization tests plus targeted tests for affected dependencies.
+- Critical security changes, shared synchronization architecture changes, authentication changes and session lifecycle changes require full regression. These extend the Level 3 triggers above.
+- For uncertain cross-module impact, perform dependency analysis first. If the uncertainty cannot be resolved confidently, escalate to full regression.
+- Full Flutter regression does not automatically require every external verification gate. Native fixtures, Android compilation, Firestore tests, Python tests and Finance benchmarks remain conditional on affected contracts and milestone requirements.
+- Do not repeatedly execute unchanged verification gates without a relevant reason.
+
 Documentation-only changes carry no application test run; applicable analysis, formatting and Git whitespace checks still apply wherever code is touched.
 
 Mandatory rules:
@@ -173,6 +183,7 @@ Mandatory rules:
 - Run targeted tests for changed functionality and its actual dependencies.
 - Reserve full regression for the Level 3 list; escalate on broader dependency risk or unexpected targeted-test failures.
 - Run conditional gates only for affected contracts or applicable milestone requirements.
+- Do not repeatedly execute unchanged verification gates without a relevant reason; record the reason when a gate is re-run.
 - Preserve all existing tests and acceptance criteria; never weaken tests to obtain a passing result.
 - Never report unexecuted tests as passed.
 - Continue applicable analysis, formatting and Git whitespace checks.
